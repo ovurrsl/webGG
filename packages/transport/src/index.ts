@@ -1,0 +1,36 @@
+export {
+  calculateReportByteLength,
+  detectBestChannelKind,
+  inspectHidCollections,
+  padPayload,
+  resolveChannelLayout,
+} from "./descriptor.js";
+export {
+  createHardwareFixtureTransport,
+  type HardwareFixtureName,
+  type MockAutoResponder,
+  MockTransport,
+  type MockTransportConfig,
+  type RecordedReport,
+} from "./mock-transport.js";
+export {
+  type ChannelLayout,
+  type CollectionInspectionRow,
+  type DescriptorSummary,
+  HID_USAGE_PAGE,
+  HID_USAGE_VENDOR_DEFAULT,
+  type HidChannelKind,
+  type InputReportFrame,
+  type InputReportListener,
+  type ITransport,
+  type ReportLayout,
+  STEELSERIES_VENDOR_ID,
+  TransportError,
+  type TransportErrorCode,
+} from "./types.js";
+export {
+  getGrantedSteelSeriesDevices,
+  isWebHidSupported,
+  requestSteelSeriesDevice,
+  WebHidTransport,
+} from "./webhid-transport.js";
