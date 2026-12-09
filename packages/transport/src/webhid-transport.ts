@@ -35,7 +35,6 @@ const CHANNEL_FILTERS: Record<HidChannelKind, HIDDeviceFilter[]> = {
     {
       vendorId: STEELSERIES_VENDOR_ID,
       usagePage: HID_USAGE_PAGE.NOVA_SYNC,
-      usage: HID_USAGE_VENDOR_DEFAULT,
     },
   ],
 };
@@ -80,6 +79,9 @@ export class WebHidTransport implements ITransport {
   private attached = false;
 
   private readonly handleInputReport = (event: HIDInputReportEvent): void => {
+    if (this.layout.input !== null && event.reportId !== this.layout.input.reportId) {
+      return;
+    }
     const view = event.data;
     const copy = new Uint8Array(view.byteLength);
     copy.set(new Uint8Array(view.buffer, view.byteOffset, view.byteLength));
@@ -112,7 +114,7 @@ export class WebHidTransport implements ITransport {
     this.layout = resolved;
     this.id =
       instanceKey ??
-      `webhid:${device.vendorId.toString(16)}:${device.productId.toString(16)}:${resolved.channel}`;
+      `webhid:${device.vendorId.toString(16)}:${device.productId.toString(16)}:${resolved.channel}:${crypto.randomUUID()}`;
   }
 
   get rawDevice(): HIDDevice {

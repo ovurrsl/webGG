@@ -85,13 +85,13 @@ describe("SafetyFirewall per-family & multi-byte flash policy", () => {
       }),
     ).toThrow(SafetyViolationError);
 
-    // Valid receiver slot 2 (ns 1, decimal 12 = 0x0C) and direct keyboard slot 5 (ns 3, file 5) PASS!
+    // Valid receiver slot 2 (ns 1, decimal 12 = 0x0C, blockLen=512, offset=0) and direct keyboard slot 5 PASS!
     expect(() =>
       firewall.assertAllowed({
         productId: 0x1644,
         reportId: 0x00,
         reportType: "feature",
-        payload: new Uint8Array([0x83, 0x01, 0x0c, 0x00, 0x02]),
+        payload: new Uint8Array([0x83, 0x01, 0x0c, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00]),
       }),
     ).not.toThrow();
 

@@ -1,16 +1,20 @@
-import { isWriteActionEnabled, translate } from "@webgg/core";
+import { type ChannelGate, isWriteActionEnabled, translate } from "@webgg/core";
 import type { ITransport } from "@webgg/transport";
 import { useId, useState } from "react";
 import {
   type RunnerResult,
   runAerox3BatteryTest,
   runAerox3FirmwareTest,
+  runAerox3FlashSaveTest,
+  runAerox3PollingWriteTest,
   runAerox3ProbeReadback,
   runAerox3RamDpiTest,
   runAerox5BatteryTest,
   runApexConnectionAndBattery,
+  runApexLiveActuationTest,
   runApexOledRamTest,
   runApexReadSlot2AndBackup,
+  runApexSlot5NoOpFlashTest,
   runNovaProStatusTest,
   runNovaProVolumeTest,
 } from "../lab/phase0-runners.js";
@@ -23,6 +27,7 @@ export function GuidedTestBench() {
   const logicalDevices = useLabStore((s) => s.logicalDevices);
   const recordPacket = useLabStore((s) => s.recordPacket);
   const reloadStoreViews = useLabStore((s) => s.reloadStoreViews);
+  const getChannelGate = useLabStore((s) => s.getChannelGate);
   const getLocalStore = useLabStore((s) => s.getLocalStore);
 
   const [busy, setBusy] = useState(false);
@@ -30,6 +35,7 @@ export function GuidedTestBench() {
   const unlockId = useId();
   const aeroxWriteId = useId();
   const apexRamWriteId = useId();
+  const apexFlashNoOpId = useId();
 
   const findTransport = (family: string): ITransport | null => {
     const dev = logicalDevices.find((d) => d.logicalId === family);
@@ -44,18 +50,22 @@ export function GuidedTestBench() {
   const canRunAerox3Write =
     aerox3 !== null && isWriteActionEnabled(flags, "aerox3ExperimentalWrites");
   const canRunApexRamWrite = apexGen3 !== null && isWriteActionEnabled(flags, "apexGen3RamWrites");
+  const canRunApexFlashNoOp =
+    apexGen3 !== null && isWriteActionEnabled(flags, "apexGen3FlashNoOpWrite");
 
   const runAction = async (
     transport: ITransport | null,
     label: string,
-    fn: (t: ITransport) => Promise<RunnerResult>,
+    fn: (t: ITransport, gate: ChannelGate) => Promise<RunnerResult>,
   ) => {
     if (!transport || busy) return;
+    const gate = getChannelGate(transport.id);
+    if (!gate) return;
     setBusy(true);
     const localStore = getLocalStore();
     const s = transport.getSummary();
     try {
-      const result = await fn(transport);
+      const result = await fn(transport, gate);
       setLastResult(result.summary);
       recordPacket({
         transportId: transport.id,
@@ -122,7 +132,7 @@ export function GuidedTestBench() {
                   checked={flags.aerox3ExperimentalWrites}
                   onChange={(e) => setFlag("aerox3ExperimentalWrites", e.target.checked)}
                 />
-                <label htmlFor={aeroxWriteId}>Aerox 3 RAM</label>
+                <label htmlFor={aeroxWriteId}>Aerox 3 Writes</label>
               </div>
               <div className="flex items-center gap-1.5">
                 <input
@@ -132,6 +142,15 @@ export function GuidedTestBench() {
                   onChange={(e) => setFlag("apexGen3RamWrites", e.target.checked)}
                 />
                 <label htmlFor={apexRamWriteId}>Apex Gen 3 RAM</label>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <input
+                  id={apexFlashNoOpId}
+                  type="checkbox"
+                  checked={flags.apexGen3FlashNoOpWrite}
+                  onChange={(e) => setFlag("apexGen3FlashNoOpWrite", e.target.checked)}
+                />
+                <label htmlFor={apexFlashNoOpId}>Apex Slot 5 No-Op Flash</label>
               </div>
             </>
           )}
@@ -168,7 +187,9 @@ export function GuidedTestBench() {
               type="button"
               disabled={!aerox3 || busy}
               onClick={() =>
-                void runAction(aerox3, "A3-03", (t) => runAerox3ProbeReadback(t, 0xab, "A3-03"))
+                void runAction(aerox3, "A3-03", (t, g) =>
+                  runAerox3ProbeReadback(t, g, 0xab, "A3-03"),
+                )
               }
               className="text-left text-xs rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface)] px-3 py-2 disabled:opacity-40 hover:border-[var(--color-lab-accent)]"
             >
@@ -178,7 +199,9 @@ export function GuidedTestBench() {
               type="button"
               disabled={!aerox3 || busy}
               onClick={() =>
-                void runAction(aerox3, "A3-04", (t) => runAerox3ProbeReadback(t, 0xaa, "A3-04"))
+                void runAction(aerox3, "A3-04", (t, g) =>
+                  runAerox3ProbeReadback(t, g, 0xaa, "A3-04"),
+                )
               }
               className="text-left text-xs rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface)] px-3 py-2 disabled:opacity-40 hover:border-[var(--color-lab-accent)]"
             >
@@ -191,6 +214,26 @@ export function GuidedTestBench() {
               className="text-left text-xs rounded border border-amber-500/40 bg-amber-950/20 px-3 py-2 text-[var(--color-lab-warn)] disabled:opacity-40"
             >
               {translate(locale, "bench.aerox3DpiRam")}
+            </button>
+            <button
+              type="button"
+              disabled={!canRunAerox3Write || busy}
+              onClick={() =>
+                void runAction(aerox3, "A3-06", (t, g) =>
+                  runAerox3PollingWriteTest(t, g, 1000, 1000),
+                )
+              }
+              className="text-left text-xs rounded border border-amber-500/40 bg-amber-950/20 px-3 py-2 text-[var(--color-lab-warn)] disabled:opacity-40"
+            >
+              {translate(locale, "bench.aerox3PollWrite")}
+            </button>
+            <button
+              type="button"
+              disabled={!canRunAerox3Write || busy}
+              onClick={() => void runAction(aerox3, "A3-07", runAerox3FlashSaveTest)}
+              className="text-left text-xs rounded border border-red-500/40 bg-red-950/20 px-3 py-2 text-[var(--color-lab-danger)] disabled:opacity-40"
+            >
+              {translate(locale, "bench.aerox3FlashSave")}
             </button>
           </div>
         </div>
@@ -210,8 +253,8 @@ export function GuidedTestBench() {
               type="button"
               disabled={!apexGen3 || busy}
               onClick={() =>
-                void runAction(apexGen3, "AP-02", (t) =>
-                  runApexReadSlot2AndBackup(t, getLocalStore()),
+                void runAction(apexGen3, "AP-02", (t, g) =>
+                  runApexReadSlot2AndBackup(t, g, getLocalStore()),
                 )
               }
               className="text-left text-xs rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface)] px-3 py-2 disabled:opacity-40 hover:border-[var(--color-lab-accent)]"
@@ -225,6 +268,26 @@ export function GuidedTestBench() {
               className="text-left text-xs rounded border border-amber-500/40 bg-amber-950/20 px-3 py-2 text-[var(--color-lab-warn)] disabled:opacity-40"
             >
               {translate(locale, "bench.apexOledRam")}
+            </button>
+            <button
+              type="button"
+              disabled={!canRunApexRamWrite || busy}
+              onClick={() => void runAction(apexGen3, "AP-05", runApexLiveActuationTest)}
+              className="text-left text-xs rounded border border-amber-500/40 bg-amber-950/20 px-3 py-2 text-[var(--color-lab-warn)] disabled:opacity-40"
+            >
+              {translate(locale, "bench.apexLiveActuation")}
+            </button>
+            <button
+              type="button"
+              disabled={!canRunApexFlashNoOp || busy}
+              onClick={() =>
+                void runAction(apexGen3, "AP-06", (t, g) =>
+                  runApexSlot5NoOpFlashTest(t, g, getLocalStore()),
+                )
+              }
+              className="text-left text-xs rounded border border-red-500/40 bg-red-950/20 px-3 py-2 text-[var(--color-lab-danger)] disabled:opacity-40"
+            >
+              {translate(locale, "bench.apexSlot5NoOp")}
             </button>
           </div>
         </div>

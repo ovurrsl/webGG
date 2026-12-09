@@ -1,6 +1,9 @@
 import "fake-indexeddb/auto";
 import {
+  ChannelGate,
   computeCrc32Ieee,
+  PacketDemuxer,
+  SafetyFirewall,
   SCHEMA19_BLOCK_COUNT,
   SCHEMA19_BLOCK_SIZE,
   SCHEMA19_BODY_END,
@@ -50,12 +53,17 @@ describe("Phase 0 hardware runners contract tests", () => {
     });
 
     const store = new WebGGLocalStore({ dbName: `runner-test-${crypto.randomUUID()}` });
-    const result = await runApexReadSlot2AndBackup(transport, store);
+    const demuxer = new PacketDemuxer(transport);
+    const gate = new ChannelGate(transport, demuxer, new SafetyFirewall(), {
+      minIntervalMs: 0,
+      rgbReleaseOpcode: 0x62,
+    });
+    const result = await runApexReadSlot2AndBackup(transport, gate, store);
 
     expect(result.ok).toBe(true);
     expect(result.summary).toContain("UK-Slot2");
-    expect(result.summary).toContain("idx0=0x32");
-    expect(result.summary).toContain("idx43=0x64");
+    expect(result.summary).toContain("key 0x32");
+    expect(result.summary).toContain("key 0x64");
     expect(transport.sentFeatures).toHaveLength(SCHEMA19_BLOCK_COUNT);
 
     const backups = await store.listProfileBackups();
@@ -63,6 +71,7 @@ describe("Phase 0 hardware runners contract tests", () => {
     const verified = await store.verifyAndRestoreBackup(backups[0]?.id as string);
     expect(verified.blob).toEqual(expectedProfile);
     await store.close();
+    demuxer.dispose();
   });
 
   it("queries Arctis Nova Pro dual battery on ReportID 0x06 using 63-byte payload", async () => {
@@ -80,10 +89,13 @@ describe("Phase 0 hardware runners contract tests", () => {
       }
     });
 
-    const result = await runNovaProStatusTest(transport);
+    const demuxer = new PacketDemuxer(transport);
+    const gate = new ChannelGate(transport, demuxer, new SafetyFirewall(), { minIntervalMs: 0 });
+    const result = await runNovaProStatusTest(transport, gate);
     expect(result.ok).toBe(true);
     expect(result.summary).toContain("headsetBat=7");
     expect(result.summary).toContain("dockBat=8");
     expect(result.summary).toContain("power=0x8");
+    demuxer.dispose();
   });
 });

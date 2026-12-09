@@ -71,6 +71,11 @@ export class LogicalDeviceManager {
       this.records.set(logicalId, record);
     }
 
+    const previousForMode = record.transports.get(mode);
+    if (previousForMode && previousForMode.id !== transport.id) {
+      this.transportToLogical.delete(previousForMode.id);
+    }
+
     record.transports.set(mode, transport);
     this.transportToLogical.set(transport.id, { logicalId, mode });
 

@@ -16,6 +16,8 @@ export type SafetyViolationCode =
   | "EMPTY_PAYLOAD"
   | "FORBIDDEN_OPCODE"
   | "INVALID_REPORT_ID"
+  | "INVALID_REPORT_TYPE"
+  | "INVALID_PAYLOAD_BOUNDS"
   | "INVALID_FLASH_TARGET"
   | "INVALID_SLOT_INDEX"
   | "SONAR_HIJACK_BLOCKED"
@@ -31,42 +33,11 @@ export class SafetyViolationError extends Error {
   }
 }
 
-const AEROX3_GEN2_DENY = new Set([0x91, 0xd1]); // restore_factory_default (wired / dongle)
+const AEROX3_GEN2_DENY = new Set([0x91, 0xd1]); // restore_factory_default
 const AEROX3_GEN2_ALLOW = new Set([
-  0x90,
-  0xd0, // firmware
-  0x92,
-  0xd2, // battery
-  0x2d,
-  0x6d, // dpi presets
-  0x2b,
-  0x6b, // polling write
-  0xab,
-  0xeb, // polling read probe
-  0x2a,
-  0x6a, // buttons write
-  0xaa,
-  0xea, // buttons read probe
-  0x11,
-  0x51, // save flash
-  0x21,
-  0x61,
-  0x23,
-  0x63,
-  0xa3,
-  0xe3,
-  0x24,
-  0x64,
-  0x25,
-  0x65, // RGB
-  0x28,
-  0x68,
-  0xa8,
-  0xe8,
-  0x15,
-  0x55,
-  0x95,
-  0xd5, // power / stability
+  0x90, 0xd0, 0x92, 0xd2, 0x2d, 0x6d, 0x2b, 0x6b, 0xab, 0xeb, 0x2a, 0x6a, 0xaa, 0xea, 0x11, 0x51,
+  0x21, 0x61, 0x23, 0x63, 0xa3, 0xe3, 0x24, 0x64, 0x25, 0x65, 0x28, 0x68, 0xa8, 0xe8, 0x15, 0x55,
+  0x95, 0xd5,
 ]);
 
 const AEROX5_ALLOW = new Set([
@@ -76,32 +47,14 @@ const AEROX5_ALLOW = new Set([
 
 const APEX_GEN3_DENY = new Set([0x41, 0x01]); // device reset
 const APEX_GEN3_FLASH_OPCODES = new Set([0x83, 0x42, 0x43, 0x02, 0x03]);
+const APEX_GEN3_FLASH_DATA_OPCODES = new Set([0x83, 0x43, 0x03]);
+const APEX_GEN3_FLASH_WRITE_OPCODES = new Set([0x43, 0x03]);
 const APEX_GEN3_SLOT_ZERO_BASED = new Set([0xe6, 0xa6, 0x53, 0x13]);
-const APEX_GEN3_ALLOW = new Set([
-  0xbc,
-  0xd2,
-  0x92,
-  0x6f,
-  0x2f,
-  0x76,
-  0x36,
-  0x77,
-  0x37,
-  0x54,
-  0x57,
-  0x58,
-  0x61,
-  0x21,
-  0x62,
-  0x22,
-  0x4a,
-  0x0a,
-  0x4b,
-  0x0b,
-  0x68,
-  0x28,
-  ...APEX_GEN3_FLASH_OPCODES,
-  ...APEX_GEN3_SLOT_ZERO_BASED,
+const APEX_GEN3_FEATURE_OPCODES = new Set([
+  0x83, 0x43, 0x03, 0x6f, 0x2f, 0x76, 0x36, 0x77, 0x37, 0x54, 0x61, 0x21, 0x4a, 0x0a, 0x4b, 0x0b,
+]);
+const APEX_GEN3_OUTPUT_OPCODES = new Set([
+  0x42, 0x02, 0xe6, 0xa6, 0x53, 0x13, 0x68, 0x28, 0x62, 0x22, 0x57, 0x58, 0xbc, 0xd2, 0x92,
 ]);
 
 const NOVA_PRO_ALLOW = new Set([
@@ -137,16 +90,16 @@ export class SafetyFirewall {
 
     switch (match.entry.family) {
       case "mouse-aerox3-gen2":
-        this.checkAerox3Gen2(opcode);
+        this.checkAerox3Gen2(ctx.reportId, ctx.reportType, opcode, ctx.payload);
         return;
       case "mouse-aerox5-wireless":
-        this.checkAerox5(opcode);
+        this.checkAerox5(ctx.reportId, ctx.reportType, opcode);
         return;
       case "keyboard-apex-pro-gen3":
-        this.checkApexProGen3(opcode, ctx.payload);
+        this.checkApexProGen3(ctx.reportId, ctx.reportType, opcode, ctx.payload);
         return;
       case "headset-nova-pro":
-        this.checkNovaPro(ctx.reportId, opcode, ctx.payload);
+        this.checkNovaPro(ctx.reportId, ctx.reportType, opcode, ctx.payload);
         return;
       case "audio-arena-9":
       case "mousemat-qck-prism":
@@ -157,7 +110,24 @@ export class SafetyFirewall {
     }
   }
 
-  private checkAerox3Gen2(opcode: number): void {
+  private checkAerox3Gen2(
+    reportId: number,
+    reportType: ReportKind,
+    opcode: number,
+    payload: Uint8Array,
+  ): void {
+    if (reportId !== 0x00) {
+      throw new SafetyViolationError(
+        "INVALID_REPORT_ID",
+        `Aerox 3 Gen 2 requires ReportID 0x00, received ${hex(reportId)}.`,
+      );
+    }
+    if (reportType !== "output") {
+      throw new SafetyViolationError(
+        "INVALID_REPORT_TYPE",
+        `Aerox 3 Gen 2 commands must use output reports, received "${reportType}".`,
+      );
+    }
     if (AEROX3_GEN2_DENY.has(opcode)) {
       throw new SafetyViolationError(
         "FORBIDDEN_OPCODE",
@@ -170,9 +140,67 @@ export class SafetyFirewall {
         `Opcode ${hex(opcode)} is not in mouse-aerox3-gen2 allowlist.`,
       );
     }
+
+    if (opcode === 0x2d || opcode === 0x6d) {
+      if (payload.byteLength < 28) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `Aerox 3 Gen 2 DPI command requires at least 28 bytes, received ${payload.byteLength}.`,
+        );
+      }
+      const count = payload[1] ?? 0;
+      const activeIdx = payload[2] ?? -1;
+      if (count !== 5 || activeIdx < 0 || activeIdx > 4) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `Aerox 3 Gen 2 DPI requires count=5 and activeIdx in 0..4 (got count=${count}, activeIdx=${activeIdx}).`,
+        );
+      }
+      const view = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
+      for (let i = 0; i < 5; i++) {
+        const base = 3 + i * 5;
+        const x = view.getUint16(base, true);
+        const y = view.getUint16(base + 2, true);
+        if (x < 100 || x > 26000 || x % 100 !== 0 || y < 100 || y > 26000 || y % 100 !== 0) {
+          throw new SafetyViolationError(
+            "INVALID_PAYLOAD_BOUNDS",
+            `Aerox 3 Gen 2 DPI preset ${i} out of bounds (x=${x}, y=${y}; allowed 100..26000 step 100).`,
+          );
+        }
+      }
+    }
+
+    if (opcode === 0x2b || opcode === 0x6b) {
+      if (payload.byteLength < 3) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `Aerox 3 Gen 2 polling command requires at least 3 bytes.`,
+        );
+      }
+      const wirelessRate = payload[1] ?? -1;
+      const wiredRate = payload[2] ?? -1;
+      if (wirelessRate < 0x00 || wirelessRate > 0x05 || wiredRate < 0x02 || wiredRate > 0x05) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `Aerox 3 Gen 2 polling out of bounds (wireless=${hex(wirelessRate)}, wired=${hex(wiredRate)}; wired max is 1000 Hz [0x02..0x05]).`,
+        );
+      }
+    }
   }
 
-  private checkAerox5(opcode: number): void {
+  private checkAerox5(reportId: number, reportType: ReportKind, opcode: number): void {
+    if (reportId !== 0x00) {
+      throw new SafetyViolationError(
+        "INVALID_REPORT_ID",
+        `Aerox 5 Wireless requires ReportID 0x00, received ${hex(reportId)}.`,
+      );
+    }
+    if (reportType !== "output") {
+      throw new SafetyViolationError(
+        "INVALID_REPORT_TYPE",
+        `Aerox 5 Wireless commands must use output reports, received "${reportType}".`,
+      );
+    }
     if (!AEROX5_ALLOW.has(opcode)) {
       throw new SafetyViolationError(
         "OPCODE_NOT_ALLOWLISTED",
@@ -181,17 +209,43 @@ export class SafetyFirewall {
     }
   }
 
-  private checkApexProGen3(opcode: number, payload: Uint8Array): void {
+  private checkApexProGen3(
+    reportId: number,
+    reportType: ReportKind,
+    opcode: number,
+    payload: Uint8Array,
+  ): void {
+    if (reportId !== 0x00) {
+      throw new SafetyViolationError(
+        "INVALID_REPORT_ID",
+        `Apex Pro Gen 3 requires ReportID 0x00, received ${hex(reportId)}.`,
+      );
+    }
     if (APEX_GEN3_DENY.has(opcode)) {
       throw new SafetyViolationError(
         "FORBIDDEN_OPCODE",
         `Blocked device reset opcode ${hex(opcode)} on keyboard-apex-pro-gen3.`,
       );
     }
-    if (!APEX_GEN3_ALLOW.has(opcode)) {
+
+    const isFeatureOp = APEX_GEN3_FEATURE_OPCODES.has(opcode);
+    const isOutputOp = APEX_GEN3_OUTPUT_OPCODES.has(opcode);
+    if (!isFeatureOp && !isOutputOp) {
       throw new SafetyViolationError(
         "OPCODE_NOT_ALLOWLISTED",
         `Opcode ${hex(opcode)} is not in keyboard-apex-pro-gen3 allowlist.`,
+      );
+    }
+    if (isFeatureOp && reportType !== "feature") {
+      throw new SafetyViolationError(
+        "INVALID_REPORT_TYPE",
+        `Apex Pro Gen 3 opcode ${hex(opcode)} MUST use feature report, received "${reportType}".`,
+      );
+    }
+    if (isOutputOp && reportType !== "output") {
+      throw new SafetyViolationError(
+        "INVALID_REPORT_TYPE",
+        `Apex Pro Gen 3 opcode ${hex(opcode)} MUST use output report, received "${reportType}".`,
       );
     }
 
@@ -214,6 +268,25 @@ export class SafetyFirewall {
           `Blocked flash target (ns=${hex(namespace)}, fileId=${hex(fileId)}) on keyboard-apex-pro-gen3. Allowed: (0x03, 0x01..0x05) or (0x01, 0x0B..0x0F decimal 10+slot).`,
         );
       }
+
+      if (APEX_GEN3_FLASH_DATA_OPCODES.has(opcode)) {
+        const minLen = APEX_GEN3_FLASH_WRITE_OPCODES.has(opcode) ? 521 : 9;
+        if (payload.byteLength < minLen) {
+          throw new SafetyViolationError(
+            "INVALID_PAYLOAD_BOUNDS",
+            `Flash data opcode ${hex(opcode)} requires at least ${minLen} bytes, received ${payload.byteLength}.`,
+          );
+        }
+        const view = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
+        const blockLength = view.getUint16(3, true);
+        const offset = view.getUint32(5, true);
+        if (blockLength !== 512 || offset % 512 !== 0 || offset > 11_776) {
+          throw new SafetyViolationError(
+            "INVALID_PAYLOAD_BOUNDS",
+            `Invalid flash block geometry (blockLength=${blockLength}, offset=${offset}).`,
+          );
+        }
+      }
     }
 
     if (APEX_GEN3_SLOT_ZERO_BASED.has(opcode)) {
@@ -227,11 +300,22 @@ export class SafetyFirewall {
     }
   }
 
-  private checkNovaPro(reportId: number, opcode: number, payload: Uint8Array): void {
+  private checkNovaPro(
+    reportId: number,
+    reportType: ReportKind,
+    opcode: number,
+    payload: Uint8Array,
+  ): void {
     if (reportId !== 0x06) {
       throw new SafetyViolationError(
         "INVALID_REPORT_ID",
         `Arctis Nova Pro commands must use ReportID 0x06, received ${hex(reportId)}.`,
+      );
+    }
+    if (reportType !== "output") {
+      throw new SafetyViolationError(
+        "INVALID_REPORT_TYPE",
+        `Arctis Nova Pro commands must use output reports, received "${reportType}".`,
       );
     }
     if (!NOVA_PRO_ALLOW.has(opcode)) {
@@ -240,7 +324,6 @@ export class SafetyFirewall {
         `Opcode ${hex(opcode)} is not in headset-nova-pro allowlist.`,
       );
     }
-    // Block Sonar/ChatMix mode hijack (0x8D 0x01 or 0x49 0x01); allow safe shutdown (0x00)
     if ((opcode === 0x8d || opcode === 0x49) && payload[1] !== 0x00) {
       throw new SafetyViolationError(
         "SONAR_HIJACK_BLOCKED",

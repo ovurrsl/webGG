@@ -52,22 +52,40 @@ export function inspectHidCollections(
 export function resolveChannelLayout(
   collections: readonly HIDCollectionInfo[],
   channel: HidChannelKind,
-  expectedUsage = HID_USAGE_VENDOR_DEFAULT,
+  expectedUsage?: number,
 ): ChannelLayout | null {
   const targetUsagePage = CHANNEL_USAGE_PAGE[channel];
+  // For novaSync (0xFF00), match any vendor usage unless explicitly specified
+  const usageToMatch =
+    expectedUsage !== undefined
+      ? expectedUsage
+      : channel === "novaSync"
+        ? undefined
+        : HID_USAGE_VENDOR_DEFAULT;
   const matched = collections.find(
-    (c) => c.usagePage === targetUsagePage && c.usage === expectedUsage,
+    (c) =>
+      c.usagePage === targetUsagePage && (usageToMatch === undefined || c.usage === usageToMatch),
   );
   if (!matched) return null;
 
   return {
     channel,
     usagePage: matched.usagePage ?? targetUsagePage,
-    usage: matched.usage ?? expectedUsage,
+    usage: matched.usage ?? usageToMatch ?? 0,
     input: resolveFirstReport(matched.inputReports),
     output: resolveFirstReport(matched.outputReports),
     feature: resolveFirstReport(matched.featureReports),
   };
+}
+
+export function listAvailableChannels(collections: readonly HIDCollectionInfo[]): HidChannelKind[] {
+  const channels: HidChannelKind[] = [];
+  for (const kind of ["control", "asyncEvent", "novaSync"] as const) {
+    if (resolveChannelLayout(collections, kind)) {
+      channels.push(kind);
+    }
+  }
+  return channels;
 }
 
 export function detectBestChannelKind(

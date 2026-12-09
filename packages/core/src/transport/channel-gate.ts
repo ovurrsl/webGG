@@ -87,19 +87,30 @@ export class ChannelGate {
   }
 
   private async sendAndAwaitInternal(request: SendAndAwaitRequest): Promise<InputReportFrame> {
-    await this.maybeReleaseTemporaryRgb(request.payload[0] ?? 0);
-    await this.enforcePacing();
+    const opcode = request.payload[0] ?? 0;
+    // ALWAYS run SafetyFirewall BEFORE sending RGB release or touching hardware!
     this.assertFirewall(request.reportType, request.payload);
+    await this.maybeReleaseTemporaryRgb(opcode);
+    await this.enforcePacing();
 
-    const matcher = request.matcher ?? ((frame) => frame.data[0] === request.expectedOpcode);
+    const expectedInputReportId = this.transport.getSummary().input?.reportId;
+    const matcher =
+      request.matcher ??
+      ((frame) =>
+        (expectedInputReportId === undefined || frame.reportId === expectedInputReportId) &&
+        frame.data[0] === request.expectedOpcode);
+
     const armed = this.demuxer.arm({
       matcher,
       timeoutMs: request.timeoutMs ?? 5000,
       description: `opcode 0x${request.expectedOpcode.toString(16)}`,
     });
+    // Prevent UnhandledPromiseRejection if armed.promise rejects while dispatchReport is in flight
+    armed.promise.catch(() => undefined);
 
     try {
       await this.dispatchReport(request.reportType, request.payload);
+      this.updateRgbStateAfterSend(request.reportType, opcode);
       const frame = await armed.promise;
       this.lastCommandEndMs = Date.now();
       if (request.settleDelayMs) {
@@ -114,13 +125,25 @@ export class ChannelGate {
   }
 
   private async sendInternal(request: SendCommandRequest): Promise<void> {
-    await this.maybeReleaseTemporaryRgb(request.payload[0] ?? 0);
-    await this.enforcePacing();
+    const opcode = request.payload[0] ?? 0;
     this.assertFirewall(request.reportType, request.payload);
+    await this.maybeReleaseTemporaryRgb(opcode);
+    await this.enforcePacing();
     await this.dispatchReport(request.reportType, request.payload);
+    this.updateRgbStateAfterSend(request.reportType, opcode);
     this.lastCommandEndMs = Date.now();
     if (request.settleDelayMs) {
       await sleep(request.settleDelayMs);
+    }
+  }
+
+  private updateRgbStateAfterSend(reportType: ReportKind, opcode: number): void {
+    if (this.rgbReleaseOpcode === undefined) return;
+    const lightingOpcode = this.rgbReleaseOpcode === 0x62 ? 0x61 : 0x21;
+    if (reportType === "feature" && opcode === lightingOpcode) {
+      this.temporaryRgbActive = true;
+    } else if (reportType === "output" && opcode === this.rgbReleaseOpcode) {
+      this.temporaryRgbActive = false;
     }
   }
 
@@ -134,6 +157,7 @@ export class ChannelGate {
     }
     const releasePayload = new Uint8Array([this.rgbReleaseOpcode]);
     this.assertFirewall("output", releasePayload);
+    await this.enforcePacing();
     await this.transport.sendOutput(releasePayload);
     this.temporaryRgbActive = false;
     const waitMs = Math.max(31, this.minIntervalMs);

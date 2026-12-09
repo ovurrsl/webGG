@@ -1,5 +1,6 @@
 import {
   type AuditLogRecord,
+  ChannelGate,
   type ConnectionMode,
   DEFAULT_FEATURE_FLAGS,
   type FeatureFlagKey,
@@ -7,8 +8,11 @@ import {
   type Locale,
   LogicalDeviceManager,
   type LogicalDeviceSnapshot,
+  PacketDemuxer,
   type ProfileBackupRecord,
   requestPersistentStorage,
+  resolveDeviceByPid,
+  SafetyFirewall,
   type StoragePersistenceStatus,
   WebGGLocalStore,
   withFeatureFlag,
@@ -17,6 +21,8 @@ import {
   getGrantedSteelSeriesDevices,
   type HidChannelKind,
   type ITransport,
+  isWebHidSupported,
+  listAvailableChannels,
   requestSteelSeriesDevice,
   WebHidTransport,
 } from "@webgg/transport";
@@ -33,19 +39,30 @@ export interface LivePacketLogEntry {
   readonly text: string;
 }
 
+interface SharedChannelBundle {
+  readonly gate: ChannelGate;
+  readonly demuxer: PacketDemuxer;
+}
+
 interface LabRuntimeHandles {
   readonly manager: LogicalDeviceManager;
+  readonly firewall: SafetyFirewall;
   readonly rawTransports: Map<string, ITransport>;
+  readonly channelBundles: Map<string, SharedChannelBundle>;
   readonly unsubscribers: Map<string, () => void>;
   readonly localStore: WebGGLocalStore;
+  disconnectListener: ((event: HIDConnectionEvent) => void) | null;
 }
 
 function createHandles(): LabRuntimeHandles {
   return {
     manager: new LogicalDeviceManager(),
+    firewall: new SafetyFirewall(),
     rawTransports: new Map(),
+    channelBundles: new Map(),
     unsubscribers: new Map(),
     localStore: new WebGGLocalStore(),
+    disconnectListener: null,
   };
 }
 
@@ -74,8 +91,43 @@ export interface LabState {
   verifyBackupById: (backupId: string) => Promise<void>;
   reloadStoreViews: () => Promise<void>;
   getRawTransport: (transportId: string) => ITransport | undefined;
+  getChannelGate: (transportId: string) => ChannelGate | undefined;
   getLocalStore: () => WebGGLocalStore;
   resetForTest: () => void;
+}
+
+function isDeviceChannelAlreadyAttached(device: HIDDevice, channel: HidChannelKind): boolean {
+  for (const transport of handles.rawTransports.values()) {
+    if (
+      transport instanceof WebHidTransport &&
+      transport.rawDevice === device &&
+      transport.getSummary().channel === channel
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function createSharedGateForTransport(transport: ITransport): SharedChannelBundle {
+  const summary = transport.getSummary();
+  const match = resolveDeviceByPid(summary.productId);
+  const minIntervalMs = match?.entry.minCommandIntervalMs ?? 50;
+  const rgbReleaseOpcode =
+    match?.entry.family === "keyboard-apex-pro-gen3"
+      ? summary.productId === 0x1644
+        ? 0x62
+        : 0x22
+      : undefined;
+
+  const demuxer = new PacketDemuxer(transport);
+  const gate = new ChannelGate(
+    transport,
+    demuxer,
+    handles.firewall,
+    rgbReleaseOpcode !== undefined ? { minIntervalMs, rgbReleaseOpcode } : { minIntervalMs },
+  );
+  return { gate, demuxer };
 }
 
 function attachSingleTransport(
@@ -89,6 +141,7 @@ function attachSingleTransport(
 
   if (summary.channel === "control") {
     handles.manager.attachTransport(transport);
+    handles.channelBundles.set(transport.id, createSharedGateForTransport(transport));
   }
 
   const unsub = transport.onInputReport((frame) => {
@@ -106,6 +159,61 @@ function attachSingleTransport(
     logicalDevices: handles.manager.listLogicalDevices(),
     rawTransportIds: [...handles.rawTransports.keys()],
   });
+}
+
+function detachByHidDevice(
+  device: HIDDevice,
+  set: (partial: Partial<LabState> | ((state: LabState) => Partial<LabState>)) => void,
+  get: () => LabState,
+): void {
+  const toRemove: WebHidTransport[] = [];
+  for (const t of handles.rawTransports.values()) {
+    if (t instanceof WebHidTransport && t.rawDevice === device) {
+      toRemove.push(t);
+    }
+  }
+  if (toRemove.length === 0) return;
+
+  for (const transport of toRemove) {
+    const bundle = handles.channelBundles.get(transport.id);
+    if (bundle) {
+      bundle.demuxer.dispose();
+      handles.channelBundles.delete(transport.id);
+    }
+    handles.unsubscribers.get(transport.id)?.();
+    handles.unsubscribers.delete(transport.id);
+    handles.rawTransports.delete(transport.id);
+    handles.manager.detachTransport(transport.id);
+    void transport.close().catch(() => undefined);
+  }
+
+  set({
+    logicalDevices: handles.manager.listLogicalDevices(),
+    rawTransportIds: [...handles.rawTransports.keys()],
+    statusAnnouncement: `Disconnected ${device.productName || `0x${device.productId.toString(16)}`}.`,
+  });
+
+  void handles.localStore
+    .appendAuditEntry({
+      category: "device_disconnect",
+      severity: "info",
+      productId: device.productId,
+      summary: `Disconnected ${device.productName || "SteelSeries"} (0x${device.productId.toString(16)})`,
+    })
+    .then(() => get().reloadStoreViews())
+    .catch(() => undefined);
+}
+
+function ensureDisconnectListener(
+  set: (partial: Partial<LabState> | ((state: LabState) => Partial<LabState>)) => void,
+  get: () => LabState,
+): void {
+  if (!isWebHidSupported() || handles.disconnectListener) return;
+  const listener = (event: HIDConnectionEvent) => {
+    detachByHidDevice(event.device, set, get);
+  };
+  navigator.hid.addEventListener("disconnect", listener);
+  handles.disconnectListener = listener;
 }
 
 export const useLabStore = create<LabState>((set, get) => ({
@@ -132,6 +240,7 @@ export const useLabStore = create<LabState>((set, get) => ({
   },
 
   initStorage: async () => {
+    ensureDisconnectListener(set, get);
     const status = await requestPersistentStorage();
     set({ storageStatus: status });
     await handles.localStore.appendAuditEntry({
@@ -143,12 +252,17 @@ export const useLabStore = create<LabState>((set, get) => ({
   },
 
   connectChannel: async (channel) => {
+    ensureDisconnectListener(set, get);
     try {
       const devices = await requestSteelSeriesDevice(channel);
+      let newlyOpened = 0;
       for (const dev of devices) {
+        // Check BEFORE calling open() so repeat connect never leaks duplicate inputreport listeners
+        if (isDeviceChannelAlreadyAttached(dev, channel)) continue;
         const transport = new WebHidTransport(dev, channel);
         await transport.open();
         attachSingleTransport(transport, set, get);
+        newlyOpened++;
         const s = transport.getSummary();
         await handles.localStore.appendAuditEntry({
           category: "device_connect",
@@ -158,7 +272,7 @@ export const useLabStore = create<LabState>((set, get) => ({
         });
       }
       set({
-        statusAnnouncement: `Connected ${devices.length} device(s) on channel ${channel}.`,
+        statusAnnouncement: `Connected ${newlyOpened} new device(s) on channel ${channel}.`,
       });
       await get().reloadStoreViews();
     } catch (err) {
@@ -175,16 +289,21 @@ export const useLabStore = create<LabState>((set, get) => ({
   },
 
   refreshGrantedDevices: async () => {
+    ensureDisconnectListener(set, get);
     const granted = await getGrantedSteelSeriesDevices();
     let attachedCount = 0;
     for (const dev of granted) {
-      try {
-        const transport = new WebHidTransport(dev);
-        await transport.open();
-        attachSingleTransport(transport, set, get);
-        attachedCount++;
-      } catch {
-        // Skip collections that are not SteelSeries vendor channels
+      // Attach ALL available SteelSeries channels (handles multi-collection Linux hidraw cleanly)
+      for (const channel of listAvailableChannels(dev.collections)) {
+        if (isDeviceChannelAlreadyAttached(dev, channel)) continue;
+        try {
+          const transport = new WebHidTransport(dev, channel);
+          await transport.open();
+          attachSingleTransport(transport, set, get);
+          attachedCount++;
+        } catch {
+          // Skip collections that fail to open (e.g., Windows write-blocked 0xFF00)
+        }
       }
     }
     set({ statusAnnouncement: `Scanned granted devices (${attachedCount} opened).` });
@@ -239,9 +358,16 @@ export const useLabStore = create<LabState>((set, get) => ({
   },
 
   getRawTransport: (transportId) => handles.rawTransports.get(transportId),
+  getChannelGate: (transportId) => handles.channelBundles.get(transportId)?.gate,
   getLocalStore: () => handles.localStore,
 
   resetForTest: () => {
+    if (handles.disconnectListener && isWebHidSupported()) {
+      navigator.hid.removeEventListener("disconnect", handles.disconnectListener);
+    }
+    for (const bundle of handles.channelBundles.values()) {
+      bundle.demuxer.dispose();
+    }
     for (const unsub of handles.unsubscribers.values()) unsub();
     void handles.localStore.close();
     handles = createHandles();

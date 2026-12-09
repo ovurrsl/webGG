@@ -94,6 +94,12 @@ export class WebGGLocalStore {
         upgrade: (db, oldVersion, newVersion) => {
           runLocalDbMigrations(db, oldVersion, newVersion ?? this.targetSchemaVersion);
         },
+        blocking: () => {
+          void this.close();
+        },
+      }).catch((err: unknown) => {
+        this.dbPromise = null;
+        throw err;
       });
     }
     return this.dbPromise;

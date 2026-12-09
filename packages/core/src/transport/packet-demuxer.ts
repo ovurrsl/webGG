@@ -115,25 +115,45 @@ export function classifyBatteryReply(
   }
   const b0 = data[0] ?? 0;
   const b1 = data[1] ?? 0;
+  const b2 = data[2] ?? 0;
 
-  // Wireless sleep NACK pattern: [0xD2, 0xFF, ...] or [0x92, 0xFF, ...]
-  if ((b0 === 0xd2 || b0 === 0x92) && b1 === 0xff) {
+  // Never misinterpret 0xFF wireless sleep NACK as 100% battery regardless of byte 0 prefix
+  if (b0 === 0xff || b1 === 0xff) {
     return { kind: "sleeping" };
   }
 
   if (family === "mouse-aerox5-wireless") {
-    // Aerox 5 Wireless: bit7 = charging flag, lower 7 bits = (level - 1) * 5
     const rawByte = b0 === 0xd2 || b0 === 0x92 ? b1 : b0;
+    if (rawByte === 0xff) {
+      return { kind: "sleeping" };
+    }
     const isCharging = Boolean(rawByte & 0x80);
     const step = rawByte & 0x7f;
-    const percent = Math.max(0, Math.min(100, (step - 1) * 5));
+    if (step < 1 || step > 21) {
+      return {
+        kind: "invalid",
+        reason: `Aerox 5 battery step out of range (raw=0x${rawByte.toString(16)}, step=${step}).`,
+      };
+    }
+    const percent = (step - 1) * 5;
     return { kind: "ok", percent, rawStatus: rawByte, isCharging };
   }
 
   if (family === "mouse-aerox3-gen2") {
-    // Aerox 3 Gen 2 spec: [status, level] where level is direct 0..100%; status undocumented
-    const percent = Math.max(0, Math.min(100, b1));
-    return { kind: "ok", percent, rawStatus: b0, isCharging: null };
+    // Handle both echoed [0xD2/0x92, status, level] and un-echoed [status, level]
+    const echoed = (b0 === 0xd2 || b0 === 0x92) && data.byteLength >= 3;
+    const rawStatus = echoed ? b1 : b0;
+    const rawLevel = echoed ? b2 : b1;
+    if (rawStatus === 0xff || rawLevel === 0xff) {
+      return { kind: "sleeping" };
+    }
+    if (rawLevel > 100) {
+      return {
+        kind: "invalid",
+        reason: `Aerox 3 Gen 2 battery byte out of 0..100 range (level=${rawLevel}, status=0x${rawStatus.toString(16)}).`,
+      };
+    }
+    return { kind: "ok", percent: rawLevel, rawStatus, isCharging: null };
   }
 
   return { kind: "invalid", reason: `Unsupported battery classifier for family "${family}".` };

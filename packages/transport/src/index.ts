@@ -2,6 +2,7 @@ export {
   calculateReportByteLength,
   detectBestChannelKind,
   inspectHidCollections,
+  listAvailableChannels,
   padPayload,
   resolveChannelLayout,
 } from "./descriptor.js";
