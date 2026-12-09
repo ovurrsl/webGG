@@ -71,6 +71,7 @@ export {
 export {
   ChannelGate,
   type ChannelGateOptions,
+  type ExclusiveChannelSession,
   type SendAndAwaitRequest,
   type SendCommandRequest,
 } from "./transport/channel-gate.js";

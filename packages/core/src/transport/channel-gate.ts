@@ -19,6 +19,11 @@ export interface SendAndAwaitRequest extends SendCommandRequest {
   readonly matcher?: (frame: InputReportFrame) => boolean;
 }
 
+export interface ExclusiveChannelSession {
+  sendNoReply(request: SendCommandRequest): Promise<void>;
+  sendAndAwait(request: SendAndAwaitRequest): Promise<InputReportFrame>;
+}
+
 function sleep(ms: number): Promise<void> {
   if (ms <= 0) return Promise.resolve();
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -55,9 +60,17 @@ export class ChannelGate {
   /**
    * Run an exclusive multi-step transaction (e.g., 24-block profile read/write)
    * holding the channel gate so no background frame can interleave.
+   * Use the provided `session` inside the callback to avoid re-entrant deadlocks.
    */
-  runExclusive<T>(fn: () => Promise<T>): Promise<T> {
-    const next = this.queue.then(fn, fn);
+  runExclusive<T>(fn: (session: ExclusiveChannelSession) => Promise<T>): Promise<T> {
+    const session: ExclusiveChannelSession = {
+      sendNoReply: (request) => this.sendInternal(request),
+      sendAndAwait: (request) => this.sendAndAwaitInternal(request),
+    };
+    const next = this.queue.then(
+      () => fn(session),
+      () => fn(session),
+    );
     this.queue = next.then(
       () => undefined,
       () => undefined,
@@ -66,36 +79,38 @@ export class ChannelGate {
   }
 
   sendNoReply(request: SendCommandRequest): Promise<void> {
-    return this.runExclusive(() => this.sendInternal(request));
+    return this.runExclusive((session) => session.sendNoReply(request));
   }
 
   sendAndAwait(request: SendAndAwaitRequest): Promise<InputReportFrame> {
-    return this.runExclusive(async () => {
-      await this.maybeReleaseTemporaryRgb(request.payload[0] ?? 0);
-      await this.enforcePacing();
-      this.assertFirewall(request.reportType, request.payload);
+    return this.runExclusive((session) => session.sendAndAwait(request));
+  }
 
-      const matcher = request.matcher ?? ((frame) => frame.data[0] === request.expectedOpcode);
-      const armed = this.demuxer.arm({
-        matcher,
-        timeoutMs: request.timeoutMs ?? 5000,
-        description: `opcode 0x${request.expectedOpcode.toString(16)}`,
-      });
+  private async sendAndAwaitInternal(request: SendAndAwaitRequest): Promise<InputReportFrame> {
+    await this.maybeReleaseTemporaryRgb(request.payload[0] ?? 0);
+    await this.enforcePacing();
+    this.assertFirewall(request.reportType, request.payload);
 
-      try {
-        await this.dispatchReport(request.reportType, request.payload);
-        const frame = await armed.promise;
-        this.lastCommandEndMs = Date.now();
-        if (request.settleDelayMs) {
-          await sleep(request.settleDelayMs);
-        }
-        return frame;
-      } catch (err) {
-        armed.cancel();
-        this.lastCommandEndMs = Date.now();
-        throw err;
-      }
+    const matcher = request.matcher ?? ((frame) => frame.data[0] === request.expectedOpcode);
+    const armed = this.demuxer.arm({
+      matcher,
+      timeoutMs: request.timeoutMs ?? 5000,
+      description: `opcode 0x${request.expectedOpcode.toString(16)}`,
     });
+
+    try {
+      await this.dispatchReport(request.reportType, request.payload);
+      const frame = await armed.promise;
+      this.lastCommandEndMs = Date.now();
+      if (request.settleDelayMs) {
+        await sleep(request.settleDelayMs);
+      }
+      return frame;
+    } catch (err) {
+      armed.cancel();
+      this.lastCommandEndMs = Date.now();
+      throw err;
+    }
   }
 
   private async sendInternal(request: SendCommandRequest): Promise<void> {

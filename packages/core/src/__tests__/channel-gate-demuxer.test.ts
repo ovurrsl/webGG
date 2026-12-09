@@ -82,4 +82,38 @@ describe("ChannelGate and PacketDemuxer", () => {
     expect(elapsed).toBeGreaterThanOrEqual(25);
     demuxer.dispose();
   });
+
+  it("supports multi-step transactions via runExclusive(session) without re-entrant deadlock", async () => {
+    const transport = createHardwareFixtureTransport("apex-pro-gen3-dongle");
+    await transport.open();
+
+    transport.setAutoResponder((report, emit) => {
+      if (report.kind === "feature" && report.payload[0] === 0x83) {
+        emit(0x00, new Uint8Array([0x83, 0x00]));
+      }
+    });
+
+    const demuxer = new PacketDemuxer(transport);
+    const gate = new ChannelGate(transport, demuxer, new SafetyFirewall(), {
+      minIntervalMs: 0,
+    });
+
+    const blocks = await gate.runExclusive(async (session) => {
+      const results: number[] = [];
+      for (let i = 0; i < 2; i++) {
+        const ack = await session.sendAndAwait({
+          reportType: "feature",
+          payload: new Uint8Array([0x83, 0x01, 0x0c, 0x00, 0x02, 0x00, i * 2, 0x00, 0x00]),
+          expectedOpcode: 0x83,
+          timeoutMs: 500,
+        });
+        results.push(ack.data[1] ?? -1);
+      }
+      return results;
+    });
+
+    expect(blocks).toEqual([0x00, 0x00]);
+    expect(transport.sentFeatures).toHaveLength(2);
+    demuxer.dispose();
+  });
 });

@@ -1,0 +1,273 @@
+import { isWriteActionEnabled, translate } from "@webgg/core";
+import type { ITransport } from "@webgg/transport";
+import { useId, useState } from "react";
+import {
+  type RunnerResult,
+  runAerox3BatteryTest,
+  runAerox3FirmwareTest,
+  runAerox3ProbeReadback,
+  runAerox3RamDpiTest,
+  runAerox5BatteryTest,
+  runApexConnectionAndBattery,
+  runApexOledRamTest,
+  runApexReadSlot2AndBackup,
+  runNovaProStatusTest,
+  runNovaProVolumeTest,
+} from "../lab/phase0-runners.js";
+import { useLabStore } from "../store/lab-store.js";
+
+export function GuidedTestBench() {
+  const locale = useLabStore((s) => s.locale);
+  const flags = useLabStore((s) => s.flags);
+  const setFlag = useLabStore((s) => s.setFlag);
+  const logicalDevices = useLabStore((s) => s.logicalDevices);
+  const recordPacket = useLabStore((s) => s.recordPacket);
+  const reloadStoreViews = useLabStore((s) => s.reloadStoreViews);
+  const getLocalStore = useLabStore((s) => s.getLocalStore);
+
+  const [busy, setBusy] = useState(false);
+  const [lastResult, setLastResult] = useState<string>("");
+  const unlockId = useId();
+  const aeroxWriteId = useId();
+  const apexRamWriteId = useId();
+
+  const findTransport = (family: string): ITransport | null => {
+    const dev = logicalDevices.find((d) => d.logicalId === family);
+    return dev ? dev.activeTransport : null;
+  };
+
+  const aerox3 = findTransport("mouse-aerox3-gen2");
+  const apexGen3 = findTransport("keyboard-apex-pro-gen3");
+  const aerox5 = findTransport("mouse-aerox5-wireless");
+  const novaPro = findTransport("headset-nova-pro");
+
+  const canRunAerox3Write =
+    aerox3 !== null && isWriteActionEnabled(flags, "aerox3ExperimentalWrites");
+  const canRunApexRamWrite = apexGen3 !== null && isWriteActionEnabled(flags, "apexGen3RamWrites");
+
+  const runAction = async (
+    transport: ITransport | null,
+    label: string,
+    fn: (t: ITransport) => Promise<RunnerResult>,
+  ) => {
+    if (!transport || busy) return;
+    setBusy(true);
+    const localStore = getLocalStore();
+    const s = transport.getSummary();
+    try {
+      const result = await fn(transport);
+      setLastResult(result.summary);
+      recordPacket({
+        transportId: transport.id,
+        channel: s.channel,
+        direction: result.ok ? "INFO" : "ERROR",
+        reportId: s.output?.reportId ?? 0,
+        text: result.hex ? `${result.summary} | ${result.hex}` : result.summary,
+      });
+      await localStore.appendAuditEntry({
+        category: result.ok ? "hid_rx" : "error",
+        severity: result.ok ? "info" : "error",
+        productId: s.productId,
+        summary: result.summary,
+        hexPayload: result.hex ?? null,
+      });
+      await reloadStoreViews();
+    } catch (err) {
+      const msg = `${label} ERROR: ${err instanceof Error ? err.message : String(err)}`;
+      setLastResult(msg);
+      recordPacket({
+        transportId: transport.id,
+        channel: s.channel,
+        direction: "ERROR",
+        reportId: s.output?.reportId ?? 0,
+        text: msg,
+      });
+      await localStore.appendAuditEntry({
+        category: "error",
+        severity: "error",
+        productId: s.productId,
+        summary: msg,
+      });
+      await reloadStoreViews();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="rounded-lg border border-[var(--color-lab-border)] bg-[var(--color-lab-surface)] p-5 space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-base font-semibold text-[var(--color-lab-ink)]">
+          {translate(locale, "bench.title")}
+        </h2>
+        <div className="flex flex-wrap items-center gap-4 text-xs">
+          <div className="flex items-center gap-2">
+            <input
+              id={unlockId}
+              type="checkbox"
+              checked={flags.labWriteUnlock}
+              onChange={(e) => setFlag("labWriteUnlock", e.target.checked)}
+              className="accent-amber-400"
+            />
+            <label htmlFor={unlockId} className="font-semibold text-[var(--color-lab-warn)]">
+              {translate(locale, "bench.writeLockLabel")}
+            </label>
+          </div>
+          {flags.labWriteUnlock && (
+            <>
+              <div className="flex items-center gap-1.5">
+                <input
+                  id={aeroxWriteId}
+                  type="checkbox"
+                  checked={flags.aerox3ExperimentalWrites}
+                  onChange={(e) => setFlag("aerox3ExperimentalWrites", e.target.checked)}
+                />
+                <label htmlFor={aeroxWriteId}>Aerox 3 RAM</label>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <input
+                  id={apexRamWriteId}
+                  type="checkbox"
+                  checked={flags.apexGen3RamWrites}
+                  onChange={(e) => setFlag("apexGen3RamWrites", e.target.checked)}
+                />
+                <label htmlFor={apexRamWriteId}>Apex Gen 3 RAM</label>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      {!flags.labWriteUnlock && (
+        <p className="text-xs text-[var(--color-lab-muted)]">
+          {translate(locale, "bench.writeLockedHint")}
+        </p>
+      )}
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface-alt)] p-4 space-y-2.5">
+          <h3 className="text-sm font-semibold">{translate(locale, "bench.aerox3Title")}</h3>
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              disabled={!aerox3 || busy}
+              onClick={() => void runAction(aerox3, "A3-01", runAerox3FirmwareTest)}
+              className="text-left text-xs rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface)] px-3 py-2 disabled:opacity-40 hover:border-[var(--color-lab-accent)]"
+            >
+              {translate(locale, "bench.aerox3Fw")}
+            </button>
+            <button
+              type="button"
+              disabled={!aerox3 || busy}
+              onClick={() => void runAction(aerox3, "A3-02", runAerox3BatteryTest)}
+              className="text-left text-xs rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface)] px-3 py-2 disabled:opacity-40 hover:border-[var(--color-lab-accent)]"
+            >
+              {translate(locale, "bench.aerox3Battery")}
+            </button>
+            <button
+              type="button"
+              disabled={!aerox3 || busy}
+              onClick={() =>
+                void runAction(aerox3, "A3-03", (t) => runAerox3ProbeReadback(t, 0xab, "A3-03"))
+              }
+              className="text-left text-xs rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface)] px-3 py-2 disabled:opacity-40 hover:border-[var(--color-lab-accent)]"
+            >
+              {translate(locale, "bench.aerox3PollRead")}
+            </button>
+            <button
+              type="button"
+              disabled={!aerox3 || busy}
+              onClick={() =>
+                void runAction(aerox3, "A3-04", (t) => runAerox3ProbeReadback(t, 0xaa, "A3-04"))
+              }
+              className="text-left text-xs rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface)] px-3 py-2 disabled:opacity-40 hover:border-[var(--color-lab-accent)]"
+            >
+              {translate(locale, "bench.aerox3ButtonsRead")}
+            </button>
+            <button
+              type="button"
+              disabled={!canRunAerox3Write || busy}
+              onClick={() => void runAction(aerox3, "A3-05", runAerox3RamDpiTest)}
+              className="text-left text-xs rounded border border-amber-500/40 bg-amber-950/20 px-3 py-2 text-[var(--color-lab-warn)] disabled:opacity-40"
+            >
+              {translate(locale, "bench.aerox3DpiRam")}
+            </button>
+          </div>
+        </div>
+
+        <div className="rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface-alt)] p-4 space-y-2.5">
+          <h3 className="text-sm font-semibold">{translate(locale, "bench.apexTitle")}</h3>
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              disabled={!apexGen3 || busy}
+              onClick={() => void runAction(apexGen3, "AP-01", runApexConnectionAndBattery)}
+              className="text-left text-xs rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface)] px-3 py-2 disabled:opacity-40 hover:border-[var(--color-lab-accent)]"
+            >
+              {translate(locale, "bench.apexConnBat")}
+            </button>
+            <button
+              type="button"
+              disabled={!apexGen3 || busy}
+              onClick={() =>
+                void runAction(apexGen3, "AP-02", (t) =>
+                  runApexReadSlot2AndBackup(t, getLocalStore()),
+                )
+              }
+              className="text-left text-xs rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface)] px-3 py-2 disabled:opacity-40 hover:border-[var(--color-lab-accent)]"
+            >
+              {translate(locale, "bench.apexReadSlot2")}
+            </button>
+            <button
+              type="button"
+              disabled={!canRunApexRamWrite || busy}
+              onClick={() => void runAction(apexGen3, "AP-04", runApexOledRamTest)}
+              className="text-left text-xs rounded border border-amber-500/40 bg-amber-950/20 px-3 py-2 text-[var(--color-lab-warn)] disabled:opacity-40"
+            >
+              {translate(locale, "bench.apexOledRam")}
+            </button>
+          </div>
+        </div>
+
+        <div className="rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface-alt)] p-4 space-y-2.5">
+          <h3 className="text-sm font-semibold">{translate(locale, "bench.wave2Title")}</h3>
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              disabled={!aerox5 || busy}
+              onClick={() => void runAction(aerox5, "Aerox5", runAerox5BatteryTest)}
+              className="text-left text-xs rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface)] px-3 py-2 disabled:opacity-40 hover:border-[var(--color-lab-accent)]"
+            >
+              {translate(locale, "bench.aerox5Battery")}
+            </button>
+            <button
+              type="button"
+              disabled={!novaPro || busy}
+              onClick={() => void runAction(novaPro, "NovaPro-B0", runNovaProStatusTest)}
+              className="text-left text-xs rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface)] px-3 py-2 disabled:opacity-40 hover:border-[var(--color-lab-accent)]"
+            >
+              {translate(locale, "bench.novaStatus")}
+            </button>
+            <button
+              type="button"
+              disabled={!novaPro || busy}
+              onClick={() => void runAction(novaPro, "NovaPro-20", runNovaProVolumeTest)}
+              className="text-left text-xs rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface)] px-3 py-2 disabled:opacity-40 hover:border-[var(--color-lab-accent)]"
+            >
+              {translate(locale, "bench.novaVolume")}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {lastResult && (
+        <div
+          role="status"
+          className="rounded border border-[var(--color-lab-border)] bg-slate-950/80 px-3 py-2 text-xs font-mono text-[var(--color-lab-ok)]"
+        >
+          {lastResult}
+        </div>
+      )}
+    </section>
+  );
+}
