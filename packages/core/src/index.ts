@@ -1,4 +1,18 @@
 export {
+  computeCrc32Ieee,
+  extractIsoUkKeyMappingInspection,
+  type IsoUkMappingInspection,
+  type PrimaryKeyMappingEntry,
+  SCHEMA19_BLOCK_COUNT,
+  SCHEMA19_BLOCK_SIZE,
+  SCHEMA19_BODY_END,
+  SCHEMA19_BODY_START,
+  SCHEMA19_EXPECTED_VERSION,
+  SCHEMA19_PROFILE_SIZE,
+  type Schema19ValidationResult,
+  validateSchema19Profile,
+} from "./profile/crc32-ieee.js";
+export {
   BOOTLOADER_PIDS,
   type ConnectionMode,
   DEVICE_CATALOG,
@@ -21,6 +35,25 @@ export {
   type SafetyViolationCode,
   SafetyViolationError,
 } from "./safety/safety-firewall.js";
+export {
+  type AppendAuditInput,
+  computeSha256Hex,
+  type LocalStoreOptions,
+  requestPersistentStorage,
+  type SaveProfileBackupInput,
+  type StoragePersistenceStatus,
+  WebGGLocalStore,
+} from "./storage/local-store.js";
+export {
+  type AuditCategory,
+  type AuditLogRecord,
+  type AuditSeverity,
+  CURRENT_SCHEMA_VERSION,
+  DEFAULT_LOCAL_DB_NAME,
+  type ProfileBackupRecord,
+  runLocalDbMigrations,
+  type WebGGDbSchema,
+} from "./storage/migrations.js";
 export {
   ChannelGate,
   type ChannelGateOptions,

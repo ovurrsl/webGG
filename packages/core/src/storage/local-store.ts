@@ -1,0 +1,226 @@
+import { type IDBPDatabase, openDB } from "idb";
+import { validateSchema19Profile } from "../profile/crc32-ieee.js";
+import type { DeviceFamilyId } from "../registry/device-catalog.js";
+import {
+  type AuditCategory,
+  type AuditLogRecord,
+  type AuditSeverity,
+  CURRENT_SCHEMA_VERSION,
+  DEFAULT_LOCAL_DB_NAME,
+  type ProfileBackupRecord,
+  runLocalDbMigrations,
+  type WebGGDbSchema,
+} from "./migrations.js";
+
+export interface LocalStoreOptions {
+  readonly dbName?: string;
+  readonly targetSchemaVersion?: number;
+  readonly maxAuditEntries?: number;
+}
+
+export interface SaveProfileBackupInput {
+  readonly deviceFamily: DeviceFamilyId;
+  readonly productId: number;
+  readonly slot: number;
+  readonly blob: Uint8Array;
+  readonly note?: string;
+}
+
+export interface AppendAuditInput {
+  readonly category: AuditCategory;
+  readonly severity: AuditSeverity;
+  readonly deviceFamily?: DeviceFamilyId | null;
+  readonly productId?: number | null;
+  readonly summary: string;
+  readonly hexPayload?: string | null;
+}
+
+export interface StoragePersistenceStatus {
+  readonly supported: boolean;
+  readonly persisted: boolean;
+  readonly usageBytes: number | null;
+  readonly quotaBytes: number | null;
+}
+
+export async function computeSha256Hex(bytes: Uint8Array): Promise<string> {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  const digest = await crypto.subtle.digest("SHA-256", copy);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export async function requestPersistentStorage(): Promise<StoragePersistenceStatus> {
+  if (typeof navigator === "undefined" || !navigator.storage) {
+    return { supported: false, persisted: false, usageBytes: null, quotaBytes: null };
+  }
+  let persisted = false;
+  try {
+    persisted = (await navigator.storage.persisted?.()) ?? false;
+    if (!persisted && typeof navigator.storage.persist === "function") {
+      persisted = await navigator.storage.persist();
+    }
+  } catch {
+    persisted = false;
+  }
+
+  let usageBytes: number | null = null;
+  let quotaBytes: number | null = null;
+  try {
+    const estimate = await navigator.storage.estimate?.();
+    usageBytes = estimate?.usage ?? null;
+    quotaBytes = estimate?.quota ?? null;
+  } catch {
+    // Ignore storage estimate failures
+  }
+
+  return { supported: true, persisted, usageBytes, quotaBytes };
+}
+
+export class WebGGLocalStore {
+  private readonly dbName: string;
+  private readonly targetSchemaVersion: number;
+  private readonly maxAuditEntries: number;
+  private dbPromise: Promise<IDBPDatabase<WebGGDbSchema>> | null = null;
+
+  constructor(options: LocalStoreOptions = {}) {
+    this.dbName = options.dbName ?? DEFAULT_LOCAL_DB_NAME;
+    this.targetSchemaVersion = options.targetSchemaVersion ?? CURRENT_SCHEMA_VERSION;
+    this.maxAuditEntries = options.maxAuditEntries ?? 1000;
+  }
+
+  private getDb(): Promise<IDBPDatabase<WebGGDbSchema>> {
+    if (!this.dbPromise) {
+      this.dbPromise = openDB<WebGGDbSchema>(this.dbName, this.targetSchemaVersion, {
+        upgrade: (db, oldVersion, newVersion) => {
+          runLocalDbMigrations(db, oldVersion, newVersion ?? this.targetSchemaVersion);
+        },
+      });
+    }
+    return this.dbPromise;
+  }
+
+  async saveProfileBackup(input: SaveProfileBackupInput): Promise<ProfileBackupRecord> {
+    let profileName = "";
+    if (input.deviceFamily === "keyboard-apex-pro-gen3") {
+      const check = validateSchema19Profile(input.blob);
+      if (!check.valid) {
+        throw new Error(`Refusing to back up invalid Schema 19 profile: ${check.reason}`);
+      }
+      profileName = check.profileName;
+    }
+
+    const blobCopy = new Uint8Array(input.blob.byteLength);
+    blobCopy.set(input.blob);
+    const sha256Hex = await computeSha256Hex(blobCopy);
+
+    const record: ProfileBackupRecord = {
+      id: crypto.randomUUID(),
+      schemaVersion: this.targetSchemaVersion,
+      createdAtUtc: new Date().toISOString(),
+      deviceFamily: input.deviceFamily,
+      productId: input.productId,
+      slot: input.slot,
+      sha256Hex,
+      profileName,
+      blob: blobCopy,
+      note: input.note ?? "",
+    };
+
+    const db = await this.getDb();
+    await db.put("profileBackups", record);
+    await this.appendAuditEntry({
+      category: "profile_backup",
+      severity: "info",
+      deviceFamily: input.deviceFamily,
+      productId: input.productId,
+      summary: `Saved slot ${input.slot} backup ${record.id} (SHA-256 ${sha256Hex.slice(0, 12)}...)`,
+    });
+    return record;
+  }
+
+  async listProfileBackups(): Promise<ProfileBackupRecord[]> {
+    const db = await this.getDb();
+    const all = await db.getAll("profileBackups");
+    return all.sort((a, b) => b.createdAtUtc.localeCompare(a.createdAtUtc));
+  }
+
+  async verifyAndRestoreBackup(backupId: string): Promise<ProfileBackupRecord> {
+    const db = await this.getDb();
+    const record = await db.get("profileBackups", backupId);
+    if (!record) {
+      throw new Error(`Backup "${backupId}" was not found in local IndexedDB.`);
+    }
+
+    const blobBytes =
+      record.blob instanceof Uint8Array ? record.blob : new Uint8Array(record.blob as ArrayBuffer);
+    const computedSha = await computeSha256Hex(blobBytes);
+    if (computedSha !== record.sha256Hex) {
+      throw new Error(
+        `Backup integrity failure for "${backupId}": SHA-256 mismatch (expected ${record.sha256Hex}, computed ${computedSha}).`,
+      );
+    }
+
+    if (record.deviceFamily === "keyboard-apex-pro-gen3") {
+      const check = validateSchema19Profile(blobBytes);
+      if (!check.valid) {
+        throw new Error(`Backup Schema 19 validation failed for "${backupId}": ${check.reason}`);
+      }
+    }
+
+    await this.appendAuditEntry({
+      category: "profile_restore",
+      severity: "info",
+      deviceFamily: record.deviceFamily,
+      productId: record.productId,
+      summary: `Verified backup ${backupId} (slot ${record.slot}, SHA-256 OK)`,
+    });
+
+    return { ...record, blob: blobBytes.slice() };
+  }
+
+  async appendAuditEntry(input: AppendAuditInput): Promise<AuditLogRecord> {
+    const db = await this.getDb();
+    const record: AuditLogRecord = {
+      id: crypto.randomUUID(),
+      timestampUtc: new Date().toISOString(),
+      category: input.category,
+      severity: input.severity,
+      deviceFamily: input.deviceFamily ?? null,
+      productId: input.productId ?? null,
+      summary: input.summary,
+      hexPayload: input.hexPayload ?? null,
+    };
+
+    const tx = db.transaction("auditLogs", "readwrite");
+    const seq = await tx.store.add(record);
+
+    const count = await tx.store.count();
+    if (count > this.maxAuditEntries) {
+      const excess = count - this.maxAuditEntries;
+      let cursor = await tx.store.openCursor();
+      let deleted = 0;
+      while (cursor && deleted < excess) {
+        await cursor.delete();
+        deleted++;
+        cursor = await cursor.continue();
+      }
+    }
+    await tx.done;
+
+    return { ...record, seq };
+  }
+
+  async listAuditEntries(limit = 200): Promise<AuditLogRecord[]> {
+    const db = await this.getDb();
+    const all = await db.getAll("auditLogs");
+    return all.sort((a, b) => (b.seq ?? 0) - (a.seq ?? 0)).slice(0, limit);
+  }
+
+  async close(): Promise<void> {
+    if (this.dbPromise) {
+      const db = await this.dbPromise;
+      db.close();
+      this.dbPromise = null;
+    }
+  }
+}
