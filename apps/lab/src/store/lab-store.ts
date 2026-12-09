@@ -353,7 +353,21 @@ export const useLabStore = create<LabState>((set, get) => ({
 
   refreshGrantedDevices: async () => {
     ensureDisconnectListener(set, get);
-    const granted = await getGrantedSteelSeriesDevices();
+    let granted: HIDDevice[];
+    try {
+      granted = await getGrantedSteelSeriesDevices();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      get().recordPacket({
+        transportId: "system",
+        channel: "control",
+        direction: "ERROR",
+        reportId: 0,
+        text: message,
+      });
+      set({ statusAnnouncement: message });
+      return;
+    }
     let attachedCount = 0;
     for (const dev of granted) {
       // Attach ALL available SteelSeries channels (handles multi-collection Linux hidraw cleanly)

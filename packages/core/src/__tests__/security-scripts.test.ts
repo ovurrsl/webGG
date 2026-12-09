@@ -75,6 +75,31 @@ describe("Security scripts hardening (A5)", () => {
     ).toBe(false);
   });
 
+  it("rejects malformed SPDX syntax even on the RHS of OR without short-circuiting to true", () => {
+    const malformedExpressions = [
+      "(MIT OR )",
+      "MIT OR (PROPRIETARY",
+      "MIT OR",
+      "MIT WITH",
+      "MIT OR MIT WITH",
+      "MIT OR (MIT WITH)",
+      "MIT OR ()",
+      "MIT OR MIT AND",
+      "(MIT AND )",
+      "((MIT)",
+      "(MIT))",
+      "MIT WITH (LLVM-exception)",
+    ];
+
+    for (const expr of malformedExpressions) {
+      expect(isLicenseExpressionAllowed(expr, PROD_ALLOWED_TOKENS), `expr="${expr}"`).toBe(false);
+    }
+
+    // Semantically valid OR where one branch is approved still succeeds
+    expect(isLicenseExpressionAllowed("MIT OR PROPRIETARY-FOO", PROD_ALLOWED_TOKENS)).toBe(true);
+    expect(isLicenseExpressionAllowed("(PROPRIETARY-FOO OR MIT)", PROD_ALLOWED_TOKENS)).toBe(true);
+  });
+
   it("fails closed with exit code 1 when check-secrets.mjs cannot execute git ls-files", () => {
     const nonGitDir = mkdtempSync(path.join(os.tmpdir(), "webgg-nongit-"));
     try {

@@ -52,6 +52,8 @@ export function tokenizeSpdx(expr) {
   return tokens;
 }
 
+class SpdxSyntaxError extends Error {}
+
 /**
  * Recursive-descent SPDX boolean evaluator respecting parentheses, `WITH` exception allowlist,
  * and `AND` > `OR` precedence.
@@ -92,25 +94,33 @@ export function isLicenseExpressionAllowed(
   }
 
   function parsePrimary() {
-    if (pos >= tokens.length) return false;
+    if (pos >= tokens.length) {
+      throw new SpdxSyntaxError("Unexpected end of SPDX expression");
+    }
     const tok = tokens[pos];
     if (tok === "(") {
       pos++;
       const val = parseOr();
-      if (pos >= tokens.length || tokens[pos] !== ")") return false;
+      if (pos >= tokens.length || tokens[pos] !== ")") {
+        throw new SpdxSyntaxError("Unclosed parenthesis in SPDX expression");
+      }
       pos++;
       return val;
     }
-    if (tok === ")" || /^(AND|OR|WITH)$/i.test(tok)) return false;
+    if (tok === ")" || /^(AND|OR|WITH)$/i.test(tok)) {
+      throw new SpdxSyntaxError(`Unexpected token "${tok}" in SPDX expression`);
+    }
     pos++;
     const baseAllowed = allowedTokens.has(tok);
     // Optional `WITH <exception>` suffix (must match approved permissive exception allowlist)
     if (pos < tokens.length && tokens[pos].toUpperCase() === "WITH") {
       pos++;
-      if (pos >= tokens.length) return false;
+      if (pos >= tokens.length) {
+        throw new SpdxSyntaxError("Missing exception after WITH");
+      }
       const exceptionTok = tokens[pos];
       if (exceptionTok === "(" || exceptionTok === ")" || /^(AND|OR|WITH)$/i.test(exceptionTok)) {
-        return false;
+        throw new SpdxSyntaxError(`Invalid exception token "${exceptionTok}" after WITH`);
       }
       pos++;
       return baseAllowed && allowedExceptions.has(exceptionTok);
@@ -118,8 +128,15 @@ export function isLicenseExpressionAllowed(
     return baseAllowed;
   }
 
-  const result = parseOr();
-  return pos === tokens.length && result;
+  try {
+    const result = parseOr();
+    return pos === tokens.length && result;
+  } catch (err) {
+    if (err instanceof SpdxSyntaxError) {
+      return false;
+    }
+    throw err;
+  }
 }
 
 function isInternalWorkspacePackage(name) {
@@ -174,7 +191,8 @@ if (isDirectExecution) {
   // Quick built-in self-test proving SPDX precedence and UNLICENSED gating are enforced
   if (
     isLicenseExpressionAllowed("(MIT OR Apache-2.0) AND PROPRIETARY-FOO", PROD_ALLOWED_TOKENS) ||
-    isLicenseExpressionAllowed("UNLICENSED", PROD_ALLOWED_TOKENS)
+    isLicenseExpressionAllowed("UNLICENSED", PROD_ALLOWED_TOKENS) ||
+    isLicenseExpressionAllowed("(MIT OR )", PROD_ALLOWED_TOKENS)
   ) {
     console.error("[SCA Licenses] INTERNAL ERROR — SPDX policy self-test failed.");
     process.exit(1);

@@ -197,7 +197,12 @@ function createFakeHidDevice(options: {
   return dev as unknown as HIDDevice;
 }
 
-function installFakeNavigatorHid(devices: HIDDevice[]): {
+function installFakeNavigatorHid(
+  devices: HIDDevice[],
+  options?: {
+    failGetDevices?: () => Promise<HIDDevice[]>;
+  },
+): {
   emitDisconnect: (device: HIDDevice) => void;
   restore: () => void;
 } {
@@ -205,7 +210,7 @@ function installFakeNavigatorHid(devices: HIDDevice[]): {
   const disconnectListeners = new Set<(event: HIDConnectionEvent) => void>();
 
   const fakeHid = {
-    getDevices: vi.fn(async () => devices),
+    getDevices: vi.fn(options?.failGetDevices ?? (async () => devices)),
     requestDevice: vi.fn(async () => devices),
     addEventListener: vi.fn((type: string, listener: (event: HIDConnectionEvent) => void) => {
       if (type === "disconnect") disconnectListeners.add(listener);
@@ -473,5 +478,24 @@ describe("B5 & B6: lab-store write auto-lock, StrictMode initStorage dedup, disc
     const errorPackets = state.livePackets.filter((p) => p.direction === "ERROR");
     expect(errorPackets.length).toBeGreaterThanOrEqual(1);
     expect(errorPackets[0]?.text).toMatch(/Simulated HID open failure|Nova Pro/i);
+  });
+
+  it("logs ERROR to livePackets and updates statusAnnouncement when navigator.hid.getDevices() rejects", async () => {
+    const hid = installFakeNavigatorHid([], {
+      failGetDevices: async () => {
+        throw new DOMException("HID enumeration blocked", "SecurityError");
+      },
+    });
+    restoreHid = hid.restore;
+
+    await expect(useLabStore.getState().refreshGrantedDevices()).resolves.toBeUndefined();
+
+    const state = useLabStore.getState();
+    const errorPackets = state.livePackets.filter((p) => p.direction === "ERROR");
+    expect(errorPackets).toHaveLength(1);
+    expect(errorPackets[0]?.transportId).toBe("system");
+    expect(errorPackets[0]?.channel).toBe("control");
+    expect(errorPackets[0]?.text).toMatch(/WebHID getDevices failed.*HID enumeration blocked/i);
+    expect(state.statusAnnouncement).toMatch(/WebHID getDevices failed.*HID enumeration blocked/i);
   });
 });
