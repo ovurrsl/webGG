@@ -1,0 +1,32 @@
+{
+  "name": "webgg-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=22.12.0",
+    "pnpm": ">=12.0.0"
+  },
+  "scripts": {
+    "dev:lab": "pnpm --filter @webgg/lab dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "test": "turbo run test",
+    "security:licenses": "node scripts/check-licenses.mjs",
+    "security:audit": "pnpm audit --audit-level=high",
+    "security:secrets": "node scripts/check-secrets.mjs",
+    "security:sbom": "pnpm sbom --sbom-format cyclonedx --lockfile-only --out sbom.cdx.json",
+    "verify": "pnpm typecheck && pnpm lint && pnpm test && pnpm build && pnpm security:licenses && pnpm security:secrets"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
+    "@types/node": "^22.14.0",
+    "turbo": "^2.11.14",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,31 @@
+# Proprietary reference archive — strictly excluded from version control
+references/
+
+# Local process HTML guides
+bir_yaz_l_m_irketi_*.html
+Yeni Metin Belgesi.html
+
+# Dependencies & caches
+node_modules/
+.pnpm-store/
+.turbo/
+.vite/
+
+# Build & test artifacts
+dist/
+coverage/
+test-results/
+playwright-report/
+sbom*.json
+*.tsbuildinfo
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+*.log
+.superpowers/

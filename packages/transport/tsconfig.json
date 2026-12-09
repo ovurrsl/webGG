@@ -1,0 +1,7 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["w3c-web-hid"]
+  },
+  "include": ["src/**/*.ts", "vitest.config.ts"]
+}
