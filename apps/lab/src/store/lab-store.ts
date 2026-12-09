@@ -3,8 +3,10 @@ import {
   ChannelGate,
   type ConnectionMode,
   DEFAULT_FEATURE_FLAGS,
+  extractIsoUkKeyMappingInspection,
   type FeatureFlagKey,
   type FeatureFlags,
+  type IsoUkMappingInspection,
   type Locale,
   LogicalDeviceManager,
   type LogicalDeviceSnapshot,
@@ -13,7 +15,9 @@ import {
   requestPersistentStorage,
   resolveDeviceByPid,
   SafetyFirewall,
+  type Schema19ValidationResult,
   type StoragePersistenceStatus,
+  validateSchema19Profile,
   WebGGLocalStore,
   withFeatureFlag,
 } from "@webgg/core";
@@ -39,6 +43,18 @@ export interface LivePacketLogEntry {
   readonly text: string;
 }
 
+export interface BackupFeedback {
+  readonly backupId: string;
+  readonly ok: boolean;
+  readonly message: string;
+}
+
+export interface InspectedBackupResult {
+  readonly backup: ProfileBackupRecord;
+  readonly validation: Extract<Schema19ValidationResult, { readonly valid: true }>;
+  readonly inspection: IsoUkMappingInspection;
+}
+
 interface SharedChannelBundle {
   readonly gate: ChannelGate;
   readonly demuxer: PacketDemuxer;
@@ -52,6 +68,7 @@ interface LabRuntimeHandles {
   readonly unsubscribers: Map<string, () => void>;
   readonly localStore: WebGGLocalStore;
   disconnectListener: ((event: HIDConnectionEvent) => void) | null;
+  initStoragePromise: Promise<void> | null;
 }
 
 function createHandles(): LabRuntimeHandles {
@@ -63,6 +80,7 @@ function createHandles(): LabRuntimeHandles {
     unsubscribers: new Map(),
     localStore: new WebGGLocalStore(),
     disconnectListener: null,
+    initStoragePromise: null,
   };
 }
 
@@ -79,6 +97,8 @@ export interface LabState {
   storageStatus: StoragePersistenceStatus | null;
   statusAnnouncement: string;
   cacheWarningLogicalIds: string[];
+  backupFeedback: BackupFeedback | null;
+  inspectedBackup: InspectedBackupResult | null;
 
   setLocale: (locale: Locale) => void;
   setFlag: (key: FeatureFlagKey, value: boolean) => void;
@@ -89,6 +109,8 @@ export interface LabState {
   recordPacket: (entry: Omit<LivePacketLogEntry, "id" | "timestampUtc">) => void;
   clearLivePackets: () => void;
   verifyBackupById: (backupId: string) => Promise<void>;
+  inspectBackupById: (backupId: string) => Promise<void>;
+  clearInspectedBackup: () => void;
   reloadStoreViews: () => Promise<void>;
   getRawTransport: (transportId: string) => ITransport | undefined;
   getChannelGate: (transportId: string) => ChannelGate | undefined;
@@ -187,11 +209,17 @@ function detachByHidDevice(
     void transport.close().catch(() => undefined);
   }
 
-  set({
-    logicalDevices: handles.manager.listLogicalDevices(),
+  const remainingLogicalDevices = handles.manager.listLogicalDevices();
+  const remainingById = new Map(remainingLogicalDevices.map((d) => [d.logicalId, d]));
+
+  set((state) => ({
+    logicalDevices: remainingLogicalDevices,
     rawTransportIds: [...handles.rawTransports.keys()],
+    cacheWarningLogicalIds: state.cacheWarningLogicalIds.filter(
+      (id) => remainingById.get(id)?.activeMode === "wireless",
+    ),
     statusAnnouncement: `Disconnected ${device.productName || `0x${device.productId.toString(16)}`}.`,
-  });
+  }));
 
   void handles.localStore
     .appendAuditEntry({
@@ -227,6 +255,8 @@ export const useLabStore = create<LabState>((set, get) => ({
   storageStatus: null,
   statusAnnouncement: "",
   cacheWarningLogicalIds: [],
+  backupFeedback: null,
+  inspectedBackup: null,
 
   setLocale: (locale) => {
     if (typeof document !== "undefined") {
@@ -236,19 +266,52 @@ export const useLabStore = create<LabState>((set, get) => ({
   },
 
   setFlag: (key, value) => {
-    set((state) => ({ flags: withFeatureFlag(state.flags, key, value) }));
+    set((state) => {
+      if (key === "labWriteUnlock" && !value) {
+        return {
+          flags: {
+            labWriteUnlock: false,
+            aerox3ExperimentalWrites: false,
+            apexGen3RamWrites: false,
+            apexGen3FlashNoOpWrite: false,
+          },
+        };
+      }
+      return { flags: withFeatureFlag(state.flags, key, value) };
+    });
   },
 
   initStorage: async () => {
-    ensureDisconnectListener(set, get);
-    const status = await requestPersistentStorage();
-    set({ storageStatus: status });
-    await handles.localStore.appendAuditEntry({
-      category: "storage_persist",
-      severity: "info",
-      summary: `storage.persist supported=${String(status.supported)} persisted=${String(status.persisted)}`,
+    if (handles.initStoragePromise) {
+      return handles.initStoragePromise;
+    }
+    const run = (async () => {
+      ensureDisconnectListener(set, get);
+      const status = await requestPersistentStorage();
+      set({ storageStatus: status });
+      try {
+        await handles.localStore.appendAuditEntry({
+          category: "storage_persist",
+          severity: "info",
+          summary: `storage.persist supported=${String(status.supported)} persisted=${String(status.persisted)}`,
+        });
+        await get().reloadStoreViews();
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        get().recordPacket({
+          transportId: "system",
+          channel: "control",
+          direction: "ERROR",
+          reportId: 0,
+          text: `Storage audit initialization failed: ${message}`,
+        });
+      }
+    })().catch((err) => {
+      handles.initStoragePromise = null;
+      throw err;
     });
-    await get().reloadStoreViews();
+    handles.initStoragePromise = run;
+    return run;
   },
 
   connectChannel: async (channel) => {
@@ -301,12 +364,35 @@ export const useLabStore = create<LabState>((set, get) => ({
           await transport.open();
           attachSingleTransport(transport, set, get);
           attachedCount++;
-        } catch {
-          // Skip collections that fail to open (e.g., Windows write-blocked 0xFF00)
+          const s = transport.getSummary();
+          try {
+            await handles.localStore.appendAuditEntry({
+              category: "device_connect",
+              severity: "info",
+              productId: s.productId,
+              summary: `Connected ${s.productName} (0x${s.productId.toString(16)}) channel=${channel} UP=0x${s.usagePage.toString(16)}`,
+            });
+          } catch {
+            // Do not abort granted-device scan if local audit logging fails
+          }
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          get().recordPacket({
+            transportId: "system",
+            channel,
+            direction: "ERROR",
+            reportId: 0,
+            text: `Failed to open ${dev.productName || `0x${dev.productId.toString(16)}`} (${channel}): ${message}`,
+          });
         }
       }
     }
     set({ statusAnnouncement: `Scanned granted devices (${attachedCount} opened).` });
+    try {
+      await get().reloadStoreViews();
+    } catch {
+      // Ignore view reload failures during granted-device scan
+    }
   },
 
   switchTransportMode: (logicalId, mode) => {
@@ -339,15 +425,64 @@ export const useLabStore = create<LabState>((set, get) => ({
   verifyBackupById: async (backupId) => {
     try {
       const verified = await handles.localStore.verifyAndRestoreBackup(backupId);
+      const message = `Backup ${verified.id.slice(0, 8)} OK (SHA-256 & Schema 19 verified).`;
       set({
-        statusAnnouncement: `Backup ${verified.id.slice(0, 8)} OK (SHA-256 & Schema 19 verified).`,
+        backupFeedback: { backupId: verified.id, ok: true, message },
+        statusAnnouncement: message,
       });
       await get().reloadStoreViews();
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      set({ statusAnnouncement: message });
+      set({
+        backupFeedback: { backupId, ok: false, message },
+        statusAnnouncement: message,
+      });
+      try {
+        await get().reloadStoreViews();
+      } catch {
+        // Keep visible error feedback even if store view reload fails
+      }
     }
   },
+
+  inspectBackupById: async (backupId) => {
+    try {
+      const verified = await handles.localStore.verifyAndRestoreBackup(backupId);
+      const validation = validateSchema19Profile(verified.blob);
+      if (!validation.valid) {
+        throw new Error(
+          `Backup Schema 19 validation failed for "${backupId}": ${validation.reason}`,
+        );
+      }
+      const inspection = extractIsoUkKeyMappingInspection(verified.blob);
+      const crcHex = `0x${validation.computedCrc.toString(16).toUpperCase().padStart(8, "0")}`;
+      const message = `Backup ${verified.id.slice(0, 8)} OK (SHA-256 & Schema 19 CRC ${crcHex} verified offline).`;
+      set({
+        inspectedBackup: {
+          backup: verified,
+          validation,
+          inspection,
+        },
+        backupFeedback: { backupId: verified.id, ok: true, message },
+        statusAnnouncement: message,
+      });
+      await get().reloadStoreViews();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      set({
+        inspectedBackup: null,
+        backupFeedback: { backupId, ok: false, message },
+        statusAnnouncement: message,
+      });
+      try {
+        await get().reloadStoreViews();
+      } catch {
+        // Keep visible error feedback even if store view reload fails
+      }
+    }
+  },
+
+  clearInspectedBackup: () => set({ inspectedBackup: null }),
 
   reloadStoreViews: async () => {
     const [backups, auditLogs] = await Promise.all([
@@ -385,6 +520,8 @@ export const useLabStore = create<LabState>((set, get) => ({
       storageStatus: null,
       statusAnnouncement: "",
       cacheWarningLogicalIds: [],
+      backupFeedback: null,
+      inspectedBackup: null,
     });
   },
 }));

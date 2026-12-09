@@ -124,7 +124,9 @@ export function DeviceInventoryPanel() {
           )}
 
           <section
-            aria-labelledby="raw-handles-caption"
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: WCAG scrollable-region-focusable requires keyboard focus for overflow:auto table wrapper
+            tabIndex={0}
+            aria-label={translate(locale, "device.rawHandlesRegionLabel")}
             className="table-wrapper rounded border border-[var(--color-lab-border)]"
           >
             <table className="w-full text-left text-xs font-mono">

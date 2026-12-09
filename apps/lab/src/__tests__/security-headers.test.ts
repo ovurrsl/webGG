@@ -1,0 +1,28 @@
+import { describe, expect, it } from "vitest";
+import { buildSecurityHeaders } from "../../../../config/security-headers.mjs";
+import rawHeadersFile from "../../public/_headers?raw";
+
+function parseStaticHeadersFile(raw: string): Record<string, string> {
+  const parsed: Record<string, string> = {};
+  for (const rawLine of raw.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line === "/*" || line.startsWith("#")) continue;
+    const colonIdx = line.indexOf(":");
+    if (colonIdx === -1) continue;
+    const name = line.slice(0, colonIdx).trim();
+    const value = line.slice(colonIdx + 1).trim();
+    parsed[name] = value;
+  }
+  return parsed;
+}
+
+describe("apps/lab/public/_headers parity with config/security-headers.mjs (A6)", () => {
+  it("matches buildSecurityHeaders({ isDev: false }) verbatim with no unsafe-inline in style-src", () => {
+    const expected = buildSecurityHeaders({ isDev: false });
+    const actual = parseStaticHeadersFile(rawHeadersFile);
+
+    expect(actual).toEqual(expected);
+    expect(actual["Content-Security-Policy"]).toContain("style-src 'self'");
+    expect(actual["Content-Security-Policy"]).not.toContain("'unsafe-inline'");
+  });
+});

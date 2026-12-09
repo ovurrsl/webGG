@@ -31,7 +31,10 @@ export function GuidedTestBench() {
   const getLocalStore = useLabStore((s) => s.getLocalStore);
 
   const [busy, setBusy] = useState(false);
-  const [lastResult, setLastResult] = useState<string>("");
+  const [lastResult, setLastResult] = useState<{
+    readonly text: string;
+    readonly ok: boolean;
+  } | null>(null);
   const unlockId = useId();
   const aeroxWriteId = useId();
   const apexRamWriteId = useId();
@@ -64,9 +67,29 @@ export function GuidedTestBench() {
     setBusy(true);
     const localStore = getLocalStore();
     const s = transport.getSummary();
+    const persistAuditSafe = async (entry: {
+      category: "hid_rx" | "error";
+      severity: "info" | "error";
+      productId: number;
+      summary: string;
+      hexPayload?: string | null;
+    }) => {
+      try {
+        await localStore.appendAuditEntry(entry);
+        await reloadStoreViews();
+      } catch (auditErr) {
+        recordPacket({
+          transportId: transport.id,
+          channel: s.channel,
+          direction: "ERROR",
+          reportId: s.output?.reportId ?? 0,
+          text: `Audit log write failed: ${auditErr instanceof Error ? auditErr.message : String(auditErr)}`,
+        });
+      }
+    };
     try {
       const result = await fn(transport, gate);
-      setLastResult(result.summary);
+      setLastResult({ text: result.summary, ok: result.ok });
       recordPacket({
         transportId: transport.id,
         channel: s.channel,
@@ -74,17 +97,16 @@ export function GuidedTestBench() {
         reportId: s.output?.reportId ?? 0,
         text: result.hex ? `${result.summary} | ${result.hex}` : result.summary,
       });
-      await localStore.appendAuditEntry({
+      await persistAuditSafe({
         category: result.ok ? "hid_rx" : "error",
         severity: result.ok ? "info" : "error",
         productId: s.productId,
         summary: result.summary,
         hexPayload: result.hex ?? null,
       });
-      await reloadStoreViews();
     } catch (err) {
       const msg = `${label} ERROR: ${err instanceof Error ? err.message : String(err)}`;
-      setLastResult(msg);
+      setLastResult({ text: msg, ok: false });
       recordPacket({
         transportId: transport.id,
         channel: s.channel,
@@ -92,13 +114,12 @@ export function GuidedTestBench() {
         reportId: s.output?.reportId ?? 0,
         text: msg,
       });
-      await localStore.appendAuditEntry({
+      await persistAuditSafe({
         category: "error",
         severity: "error",
         productId: s.productId,
         summary: msg,
       });
-      await reloadStoreViews();
     } finally {
       setBusy(false);
     }
@@ -132,7 +153,7 @@ export function GuidedTestBench() {
                   checked={flags.aerox3ExperimentalWrites}
                   onChange={(e) => setFlag("aerox3ExperimentalWrites", e.target.checked)}
                 />
-                <label htmlFor={aeroxWriteId}>Aerox 3 Writes</label>
+                <label htmlFor={aeroxWriteId}>{translate(locale, "bench.flagAerox3Writes")}</label>
               </div>
               <div className="flex items-center gap-1.5">
                 <input
@@ -141,7 +162,9 @@ export function GuidedTestBench() {
                   checked={flags.apexGen3RamWrites}
                   onChange={(e) => setFlag("apexGen3RamWrites", e.target.checked)}
                 />
-                <label htmlFor={apexRamWriteId}>Apex Gen 3 RAM</label>
+                <label htmlFor={apexRamWriteId}>
+                  {translate(locale, "bench.flagApexRamWrites")}
+                </label>
               </div>
               <div className="flex items-center gap-1.5">
                 <input
@@ -150,7 +173,9 @@ export function GuidedTestBench() {
                   checked={flags.apexGen3FlashNoOpWrite}
                   onChange={(e) => setFlag("apexGen3FlashNoOpWrite", e.target.checked)}
                 />
-                <label htmlFor={apexFlashNoOpId}>Apex Slot 5 No-Op Flash</label>
+                <label htmlFor={apexFlashNoOpId}>
+                  {translate(locale, "bench.flagApexFlashNoOp")}
+                </label>
               </div>
             </>
           )}
@@ -325,10 +350,14 @@ export function GuidedTestBench() {
 
       {lastResult && (
         <div
-          role="status"
-          className="rounded border border-[var(--color-lab-border)] bg-slate-950/80 px-3 py-2 text-xs font-mono text-[var(--color-lab-ok)]"
+          role={lastResult.ok ? "status" : "alert"}
+          className={
+            lastResult.ok
+              ? "rounded border border-[var(--color-lab-border)] bg-slate-950/80 px-3 py-2 text-xs font-mono text-[var(--color-lab-ok)]"
+              : "rounded border border-red-500/50 bg-red-950/30 px-3 py-2 text-xs font-mono text-[var(--color-lab-danger)]"
+          }
         >
-          {lastResult}
+          {lastResult.text}
         </div>
       )}
     </section>

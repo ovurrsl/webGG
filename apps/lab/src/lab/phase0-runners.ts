@@ -3,6 +3,10 @@ import {
   classifyBatteryReply,
   type ExclusiveChannelSession,
   extractIsoUkKeyMappingInspection,
+  isWirelessSleepNackFrame,
+  type PrimaryKeyMappingEntry,
+  parseAerox3ButtonMapReply,
+  parseAerox3PollingReply,
   SCHEMA19_BLOCK_COUNT,
   SCHEMA19_BLOCK_SIZE,
   SCHEMA19_PROFILE_SIZE,
@@ -41,7 +45,7 @@ const APEX_GEN3_ANALOG_USAGES: readonly number[] = [
 
 function isUnsolicitedRgbHeartbeat(data: Uint8Array): boolean {
   const b0 = data[0] ?? 0;
-  return (b0 === 0x61 || b0 === 0x21) && (data[1] ?? 0) === 0x00;
+  return b0 === 0x61 || b0 === 0x21;
 }
 
 function isLikelyPrintableAsciiPrefix(data: Uint8Array): boolean {
@@ -50,12 +54,24 @@ function isLikelyPrintableAsciiPrefix(data: Uint8Array): boolean {
   return b0 >= 0x30 && b0 <= 0x39 && b1 >= 0x20 && b1 <= 0x7e;
 }
 
+function formatPrimaryKeyMatches(matches: readonly PrimaryKeyMappingEntry[]): string {
+  if (matches.length === 0) return "none";
+  return matches
+    .map(
+      (entry) =>
+        `idx${entry.physicalIndex} (${entry.isAnalog ? "analog" : "digital"}, fn 0x${entry.fnCode.toString(16)}, key 0x${entry.primaryKey.toString(16)})`,
+    )
+    .join(", ");
+}
+
 export async function runAerox3FirmwareTest(
   transport: ITransport,
   gate: ChannelGate,
 ): Promise<RunnerResult> {
-  const isWireless = transport.getSummary().productId === 0x1890;
+  const summary = transport.getSummary();
+  const isWireless = summary.productId === 0x1890;
   const cmd = isWireless ? 0xd0 : 0x90;
+  const expectedInputReportId = summary.input?.reportId;
 
   const reply = await gate.sendAndAwait({
     reportType: "output",
@@ -63,6 +79,9 @@ export async function runAerox3FirmwareTest(
     expectedOpcode: cmd,
     timeoutMs: 1500,
     matcher: (frame) => {
+      if (expectedInputReportId !== undefined && frame.reportId !== expectedInputReportId) {
+        return false;
+      }
       if (isUnsolicitedRgbHeartbeat(frame.data)) return false;
       const b0 = frame.data[0] ?? 0;
       return b0 === cmd || isLikelyPrintableAsciiPrefix(frame.data);
@@ -85,8 +104,10 @@ export async function runAerox3BatteryTest(
   transport: ITransport,
   gate: ChannelGate,
 ): Promise<RunnerResult> {
-  const isWireless = transport.getSummary().productId === 0x1890;
+  const summary = transport.getSummary();
+  const isWireless = summary.productId === 0x1890;
   const cmd = isWireless ? 0xd2 : 0x92;
+  const expectedInputReportId = summary.input?.reportId;
 
   const reply = await gate.sendAndAwait({
     reportType: "output",
@@ -94,7 +115,11 @@ export async function runAerox3BatteryTest(
     expectedOpcode: cmd,
     timeoutMs: 1500,
     matcher: (frame) => {
+      if (expectedInputReportId !== undefined && frame.reportId !== expectedInputReportId) {
+        return false;
+      }
       if (isUnsolicitedRgbHeartbeat(frame.data)) return false;
+      if (isWireless && isWirelessSleepNackFrame(frame, expectedInputReportId)) return true;
       const b0 = frame.data[0] ?? 0;
       const b1 = frame.data[1] ?? 0;
       if (b0 === cmd) return true;
@@ -102,6 +127,14 @@ export async function runAerox3BatteryTest(
       return b0 <= 0x0f && (b1 <= 100 || b1 === 0xff);
     },
   });
+
+  if (isWireless && isWirelessSleepNackFrame(reply, expectedInputReportId)) {
+    return {
+      ok: true,
+      summary: "A3-02 Battery: SLEEPING (0x40 0xFF)",
+      hex: toHex(reply.data, 12),
+    };
+  }
 
   const parsed = classifyBatteryReply("mouse-aerox3-gen2", reply.data);
   const ok = parsed.kind !== "invalid";
@@ -120,22 +153,71 @@ export async function runAerox3ProbeReadback(
   baseOpcode: 0xab | 0xaa,
   label: string,
 ): Promise<RunnerResult> {
-  const isWireless = transport.getSummary().productId === 0x1890;
+  const summary = transport.getSummary();
+  const isWireless = summary.productId === 0x1890;
   const cmd = isWireless ? baseOpcode | 0x40 : baseOpcode;
+  const expectedInputReportId = summary.input?.reportId;
 
-  // Strictly match echoed opcode so unsolicited 0x61 RGB heartbeats NEVER produce false positives!
+  // Strictly match echoed opcode (or wireless sleep NACK) so unsolicited RGB heartbeats never match!
   const reply = await gate.sendAndAwait({
     reportType: "output",
     payload: new Uint8Array([cmd]),
     expectedOpcode: cmd,
     timeoutMs: 1200,
+    matcher: (frame) => {
+      if (expectedInputReportId !== undefined && frame.reportId !== expectedInputReportId) {
+        return false;
+      }
+      if (isUnsolicitedRgbHeartbeat(frame.data)) return false;
+      if (isWireless && isWirelessSleepNackFrame(frame, expectedInputReportId)) return true;
+      return frame.data[0] === cmd;
+    },
   });
 
-  return {
-    ok: true,
-    summary: `${label} replied (opcode 0x${cmd.toString(16)}, ${reply.data.byteLength} B)`,
-    hex: toHex(reply.data, 32),
-  };
+  if (isWireless && isWirelessSleepNackFrame(reply, expectedInputReportId)) {
+    return {
+      ok: true,
+      summary: `${label}: SLEEPING (0x40 0xFF)`,
+      hex: toHex(reply.data, 12),
+    };
+  }
+
+  if (baseOpcode === 0xab) {
+    try {
+      const parsed = parseAerox3PollingReply(reply.data);
+      return {
+        ok: true,
+        summary: `${label} Polling: wireless=${parsed.wirelessHz}Hz, wired=${parsed.wiredHz}Hz (opcode 0x${cmd.toString(16)})`,
+        hex: toHex(reply.data, 32),
+      };
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      return {
+        ok: true,
+        summary: `${label} replied (opcode 0x${cmd.toString(16)}, ${reply.data.byteLength} B; undecoded: ${detail})`,
+        hex: toHex(reply.data, 32),
+      };
+    }
+  }
+
+  try {
+    const parsed = parseAerox3ButtonMapReply(reply.data);
+    const slotsText = parsed.slots
+      .map((slot) => `S${slot.slotIndex + 1}:${slot.actionName}`)
+      .join(", ");
+    return {
+      ok: true,
+      summary: `${label} Buttons (${parsed.slots.length} slots): ${slotsText}`,
+      hex: toHex(reply.data, 44),
+    };
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    return {
+      ok: true,
+      summary: `${label} replied (opcode 0x${cmd.toString(16)}, ${reply.data.byteLength} B; undecoded: ${detail})`,
+      hex: toHex(reply.data, 44),
+    };
+  }
 }
 
 export async function runAerox3RamDpiTest(
@@ -215,26 +297,67 @@ export async function runApexConnectionAndBattery(
   transport: ITransport,
   gate: ChannelGate,
 ): Promise<RunnerResult> {
-  const isWireless = transport.getSummary().productId === 0x1644;
-  const notes: string[] = [];
-  if (isWireless) {
-    const bc = await gate.sendAndAwait({
-      reportType: "output",
-      payload: new Uint8Array([0xbc]),
-      expectedOpcode: 0xbc,
-      timeoutMs: 2000,
-    });
-    notes.push(`BC=[${toHex(bc.data, 4)}]`);
-  }
+  const summary = transport.getSummary();
+  const isWireless = summary.productId === 0x1644;
+  const expectedInputReportId = summary.input?.reportId;
   const batOpcode = isWireless ? 0xd2 : 0x92;
-  const bat = await gate.sendAndAwait({
-    reportType: "output",
-    payload: new Uint8Array([batOpcode]),
-    expectedOpcode: batOpcode,
-    timeoutMs: 2000,
+
+  return gate.runExclusive(async (session) => {
+    const notes: string[] = [];
+    if (isWireless) {
+      const bc = await session.sendAndAwait({
+        reportType: "output",
+        payload: new Uint8Array([0xbc]),
+        expectedOpcode: 0xbc,
+        timeoutMs: 2000,
+        matcher: (frame) => {
+          if (expectedInputReportId !== undefined && frame.reportId !== expectedInputReportId) {
+            return false;
+          }
+          return frame.data[0] === 0xbc || isWirelessSleepNackFrame(frame, expectedInputReportId);
+        },
+      });
+      if (isWirelessSleepNackFrame(bc, expectedInputReportId)) {
+        notes.push("BC=SLEEPING (0x40 0xFF)");
+      } else {
+        const connByte = bc.data[1] ?? 0;
+        const connected = connByte === 0x01;
+        notes.push(
+          `connected=${String(connected)} (BC=0x${connByte.toString(16).padStart(2, "0")})`,
+        );
+      }
+    }
+
+    const bat = await session.sendAndAwait({
+      reportType: "output",
+      payload: new Uint8Array([batOpcode]),
+      expectedOpcode: batOpcode,
+      timeoutMs: 2000,
+      matcher: (frame) => {
+        if (expectedInputReportId !== undefined && frame.reportId !== expectedInputReportId) {
+          return false;
+        }
+        if (isWireless && isWirelessSleepNackFrame(frame, expectedInputReportId)) {
+          return true;
+        }
+        return frame.data[0] === batOpcode;
+      },
+    });
+
+    if (isWireless && isWirelessSleepNackFrame(bat, expectedInputReportId)) {
+      notes.push("BAT=SLEEPING (0x40 0xFF)");
+    } else if ((bat.data[1] ?? 0) === 0xff) {
+      notes.push(`BAT=SLEEPING (0x${batOpcode.toString(16)} 0xFF)`);
+    } else {
+      const rawBat = bat.data[1] ?? 0;
+      const trailingTail = bat.data.subarray(2, 6);
+      notes.push(
+        `rawBat=0x${rawBat.toString(16).padStart(2, "0")} (${rawBat}) [tail: ${toHex(trailingTail, 4)}]`,
+      );
+    }
+
+    return { ok: true, summary: `AP-01 ${notes.join(" | ")}`, hex: toHex(bat.data, 12) };
   });
-  notes.push(`BAT=[${toHex(bat.data, 6)}]`);
-  return { ok: true, summary: `AP-01 ${notes.join(" | ")}`, hex: toHex(bat.data, 12) };
 }
 
 async function readApexSlotInSession(
@@ -270,7 +393,7 @@ async function readApexSlotInSession(
       );
     }
 
-    const feat = await transport.receiveFeature();
+    const feat = await session.receiveFeature();
     let dataStart = 2;
     if (feat[0] === 0x00 && feat[1] === 0x83 && feat[2] === 0x00) {
       dataStart = 3;
@@ -310,15 +433,19 @@ export async function runApexReadSlot2AndBackup(
     note: "Phase 0 AP-02/AP-03 verified readback",
   });
 
+  const hashSummary = formatPrimaryKeyMatches(iso.nonUsHashMatches);
+  const backslashSummary = formatPrimaryKeyMatches(iso.nonUsBackslashMatches);
+
   return {
     ok: true,
-    summary: `AP-02/03 OK: "${validation.profileName}" Schema 19 CRC=0x${validation.computedCrc.toString(16)} | ISO UK idx0=(fn 0x${iso.nonUsHashIndex0.fnCode.toString(16)}, key 0x${iso.nonUsHashIndex0.primaryKey.toString(16)}) idx43=(fn 0x${iso.nonUsBackslashIndex43.fnCode.toString(16)}, key 0x${iso.nonUsBackslashIndex43.primaryKey.toString(16)}) idx41=(fn 0x${iso.enterIndex41.fnCode.toString(16)}, key 0x${iso.enterIndex41.primaryKey.toString(16)}) | Backup ${backup.id.slice(0, 8)}`,
+    summary: `AP-02/03 OK: "${validation.profileName}" Schema 19 CRC=0x${validation.computedCrc.toString(16)} (${iso.allPrimaryMappings.length} keys) | 0x32(#~)=[${hashSummary}] | 0x64(\\|)=[${backslashSummary}] | idx0=(fn 0x${iso.index0.fnCode.toString(16)}, key 0x${iso.index0.primaryKey.toString(16)}) | idx41=(fn 0x${iso.enterIndex41.fnCode.toString(16)}, key 0x${iso.enterIndex41.primaryKey.toString(16)}) | Backup ${backup.id.slice(0, 8)}`,
   };
 }
 
 export async function runApexOledRamTest(
   transport: ITransport,
   gate: ChannelGate,
+  displayDurationMs = 1500,
 ): Promise<RunnerResult> {
   const isWireless = transport.getSummary().productId === 0x1644;
   const drawOp = isWireless ? 0x4a : 0x0a;
@@ -337,24 +464,38 @@ export async function runApexOledRamTest(
     }
   }
 
-  gate.markTemporaryRgbActive();
-  await gate.sendAndAwait({
-    reportType: "feature",
-    payload,
-    expectedOpcode: drawOp,
-    timeoutMs: 3000,
+  return gate.runExclusive(async (session) => {
+    gate.markTemporaryRgbActive();
+    const drawAck = await session.sendAndAwait({
+      reportType: "feature",
+      payload,
+      expectedOpcode: drawOp,
+      timeoutMs: 3000,
+    });
+    if (drawAck.data[1] !== 0x00) {
+      throw new Error(
+        `AP-04 OLED draw (0x${drawOp.toString(16)}) rejected with status 0x${(drawAck.data[1] ?? 0).toString(16)}.`,
+      );
+    }
+    if (displayDurationMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, displayDurationMs));
+    }
+    const restoreAck = await session.sendAndAwait({
+      reportType: "feature",
+      payload: new Uint8Array([restoreOp]),
+      expectedOpcode: restoreOp,
+      timeoutMs: 3000,
+    });
+    if (restoreAck.data[1] !== 0x00) {
+      throw new Error(
+        `AP-04 OLED restore (0x${restoreOp.toString(16)}) rejected with status 0x${(restoreAck.data[1] ?? 0).toString(16)}.`,
+      );
+    }
+    return {
+      ok: true,
+      summary: `AP-04 OLED temporary pattern (0x${drawOp.toString(16)}) + restore (0x${restoreOp.toString(16)}) ACK OK.`,
+    };
   });
-  await new Promise((resolve) => setTimeout(resolve, 1500));
-  await gate.sendAndAwait({
-    reportType: "feature",
-    payload: new Uint8Array([restoreOp]),
-    expectedOpcode: restoreOp,
-    timeoutMs: 3000,
-  });
-  return {
-    ok: true,
-    summary: `AP-04 OLED temporary pattern (0x${drawOp.toString(16)}) + restore (0x${restoreOp.toString(16)}) ACK OK.`,
-  };
 }
 
 export async function runApexLiveActuationTest(
@@ -392,18 +533,28 @@ export async function runApexLiveActuationTest(
       );
     }
     // Reload stored Slot 2 (zero-based index 1) so no volatile state remains
-    await session.sendAndAwait({
+    const selectAck = await session.sendAndAwait({
       reportType: "output",
       payload: new Uint8Array([selectOp, 1]),
       expectedOpcode: selectOp,
       timeoutMs: 3000,
     });
-    await session.sendAndAwait({
+    if (selectAck.data[1] !== 0x00) {
+      throw new Error(
+        `AP-05 slot reload (0x${selectOp.toString(16)}) rejected (status=0x${(selectAck.data[1] ?? 0).toString(16)}).`,
+      );
+    }
+    const persistAck = await session.sendAndAwait({
       reportType: "output",
       payload: new Uint8Array([persistOp, 0x00]),
       expectedOpcode: persistOp,
       timeoutMs: 3000,
     });
+    if (persistAck.data[1] !== 0x00) {
+      throw new Error(
+        `AP-05 persist reload (0x${persistOp.toString(16)}) rejected (status=0x${(persistAck.data[1] ?? 0).toString(16)}).`,
+      );
+    }
   });
 
   return {
@@ -516,24 +667,44 @@ export async function runAerox5BatteryTest(
   transport: ITransport,
   gate: ChannelGate,
 ): Promise<RunnerResult> {
-  const isWireless = transport.getSummary().productId === 0x1852;
+  const summary = transport.getSummary();
+  const isWireless = summary.productId === 0x1852;
   const cmd = isWireless ? 0xd2 : 0x92;
+  const expectedInputReportId = summary.input?.reportId;
 
   const reply = await gate.sendAndAwait({
     reportType: "output",
     payload: new Uint8Array([cmd]),
     expectedOpcode: cmd,
     timeoutMs: 1500,
+    matcher: (frame) => {
+      if (expectedInputReportId !== undefined && frame.reportId !== expectedInputReportId) {
+        return false;
+      }
+      if (isWireless && isWirelessSleepNackFrame(frame, expectedInputReportId)) {
+        return true;
+      }
+      return frame.data[0] === cmd;
+    },
   });
+
+  if (isWireless && isWirelessSleepNackFrame(reply, expectedInputReportId)) {
+    return {
+      ok: true,
+      summary: "Aerox 5 Battery: SLEEPING (0x40 0xFF)",
+      hex: toHex(reply.data, 12),
+    };
+  }
+
   const parsed = classifyBatteryReply("mouse-aerox5-wireless", reply.data);
   const ok = parsed.kind !== "invalid";
-  const summary =
+  const text =
     parsed.kind === "sleeping"
       ? "Aerox 5 Battery: SLEEPING (NACK 0xFF)"
       : parsed.kind === "ok"
         ? `Aerox 5 Battery: ${parsed.percent}% (charging=${String(parsed.isCharging)})`
         : `Aerox 5 Battery INVALID: ${parsed.reason}`;
-  return { ok, summary, hex: toHex(reply.data, 12) };
+  return { ok, summary: text, hex: toHex(reply.data, 12) };
 }
 
 export async function runNovaProStatusTest(
@@ -569,6 +740,6 @@ export async function runNovaProVolumeTest(
   return {
     ok: true,
     summary: `Nova Pro 0x06 20 -> wheelVolumeByte=${reply.data[2] ?? 0}`,
-    hex: toHex(reply.data, 12),
+    hex: toHex(reply.data, 20),
   };
 }
