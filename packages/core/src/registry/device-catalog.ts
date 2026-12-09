@@ -66,7 +66,7 @@ export const DEVICE_CATALOG: readonly DeviceCatalogEntry[] = [
     displayName: "SteelSeries Arena 9",
     wave: 3,
     vendorId: STEELSERIES_VENDOR_ID,
-    pids: { wireless: 0x1a05, wired: 0x1a02 },
+    pids: { baseStation: 0x1a05, wired: 0x1a02 },
     minCommandIntervalMs: 50,
     hasReceiverCacheWarning: false,
   },

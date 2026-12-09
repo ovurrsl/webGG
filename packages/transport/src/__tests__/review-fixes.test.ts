@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { resolveChannelLayout } from "../descriptor.js";
-import { WebHidTransport } from "../webhid-transport.js";
+import { TransportError } from "../types.js";
+import { requestSteelSeriesDevice, WebHidTransport } from "../webhid-transport.js";
 
 describe("Review Fixes: novaSync usage relaxation, unique IDs, and Linux reportId isolation", () => {
   it("resolves novaSync (0xFF00) even when vendor usage is not 0x0001 (#6)", () => {
@@ -87,5 +88,286 @@ describe("Review Fixes: novaSync usage relaxation, unique IDs, and Linux reportI
 
     expect(seenIds).toEqual([0x06]);
     await t1.close();
+  });
+
+  it("wraps browser DOMException errors into TransportError(IO_FAILED) preserving cause across WebHID operations (A7)", async () => {
+    const domErr = new DOMException("Failed to write the report.", "NotAllowedError");
+    const makeFailingDevice = (overrides: Partial<HIDDevice> = {}): HIDDevice =>
+      ({
+        vendorId: 0x1038,
+        productId: 0x1644,
+        productName: "Apex Pro TKL Gen 3",
+        opened: false,
+        collections: [
+          {
+            usagePage: 0xffc0,
+            usage: 0x0001,
+            type: 1,
+            children: [],
+            inputReports: [
+              { reportId: 0x00, items: [{ reportSize: 8, reportCount: 64 } as HIDReportItem] },
+            ],
+            outputReports: [
+              { reportId: 0x00, items: [{ reportSize: 8, reportCount: 64 } as HIDReportItem] },
+            ],
+            featureReports: [
+              { reportId: 0x00, items: [{ reportSize: 8, reportCount: 641 } as HIDReportItem] },
+            ],
+          },
+        ],
+        open: async function () {
+          (this as { opened: boolean }).opened = true;
+        },
+        close: async function () {
+          (this as { opened: boolean }).opened = false;
+        },
+        sendReport: async () => {
+          throw domErr;
+        },
+        sendFeatureReport: async () => {
+          throw domErr;
+        },
+        receiveFeatureReport: async () => {
+          throw domErr;
+        },
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        ...overrides,
+      }) as unknown as HIDDevice;
+
+    const failOpen = new WebHidTransport(
+      makeFailingDevice({
+        open: async () => {
+          throw domErr;
+        },
+      }),
+      "control",
+    );
+    await expect(failOpen.open()).rejects.toMatchObject({
+      name: "TransportError",
+      code: "IO_FAILED",
+      cause: domErr,
+    });
+
+    const t = new WebHidTransport(makeFailingDevice(), "control");
+    await t.open();
+
+    await expect(t.sendOutput(new Uint8Array([0xbc]))).rejects.toMatchObject({
+      name: "TransportError",
+      code: "IO_FAILED",
+      cause: domErr,
+    });
+    await expect(t.sendFeature(new Uint8Array([0x83]))).rejects.toMatchObject({
+      name: "TransportError",
+      code: "IO_FAILED",
+      cause: domErr,
+    });
+    await expect(t.receiveFeature()).rejects.toMatchObject({
+      name: "TransportError",
+      code: "IO_FAILED",
+      cause: domErr,
+    });
+    await expect(t.receiveFeature(0x06)).rejects.toMatchObject({
+      name: "TransportError",
+      code: "IO_FAILED",
+    });
+
+    const failClose = new WebHidTransport(
+      makeFailingDevice({
+        close: async () => {
+          throw domErr;
+        },
+      }),
+      "control",
+    );
+    await failClose.open();
+    await expect(failClose.close()).rejects.toMatchObject({
+      name: "TransportError",
+      code: "IO_FAILED",
+      cause: domErr,
+    });
+
+    const origNav = globalThis.navigator;
+    vi.stubGlobal("navigator", {
+      hid: {
+        requestDevice: async () => {
+          throw domErr;
+        },
+      },
+    });
+    try {
+      await expect(requestSteelSeriesDevice("control")).rejects.toMatchObject({
+        name: "TransportError",
+        code: "IO_FAILED",
+        cause: domErr,
+      });
+    } finally {
+      vi.stubGlobal("navigator", origNav);
+    }
+  });
+
+  it("drops inputreport events when a collection has no input report (layout.input === null) (A7)", async () => {
+    const listeners = new Set<(ev: Event) => void>();
+    const fakeDevice = {
+      vendorId: 0x1038,
+      productId: 0x12e0,
+      productName: "Output-Only Collection Device",
+      opened: false,
+      collections: [
+        {
+          usagePage: 0xffc0,
+          usage: 0x0001,
+          type: 1,
+          children: [],
+          inputReports: [],
+          outputReports: [
+            { reportId: 0x06, items: [{ reportSize: 8, reportCount: 63 } as HIDReportItem] },
+          ],
+          featureReports: [],
+        },
+      ],
+      open: async function () {
+        (this as { opened: boolean }).opened = true;
+      },
+      close: async function () {
+        (this as { opened: boolean }).opened = false;
+      },
+      addEventListener: (_type: string, fn: EventListenerOrEventListenerObject) => {
+        listeners.add(fn as (ev: Event) => void);
+      },
+      removeEventListener: (_type: string, fn: EventListenerOrEventListenerObject) => {
+        listeners.delete(fn as (ev: Event) => void);
+      },
+    } as unknown as HIDDevice;
+
+    const transport = new WebHidTransport(fakeDevice, "control");
+    await transport.open();
+    const seen: number[] = [];
+    transport.onInputReport((frame) => seen.push(frame.reportId));
+
+    for (const fn of listeners) {
+      fn({ reportId: 0x06, data: new DataView(new Uint8Array(63).buffer) } as unknown as Event);
+      fn({ reportId: 0x07, data: new DataView(new Uint8Array(63).buffer) } as unknown as Event);
+    }
+
+    expect(seen).toEqual([]);
+    await transport.close();
+  });
+
+  it("refcounts shared Linux HIDDevice across multiple WebHidTransport collections on open/close (A7)", async () => {
+    let openCalls = 0;
+    let closeCalls = 0;
+    const sharedDevice = {
+      vendorId: 0x1038,
+      productId: 0x12e0,
+      productName: "Arctis Nova Pro Wireless",
+      opened: false,
+      collections: [
+        {
+          usagePage: 0xffc0,
+          usage: 0x0001,
+          type: 1,
+          children: [],
+          inputReports: [
+            { reportId: 0x06, items: [{ reportSize: 8, reportCount: 63 } as HIDReportItem] },
+          ],
+          outputReports: [
+            { reportId: 0x06, items: [{ reportSize: 8, reportCount: 63 } as HIDReportItem] },
+          ],
+          featureReports: [],
+        },
+        {
+          usagePage: 0xff00,
+          usage: 0x0001,
+          type: 1,
+          children: [],
+          inputReports: [
+            { reportId: 0x07, items: [{ reportSize: 8, reportCount: 63 } as HIDReportItem] },
+          ],
+          outputReports: [],
+          featureReports: [],
+        },
+      ],
+      open: async function () {
+        openCalls++;
+        (this as { opened: boolean }).opened = true;
+      },
+      close: async function () {
+        closeCalls++;
+        (this as { opened: boolean }).opened = false;
+      },
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    } as unknown as HIDDevice;
+
+    const control = new WebHidTransport(sharedDevice, "control");
+    const sync = new WebHidTransport(sharedDevice, "novaSync");
+
+    await control.open();
+    await sync.open();
+    expect(openCalls).toBe(1);
+    expect(sharedDevice.opened).toBe(true);
+    expect(control.isOpen()).toBe(true);
+    expect(sync.isOpen()).toBe(true);
+
+    // Closing one channel must keep shared HIDDevice open for the sibling channel
+    await control.close();
+    expect(closeCalls).toBe(0);
+    expect(sharedDevice.opened).toBe(true);
+    expect(control.isOpen()).toBe(false);
+    expect(sync.isOpen()).toBe(true);
+
+    // Closing an already-closed channel again must not decrement sibling's refcount
+    await control.close();
+    expect(closeCalls).toBe(0);
+    expect(sharedDevice.opened).toBe(true);
+
+    // Closing the last open channel closes the shared HIDDevice exactly once
+    await sync.close();
+    expect(closeCalls).toBe(1);
+    expect(sharedDevice.opened).toBe(false);
+    expect(sync.isOpen()).toBe(false);
+  });
+
+  it("validates receiveFeature reportId against channel feature reportId (A7)", async () => {
+    const fakeDevice = {
+      vendorId: 0x1038,
+      productId: 0x12e0,
+      productName: "Arctis Nova Pro Wireless",
+      opened: false,
+      collections: [
+        {
+          usagePage: 0xffc0,
+          usage: 0x0001,
+          type: 1,
+          children: [],
+          inputReports: [
+            { reportId: 0x06, items: [{ reportSize: 8, reportCount: 63 } as HIDReportItem] },
+          ],
+          outputReports: [
+            { reportId: 0x06, items: [{ reportSize: 8, reportCount: 63 } as HIDReportItem] },
+          ],
+          featureReports: [
+            { reportId: 0x06, items: [{ reportSize: 8, reportCount: 1023 } as HIDReportItem] },
+          ],
+        },
+      ],
+      open: async function () {
+        (this as { opened: boolean }).opened = true;
+      },
+      close: async function () {
+        (this as { opened: boolean }).opened = false;
+      },
+      receiveFeatureReport: async () => new DataView(new Uint8Array(1023).buffer),
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    } as unknown as HIDDevice;
+
+    const transport = new WebHidTransport(fakeDevice, "control");
+    await transport.open();
+    await expect(transport.receiveFeature(0x07)).rejects.toThrow(TransportError);
+    const ok = await transport.receiveFeature(0x06);
+    expect(ok.byteLength).toBe(1023);
+    await transport.close();
   });
 });

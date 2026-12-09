@@ -1,8 +1,12 @@
 import { createHardwareFixtureTransport } from "@webgg/transport";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SafetyFirewall } from "../safety/safety-firewall.js";
-import { ChannelGate } from "../transport/channel-gate.js";
-import { classifyBatteryReply, PacketDemuxer } from "../transport/packet-demuxer.js";
+import { ChannelGate, type ExclusiveChannelSession } from "../transport/channel-gate.js";
+import {
+  classifyBatteryReply,
+  isWirelessSleepNackFrame,
+  PacketDemuxer,
+} from "../transport/packet-demuxer.js";
 
 describe("ChannelGate and PacketDemuxer", () => {
   it("arms input listener before sending and ignores unsolicited heartbeat packets", async () => {
@@ -115,5 +119,150 @@ describe("ChannelGate and PacketDemuxer", () => {
     expect(blocks).toEqual([0x00, 0x00]);
     expect(transport.sentFeatures).toHaveLength(2);
     demuxer.dispose();
+  });
+
+  it("matches wireless sleep NACK frames [0x40, 0xFF] with optional reportId validation (A4)", () => {
+    const sleepFrame = {
+      reportId: 0x00,
+      data: new Uint8Array([0x40, 0xff, 0x31, 0x31, 0x2e, 0x34]),
+      timestampMs: 1,
+    };
+    expect(isWirelessSleepNackFrame(sleepFrame)).toBe(true);
+    expect(isWirelessSleepNackFrame(sleepFrame, 0x00)).toBe(true);
+    expect(isWirelessSleepNackFrame(sleepFrame, 0x06)).toBe(false);
+
+    expect(
+      isWirelessSleepNackFrame({
+        reportId: 0x00,
+        data: new Uint8Array([0x40, 0x01]),
+        timestampMs: 1,
+      }),
+    ).toBe(false);
+    expect(
+      isWirelessSleepNackFrame({
+        reportId: 0x00,
+        data: new Uint8Array([0x40]),
+        timestampMs: 1,
+      }),
+    ).toBe(false);
+  });
+
+  it("isolates throwing matchers in PacketDemuxer.dispatch without blocking other waiters or listeners (A4)", async () => {
+    const transport = createHardwareFixtureTransport("aerox-3-gen2-dongle");
+    await transport.open();
+    const demuxer = new PacketDemuxer(transport);
+
+    const faulting = demuxer.arm({
+      matcher: () => {
+        throw new Error("matcher exploded");
+      },
+      timeoutMs: 500,
+    });
+    const healthy = demuxer.arm({
+      matcher: (frame) => frame.data[0] === 0xd2,
+      timeoutMs: 500,
+    });
+    const unsolicited: number[] = [];
+    demuxer.onUnsolicited((frame) => unsolicited.push(frame.data[0] ?? -1));
+
+    // First frame triggers faulting matcher -> faulting rejects, healthy still receives it!
+    transport.emitInputReport(0x00, new Uint8Array([0xd2, 0x01, 0x50]));
+    await expect(faulting.promise).rejects.toThrow("matcher exploded");
+    const delivered = await healthy.promise;
+    expect(delivered.data[0]).toBe(0xd2);
+
+    // A second faulting waiter with no other matching waiter still delivers frame to unsolicited listeners
+    const faulting2 = demuxer.arm({
+      matcher: () => {
+        throw new Error("second fault");
+      },
+      timeoutMs: 500,
+    });
+    transport.emitInputReport(0x00, new Uint8Array([0x61, 0x00, 0x01]));
+    await expect(faulting2.promise).rejects.toThrow("second fault");
+    expect(unsolicited).toEqual([0x61]);
+
+    demuxer.dispose();
+  });
+
+  it("rejects calls on a leaked ExclusiveChannelSession after runExclusive settles (A8)", async () => {
+    const transport = createHardwareFixtureTransport("aerox-3-gen2-dongle");
+    await transport.open();
+    const demuxer = new PacketDemuxer(transport);
+    const gate = new ChannelGate(transport, demuxer, new SafetyFirewall(), {
+      minIntervalMs: 0,
+    });
+
+    let leaked: ExclusiveChannelSession | null = null;
+    await gate.runExclusive(async (session) => {
+      leaked = session;
+      await session.sendNoReply({
+        reportType: "output",
+        payload: new Uint8Array([0x51, 0x00]),
+      });
+    });
+
+    expect(leaked).not.toBeNull();
+    const captured = leaked as unknown as ExclusiveChannelSession;
+    await expect(
+      captured.sendNoReply({
+        reportType: "output",
+        payload: new Uint8Array([0x51, 0x00]),
+      }),
+    ).rejects.toThrow(/released/i);
+    await expect(
+      captured.sendAndAwait({
+        reportType: "output",
+        payload: new Uint8Array([0xd2]),
+        expectedOpcode: 0xd2,
+        timeoutMs: 100,
+      }),
+    ).rejects.toThrow(/released/i);
+    await expect(captured.receiveFeature()).rejects.toThrow(/released/i);
+
+    expect(transport.sentOutputs).toHaveLength(1);
+    demuxer.dispose();
+  });
+
+  it("supports session.receiveFeature(reportId?) and updates pacing using monotonic performance.now() (A8)", async () => {
+    const transport = createHardwareFixtureTransport("apex-pro-gen3-dongle");
+    await transport.open();
+    const demuxer = new PacketDemuxer(transport);
+    const gate = new ChannelGate(transport, demuxer, new SafetyFirewall(), {
+      minIntervalMs: 35,
+    });
+
+    const payload = new Uint8Array(641);
+    payload[0] = 0x83;
+    payload[1] = 0x00;
+    payload[2] = 0xab;
+    transport.enqueueFeatureResponse(payload);
+
+    // Even if Date.now() jumps backward (NTP clock step), pacing must rely on monotonic performance.now()
+    const perfSpy = vi.spyOn(performance, "now");
+    const dateSpy = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    try {
+      const start = performance.now();
+      const result = await gate.runExclusive(async (session) => {
+        const feat = await session.receiveFeature(0x00);
+        // Simulate wall clock stepping backwards by 10 seconds before next command
+        dateSpy.mockReturnValue(990_000);
+        await session.sendNoReply({
+          reportType: "output",
+          payload: new Uint8Array([0x62]),
+        });
+        return feat;
+      });
+      const elapsed = performance.now() - start;
+
+      expect(result[0]).toBe(0x83);
+      expect(result[2]).toBe(0xab);
+      expect(perfSpy).toHaveBeenCalled();
+      expect(elapsed).toBeGreaterThanOrEqual(28);
+    } finally {
+      perfSpy.mockRestore();
+      dateSpy.mockRestore();
+      demuxer.dispose();
+    }
   });
 });

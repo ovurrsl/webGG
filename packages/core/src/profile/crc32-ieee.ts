@@ -4,6 +4,10 @@ export const SCHEMA19_BODY_END = 12_280;
 export const SCHEMA19_EXPECTED_VERSION = 19;
 export const SCHEMA19_BLOCK_SIZE = 512;
 export const SCHEMA19_BLOCK_COUNT = 24;
+export const SCHEMA19_PRIMARY_MAP_OFFSET = 48;
+export const SCHEMA19_PRIMARY_KEY_COUNT = 100;
+export const SCHEMA19_ANALOG_KEY_COUNT = 70;
+const SCHEMA19_PRIMARY_KEY_ENTRY_SIZE = 5;
 
 const CRC32_TABLE = buildCrc32Table();
 
@@ -92,30 +96,64 @@ export interface PrimaryKeyMappingEntry {
   readonly physicalIndex: number;
   readonly fnCode: number;
   readonly primaryKey: number;
+  readonly extraBytes: readonly [number, number, number];
+  readonly isAnalog: boolean;
 }
 
 export interface IsoUkMappingInspection {
-  readonly nonUsHashIndex0: PrimaryKeyMappingEntry;
+  readonly index0: PrimaryKeyMappingEntry;
   readonly nonUsBackslashIndex43: PrimaryKeyMappingEntry;
   readonly enterIndex41: PrimaryKeyMappingEntry;
+  readonly nonUsHashMatches: readonly PrimaryKeyMappingEntry[];
+  readonly nonUsBackslashMatches: readonly PrimaryKeyMappingEntry[];
+  readonly allPrimaryMappings: readonly PrimaryKeyMappingEntry[];
 }
 
 function readPrimaryMapping(blob: Uint8Array, physicalIndex: number): PrimaryKeyMappingEntry {
-  const offset = 48 + physicalIndex * 5;
+  const offset = SCHEMA19_PRIMARY_MAP_OFFSET + physicalIndex * SCHEMA19_PRIMARY_KEY_ENTRY_SIZE;
   return {
     physicalIndex,
     fnCode: blob[offset] ?? 0,
     primaryKey: blob[offset + 1] ?? 0,
+    extraBytes: [blob[offset + 2] ?? 0, blob[offset + 3] ?? 0, blob[offset + 4] ?? 0],
+    isAnalog: physicalIndex < SCHEMA19_ANALOG_KEY_COUNT,
   };
 }
 
+export function extractAllPrimaryKeyMappings(blob: Uint8Array): PrimaryKeyMappingEntry[] {
+  const requiredBytes =
+    SCHEMA19_PRIMARY_MAP_OFFSET + SCHEMA19_PRIMARY_KEY_COUNT * SCHEMA19_PRIMARY_KEY_ENTRY_SIZE;
+  if (blob.byteLength < requiredBytes) {
+    throw new Error("Profile blob too small to inspect primary key mappings.");
+  }
+  const mappings: PrimaryKeyMappingEntry[] = [];
+  for (let idx = 0; idx < SCHEMA19_PRIMARY_KEY_COUNT; idx++) {
+    mappings.push(readPrimaryMapping(blob, idx));
+  }
+  return mappings;
+}
+
+export function findPrimaryKeyByHidUsage(
+  blob: Uint8Array,
+  hidUsage: number,
+): PrimaryKeyMappingEntry[] {
+  return extractAllPrimaryKeyMappings(blob).filter((entry) => entry.primaryKey === hidUsage);
+}
+
 export function extractIsoUkKeyMappingInspection(blob: Uint8Array): IsoUkMappingInspection {
-  if (blob.byteLength < 548) {
+  const allPrimaryMappings = extractAllPrimaryKeyMappings(blob);
+  const index0 = allPrimaryMappings[0];
+  const nonUsBackslashIndex43 = allPrimaryMappings[43];
+  const enterIndex41 = allPrimaryMappings[41];
+  if (!index0 || !nonUsBackslashIndex43 || !enterIndex41) {
     throw new Error("Profile blob too small to inspect primary key mappings.");
   }
   return {
-    nonUsHashIndex0: readPrimaryMapping(blob, 0),
-    nonUsBackslashIndex43: readPrimaryMapping(blob, 43),
-    enterIndex41: readPrimaryMapping(blob, 41),
+    index0,
+    nonUsBackslashIndex43,
+    enterIndex41,
+    nonUsHashMatches: allPrimaryMappings.filter((entry) => entry.primaryKey === 0x32),
+    nonUsBackslashMatches: allPrimaryMappings.filter((entry) => entry.primaryKey === 0x64),
+    allPrimaryMappings,
   };
 }

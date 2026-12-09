@@ -1,4 +1,6 @@
 import { execSync } from "node:child_process";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 /** Strictly matches the 5 permissive runtime licenses allowed by ADR-002 / master spec. */
 export const PROD_ALLOWED_TOKENS = new Set([
@@ -24,30 +26,49 @@ export const DEV_EXTRA_ALLOWED_TOKENS = new Set([
   "WTFPL",
 ]);
 
+/** Strictly permissive SPDX exceptions allowed after `WITH`. */
+export const ALLOWED_SPDX_EXCEPTIONS = new Set(["LLVM-exception"]);
+
 const FORBIDDEN_PATTERNS = [/\bA?GPL\b/i, /\bLGPL\b/i, /\bSSPL\b/i, /\bEUPL\b/i];
 
-function tokenizeSpdx(expr) {
+export function tokenizeSpdx(expr) {
+  if (typeof expr !== "string") return null;
   const tokens = [];
   const regex = /\(|\)|\bAND\b|\bOR\b|\bWITH\b|[A-Za-z0-9.\-+]+/gi;
+  let lastIndex = 0;
   for (const match of expr.matchAll(regex)) {
+    const index = match.index ?? 0;
+    const gap = expr.slice(lastIndex, index);
+    if (!/^\s*$/.test(gap)) {
+      return null;
+    }
     tokens.push(match[0]);
+    lastIndex = index + match[0].length;
+  }
+  const trailing = expr.slice(lastIndex);
+  if (!/^\s*$/.test(trailing)) {
+    return null;
   }
   return tokens;
 }
 
 /**
- * Recursive-descent SPDX boolean evaluator respecting parentheses and `AND` > `OR` precedence.
+ * Recursive-descent SPDX boolean evaluator respecting parentheses, `WITH` exception allowlist,
+ * and `AND` > `OR` precedence.
  * Example: `(MIT OR Apache-2.0) AND PROPRIETARY-FOO` evaluates to `false`.
  */
-export function isLicenseExpressionAllowed(expr, allowedTokens) {
+export function isLicenseExpressionAllowed(
+  expr,
+  allowedTokens,
+  allowedExceptions = ALLOWED_SPDX_EXCEPTIONS,
+) {
   if (!expr || typeof expr !== "string") return false;
-  if (expr === "UNLICENSED") return true; // Workspace root / internal private packages
   for (const forbidden of FORBIDDEN_PATTERNS) {
     if (forbidden.test(expr)) return false;
   }
 
   const tokens = tokenizeSpdx(expr);
-  if (tokens.length === 0) return false;
+  if (!tokens || tokens.length === 0) return false;
   let pos = 0;
 
   function parseOr() {
@@ -83,17 +104,53 @@ export function isLicenseExpressionAllowed(expr, allowedTokens) {
     if (tok === ")" || /^(AND|OR|WITH)$/i.test(tok)) return false;
     pos++;
     const baseAllowed = allowedTokens.has(tok);
-    // Optional `WITH <exception>` suffix (only accept known permissive base + exception)
+    // Optional `WITH <exception>` suffix (must match approved permissive exception allowlist)
     if (pos < tokens.length && tokens[pos].toUpperCase() === "WITH") {
       pos++;
       if (pos >= tokens.length) return false;
+      const exceptionTok = tokens[pos];
+      if (exceptionTok === "(" || exceptionTok === ")" || /^(AND|OR|WITH)$/i.test(exceptionTok)) {
+        return false;
+      }
       pos++;
+      return baseAllowed && allowedExceptions.has(exceptionTok);
     }
     return baseAllowed;
   }
 
   const result = parseOr();
   return pos === tokens.length && result;
+}
+
+function isInternalWorkspacePackage(name) {
+  return typeof name === "string" && name.startsWith("@webgg/");
+}
+
+export function auditLicenseData(label, data, allowedTokens) {
+  const violations = [];
+  let totalPackages = 0;
+
+  for (const [licenseKey, entries] of Object.entries(data)) {
+    const list = Array.isArray(entries) ? entries : [];
+    totalPackages += list.length;
+    if (isLicenseExpressionAllowed(licenseKey, allowedTokens)) {
+      continue;
+    }
+    for (const pkg of list) {
+      const name = pkg?.name ?? "unknown";
+      // Restrict UNLICENSED strictly to internal @webgg/* workspace packages
+      if (licenseKey === "UNLICENSED" && isInternalWorkspacePackage(name)) {
+        continue;
+      }
+      violations.push({
+        scope: label,
+        name,
+        license: licenseKey,
+      });
+    }
+  }
+
+  return { totalPackages, violations };
 }
 
 function queryLicenses(flag) {
@@ -106,31 +163,20 @@ function queryLicenses(flag) {
 }
 
 function auditScope(label, flag, allowedTokens) {
-  const data = queryLicenses(flag);
-  const violations = [];
-  let totalPackages = 0;
-
-  for (const [licenseKey, entries] of Object.entries(data)) {
-    const list = Array.isArray(entries) ? entries : [];
-    totalPackages += list.length;
-    if (!isLicenseExpressionAllowed(licenseKey, allowedTokens)) {
-      for (const pkg of list) {
-        violations.push({
-          scope: label,
-          name: pkg.name ?? "unknown",
-          license: licenseKey,
-        });
-      }
-    }
-  }
-
-  return { totalPackages, violations };
+  return auditLicenseData(label, queryLicenses(flag), allowedTokens);
 }
 
-if (import.meta.url === `file:///${process.argv[1].replace(/\\/g, "/")}`) {
-  // Quick built-in self-test proving SPDX precedence is enforced
-  if (isLicenseExpressionAllowed("(MIT OR Apache-2.0) AND PROPRIETARY-FOO", PROD_ALLOWED_TOKENS)) {
-    console.error("[SCA Licenses] INTERNAL ERROR — SPDX AND precedence check failed.");
+const isDirectExecution =
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+
+if (isDirectExecution) {
+  // Quick built-in self-test proving SPDX precedence and UNLICENSED gating are enforced
+  if (
+    isLicenseExpressionAllowed("(MIT OR Apache-2.0) AND PROPRIETARY-FOO", PROD_ALLOWED_TOKENS) ||
+    isLicenseExpressionAllowed("UNLICENSED", PROD_ALLOWED_TOKENS)
+  ) {
+    console.error("[SCA Licenses] INTERNAL ERROR — SPDX policy self-test failed.");
     process.exit(1);
   }
 

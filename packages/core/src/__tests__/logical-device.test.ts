@@ -1,5 +1,6 @@
 import { createHardwareFixtureTransport } from "@webgg/transport";
 import { describe, expect, it } from "vitest";
+import { resolveDeviceByPid } from "../registry/device-catalog.js";
 import { LogicalDeviceManager } from "../registry/logical-device.js";
 
 describe("LogicalDeviceManager dual-transport coalescing (Karar 2/8)", () => {
@@ -51,5 +52,22 @@ describe("LogicalDeviceManager dual-transport coalescing (Karar 2/8)", () => {
     expect(remaining).toHaveLength(1);
     expect(remaining[0]?.activeMode).toBe("wireless");
     expect(remaining[0]?.availableModes).toEqual(["wireless"]);
+  });
+
+  it("resolves Arena 9 0x1A05 as baseStation (not wireless) and attaches as baseStation (A3)", () => {
+    const resolved = resolveDeviceByPid(0x1a05);
+    expect(resolved).not.toBeNull();
+    expect(resolved?.entry.family).toBe("audio-arena-9");
+    expect(resolved?.mode).toBe("baseStation");
+
+    const wired = resolveDeviceByPid(0x1a02);
+    expect(wired?.entry.family).toBe("audio-arena-9");
+    expect(wired?.mode).toBe("wired");
+
+    const manager = new LogicalDeviceManager();
+    const arena9 = createHardwareFixtureTransport("arena-9-base");
+    const snap = manager.attachTransport(arena9);
+    expect(snap.logicalId).toBe("audio-arena-9");
+    expect(snap.activeMode).toBe("baseStation");
   });
 });

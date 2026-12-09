@@ -162,4 +162,313 @@ describe("SafetyFirewall per-family & multi-byte flash policy", () => {
       }),
     ).toThrow(SafetyViolationError);
   });
+
+  it("enforces wired-vs-wireless PID opcode mode strictly on Aerox 3 Gen 2 and Aerox 5 (A1)", () => {
+    const validWiredDpi = new Uint8Array(28);
+    validWiredDpi[0] = 0x2d;
+    validWiredDpi[1] = 5;
+    validWiredDpi[2] = 0;
+    const wiredView = new DataView(validWiredDpi.buffer);
+    for (let i = 0; i < 5; i++) {
+      wiredView.setUint16(3 + i * 5, 800, true);
+      wiredView.setUint16(5 + i * 5, 800, true);
+    }
+
+    const validWirelessDpi = validWiredDpi.slice();
+    validWirelessDpi[0] = 0x6d;
+
+    // Reject wireless opcodes on wired Aerox 3 (0x1892)
+    for (const payload of [
+      new Uint8Array([0xd0, 0x00]),
+      validWirelessDpi,
+      new Uint8Array([0x51, 0x00]),
+    ]) {
+      expect(() =>
+        firewall.assertAllowed({
+          productId: 0x1892,
+          reportId: 0x00,
+          reportType: "output",
+          payload,
+        }),
+      ).toThrow(SafetyViolationError);
+    }
+
+    // Reject wired opcodes on wireless Aerox 3 dongle (0x1890)
+    for (const payload of [
+      new Uint8Array([0x90, 0x00]),
+      validWiredDpi,
+      new Uint8Array([0x11, 0x00]),
+    ]) {
+      expect(() =>
+        firewall.assertAllowed({
+          productId: 0x1890,
+          reportId: 0x00,
+          reportType: "output",
+          payload,
+        }),
+      ).toThrow(SafetyViolationError);
+    }
+
+    // Accept mode-matched opcodes on Aerox 3
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1892,
+        reportId: 0x00,
+        reportType: "output",
+        payload: validWiredDpi,
+      }),
+    ).not.toThrow();
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1890,
+        reportId: 0x00,
+        reportType: "output",
+        payload: validWirelessDpi,
+      }),
+    ).not.toThrow();
+
+    // Aerox 5: reject wireless opcodes on wired 0x1854 and wired opcodes on wireless 0x1852
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1854,
+        reportId: 0x00,
+        reportType: "output",
+        payload: new Uint8Array([0xd2]),
+      }),
+    ).toThrow(SafetyViolationError);
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1852,
+        reportId: 0x00,
+        reportType: "output",
+        payload: new Uint8Array([0x92]),
+      }),
+    ).toThrow(SafetyViolationError);
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1854,
+        reportId: 0x00,
+        reportType: "output",
+        payload: new Uint8Array([0x92]),
+      }),
+    ).not.toThrow();
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1852,
+        reportId: 0x00,
+        reportType: "output",
+        payload: new Uint8Array([0xd2]),
+      }),
+    ).not.toThrow();
+  });
+
+  it("enforces exact Gen 3 (mode, opcode, namespace, fileId) binding on 0x1644 vs 0x1646 (A1)", () => {
+    const makeBlock0Write = (
+      opcode: number,
+      ns: number,
+      fileId: number,
+      schema = 19,
+      len = 521,
+    ) => {
+      const buf = new Uint8Array(len);
+      buf[0] = opcode;
+      buf[1] = ns;
+      buf[2] = fileId;
+      const view = new DataView(buf.buffer);
+      view.setUint16(3, 512, true);
+      view.setUint32(5, 0, true);
+      view.setUint32(13, schema, true);
+      return buf;
+    };
+
+    // Wireless 0x1644: 0x42/0x43 MUST target (ns=0x03, 1..5), NEVER ns=0x01
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1644,
+        reportId: 0x00,
+        reportType: "output",
+        payload: new Uint8Array([0x42, 0x01, 0x0c]),
+      }),
+    ).toThrow(SafetyViolationError);
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1644,
+        reportId: 0x00,
+        reportType: "feature",
+        payload: makeBlock0Write(0x43, 0x01, 0x0c),
+      }),
+    ).toThrow(SafetyViolationError);
+
+    // Wireless 0x1644: 0x02/0x03/0x83 MUST target (ns=0x01, 11..15), NEVER ns=0x03
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1644,
+        reportId: 0x00,
+        reportType: "output",
+        payload: new Uint8Array([0x02, 0x03, 0x02]),
+      }),
+    ).toThrow(SafetyViolationError);
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1644,
+        reportId: 0x00,
+        reportType: "feature",
+        payload: makeBlock0Write(0x03, 0x03, 0x02),
+      }),
+    ).toThrow(SafetyViolationError);
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1644,
+        reportId: 0x00,
+        reportType: "feature",
+        payload: new Uint8Array([0x83, 0x03, 0x02, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00]),
+      }),
+    ).toThrow(SafetyViolationError);
+
+    // Wired 0x1646: reject ns=0x01 and reject wireless-only opcodes 0x42/0x43/0xBC/0xE6/0xD2
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1646,
+        reportId: 0x00,
+        reportType: "output",
+        payload: new Uint8Array([0x02, 0x01, 0x0c]),
+      }),
+    ).toThrow(SafetyViolationError);
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1646,
+        reportId: 0x00,
+        reportType: "feature",
+        payload: new Uint8Array([0x83, 0x01, 0x0c, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00]),
+      }),
+    ).toThrow(SafetyViolationError);
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1646,
+        reportId: 0x00,
+        reportType: "output",
+        payload: new Uint8Array([0x42, 0x03, 0x05]),
+      }),
+    ).toThrow(SafetyViolationError);
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1646,
+        reportId: 0x00,
+        reportType: "output",
+        payload: new Uint8Array([0xbc]),
+      }),
+    ).toThrow(SafetyViolationError);
+
+    // Valid pairs PASS
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1644,
+        reportId: 0x00,
+        reportType: "output",
+        payload: new Uint8Array([0x42, 0x03, 0x05]),
+      }),
+    ).not.toThrow();
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1644,
+        reportId: 0x00,
+        reportType: "output",
+        payload: new Uint8Array([0x02, 0x01, 0x0f]),
+      }),
+    ).not.toThrow();
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1646,
+        reportId: 0x00,
+        reportType: "feature",
+        payload: new Uint8Array([0x83, 0x03, 0x05, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00]),
+      }),
+    ).not.toThrow();
+  });
+
+  it("enforces Gen 3 flash write payload.byteLength <= 641 and block-0 Schema 19 header guard (A1)", () => {
+    const makeBlock0Write = (
+      opcode: number,
+      ns: number,
+      fileId: number,
+      schema: number,
+      len = 521,
+    ) => {
+      const buf = new Uint8Array(len);
+      buf[0] = opcode;
+      buf[1] = ns;
+      buf[2] = fileId;
+      const view = new DataView(buf.buffer);
+      view.setUint16(3, 512, true);
+      view.setUint32(5, 0, true);
+      view.setUint32(13, schema, true);
+      return buf;
+    };
+
+    // Wrong schema (8 instead of 19) at offset 0 MUST be rejected for both 0x43 and 0x03
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1644,
+        reportId: 0x00,
+        reportType: "feature",
+        payload: makeBlock0Write(0x43, 0x03, 0x05, 8),
+      }),
+    ).toThrow(SafetyViolationError);
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1646,
+        reportId: 0x00,
+        reportType: "feature",
+        payload: makeBlock0Write(0x03, 0x03, 0x05, 0),
+      }),
+    ).toThrow(SafetyViolationError);
+
+    // Payload exceeding 641 bytes MUST be rejected
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1644,
+        reportId: 0x00,
+        reportType: "feature",
+        payload: makeBlock0Write(0x43, 0x03, 0x05, 19, 642),
+      }),
+    ).toThrow(SafetyViolationError);
+
+    // Valid block-0 with schema=19 and length <= 641 PASSES
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1644,
+        reportId: 0x00,
+        reportType: "feature",
+        payload: makeBlock0Write(0x43, 0x03, 0x05, 19, 521),
+      }),
+    ).not.toThrow();
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1644,
+        reportId: 0x00,
+        reportType: "feature",
+        payload: makeBlock0Write(0x03, 0x01, 0x0f, 19, 641),
+      }),
+    ).not.toThrow();
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1646,
+        reportId: 0x00,
+        reportType: "feature",
+        payload: makeBlock0Write(0x03, 0x03, 0x05, 19, 521),
+      }),
+    ).not.toThrow();
+
+    // Subsequent block (offset = 512) does not enforce schema=19 at bytes 13..16
+    const block1 = makeBlock0Write(0x43, 0x03, 0x05, 0, 521);
+    new DataView(block1.buffer).setUint32(5, 512, true);
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1644,
+        reportId: 0x00,
+        reportType: "feature",
+        payload: block1,
+      }),
+    ).not.toThrow();
+  });
 });

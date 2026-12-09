@@ -95,7 +95,14 @@ export class PacketDemuxer {
 
   private dispatch(frame: InputReportFrame): void {
     for (const waiter of [...this.waiters]) {
-      if (waiter.matcher(frame)) {
+      let matched = false;
+      try {
+        matched = waiter.matcher(frame);
+      } catch (err) {
+        waiter.reject(err instanceof Error ? err : new Error(String(err)));
+        continue;
+      }
+      if (matched) {
         waiter.resolve(frame);
         return;
       }
@@ -104,6 +111,16 @@ export class PacketDemuxer {
       listener(frame);
     }
   }
+}
+
+export function isWirelessSleepNackFrame(
+  frame: InputReportFrame,
+  expectedInputReportId?: number,
+): boolean {
+  if (expectedInputReportId !== undefined && frame.reportId !== expectedInputReportId) {
+    return false;
+  }
+  return frame.data.byteLength >= 2 && frame.data[0] === 0x40 && frame.data[1] === 0xff;
 }
 
 export function classifyBatteryReply(

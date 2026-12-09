@@ -6,7 +6,7 @@
  */
 export function buildSecurityHeaders({ isDev = false } = {}) {
   const scriptSrc = isDev ? "'self' 'unsafe-inline'" : "'self'";
-  const styleSrc = isDev ? "'self' 'unsafe-inline'" : "'self' 'unsafe-inline'";
+  const styleSrc = isDev ? "'self' 'unsafe-inline'" : "'self'";
   const connectSrc = isDev ? "'self' ws: wss:" : "'self'";
 
   const csp = [
@@ -25,7 +25,9 @@ export function buildSecurityHeaders({ isDev = false } = {}) {
 
   return {
     "Content-Security-Policy": csp,
-    "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",
+    ...(!isDev
+      ? { "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload" }
+      : {}),
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",

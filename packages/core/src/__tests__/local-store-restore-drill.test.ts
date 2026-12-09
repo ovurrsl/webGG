@@ -6,7 +6,7 @@ import {
   SCHEMA19_BODY_END,
   SCHEMA19_PROFILE_SIZE,
 } from "../profile/crc32-ieee.js";
-import { WebGGLocalStore } from "../storage/local-store.js";
+import { computeSha256Hex, WebGGLocalStore } from "../storage/local-store.js";
 
 function makeValidBlob(tag: string): Uint8Array {
   const blob = new Uint8Array(SCHEMA19_PROFILE_SIZE);
@@ -106,6 +106,113 @@ describe("WebGGLocalStore IndexedDB backup restore drill and Audit Log (Karar 6/
     expect(entries).toHaveLength(5);
     expect(entries[0]?.summary).toBe("Event #8");
     expect(entries[4]?.summary).toBe("Event #4");
+    await store.close();
+  });
+
+  it("logs category='profile_restore', severity='error' audit entries on SHA-256 mismatch and Schema 19 failure (A9)", async () => {
+    const dbName = `webgg-audit-fail-${crypto.randomUUID()}`;
+    const store = new WebGGLocalStore({ dbName });
+    const original = makeValidBlob("Slot2-AuditFail");
+    const saved = await store.saveProfileBackup({
+      deviceFamily: "keyboard-apex-pro-gen3",
+      productId: 0x1644,
+      slot: 2,
+      blob: original,
+    });
+
+    // 1. Tamper stored bytes -> SHA-256 mismatch must throw AND append error audit log
+    const rawDb1 = await openDB(dbName, 1);
+    const rec1 = await rawDb1.get("profileBackups", saved.id);
+    rec1.blob[100] = (rec1.blob[100] ?? 0) ^ 0xff;
+    await rawDb1.put("profileBackups", rec1);
+    rawDb1.close();
+
+    await expect(store.verifyAndRestoreBackup(saved.id)).rejects.toThrow(/SHA-256/i);
+
+    const auditsAfterSha = await store.listAuditEntries();
+    expect(
+      auditsAfterSha.some(
+        (e) =>
+          e.category === "profile_restore" && e.severity === "error" && /SHA-256/i.test(e.summary),
+      ),
+    ).toBe(true);
+
+    // 2. Replace stored blob with invalid Schema 19 bytes AND matching SHA-256 -> Schema 19 check must throw AND append error audit log
+    const badSchemaBlob = original.slice();
+    new DataView(badSchemaBlob.buffer).setUint32(4, 8, true); // wrong schema
+    const badSha = await computeSha256Hex(badSchemaBlob);
+    const rawDb2 = await openDB(dbName, 1);
+    const rec2 = await rawDb2.get("profileBackups", saved.id);
+    rec2.blob = badSchemaBlob;
+    rec2.sha256Hex = badSha;
+    await rawDb2.put("profileBackups", rec2);
+    rawDb2.close();
+
+    await expect(store.verifyAndRestoreBackup(saved.id)).rejects.toThrow(/Schema 19/i);
+
+    const auditsAfterSchema = await store.listAuditEntries();
+    expect(
+      auditsAfterSchema.some(
+        (e) =>
+          e.category === "profile_restore" &&
+          e.severity === "error" &&
+          /Schema 19/i.test(e.summary),
+      ),
+    ).toBe(true);
+
+    await store.close();
+  });
+
+  it("handles sliced Uint8Array views (byteOffset > 0), plain ArrayBuffer blobs, and concurrent close() safely (A9)", async () => {
+    const dbName = `webgg-views-${crypto.randomUUID()}`;
+    const store = new WebGGLocalStore({ dbName });
+    const original = makeValidBlob("Slot5-Views");
+    const saved = await store.saveProfileBackup({
+      deviceFamily: "keyboard-apex-pro-gen3",
+      productId: 0x1646,
+      slot: 5,
+      blob: original,
+    });
+
+    // Store a sliced view with non-zero byteOffset directly into IDB
+    const backing = new Uint8Array(original.byteLength + 32);
+    backing.fill(0xaa);
+    backing.set(original, 16);
+    const slicedView = new Uint8Array(backing.buffer, 16, original.byteLength);
+
+    const rawDb1 = await openDB(dbName, 1);
+    const rec1 = await rawDb1.get("profileBackups", saved.id);
+    rec1.blob = slicedView;
+    await rawDb1.put("profileBackups", rec1);
+    rawDb1.close();
+
+    const restoredFromView = await store.verifyAndRestoreBackup(saved.id);
+    expect(restoredFromView.blob).toEqual(original);
+
+    // Store a DataView (non-Uint8Array ArrayBufferView with byteOffset > 0) into IDB
+    const rawDbView = await openDB(dbName, 1);
+    const recView = await rawDbView.get("profileBackups", saved.id);
+    recView.blob = new DataView(backing.buffer, 16, original.byteLength);
+    await rawDbView.put("profileBackups", recView);
+    rawDbView.close();
+
+    const restoredFromDataView = await store.verifyAndRestoreBackup(saved.id);
+    expect(restoredFromDataView.blob).toEqual(original);
+
+    // Store a plain ArrayBuffer directly into IDB
+    const rawDb2 = await openDB(dbName, 1);
+    const rec2 = await rawDb2.get("profileBackups", saved.id);
+    rec2.blob = original.buffer.slice(0);
+    await rawDb2.put("profileBackups", rec2);
+    rawDb2.close();
+
+    const restoredFromArrayBuffer = await store.verifyAndRestoreBackup(saved.id);
+    expect(restoredFromArrayBuffer.blob).toEqual(original);
+
+    // Concurrent close() calls must not race or throw, and subsequent reads reopen cleanly
+    await Promise.all([store.close(), store.close()]);
+    const listed = await store.listProfileBackups();
+    expect(listed).toHaveLength(1);
     await store.close();
   });
 });

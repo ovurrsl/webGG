@@ -22,6 +22,13 @@ export interface SendAndAwaitRequest extends SendCommandRequest {
 export interface ExclusiveChannelSession {
   sendNoReply(request: SendCommandRequest): Promise<void>;
   sendAndAwait(request: SendAndAwaitRequest): Promise<InputReportFrame>;
+  receiveFeature(reportId?: number): Promise<Uint8Array>;
+}
+
+function monotonicNowMs(): number {
+  return typeof performance !== "undefined" && typeof performance.now === "function"
+    ? performance.now()
+    : Date.now();
 }
 
 function sleep(ms: number): Promise<void> {
@@ -37,7 +44,7 @@ export class ChannelGate {
   private readonly rgbReleaseOpcode: number | undefined;
 
   private queue: Promise<unknown> = Promise.resolve();
-  private lastCommandEndMs = 0;
+  private lastCommandEndMs: number | null = null;
   private temporaryRgbActive = false;
 
   constructor(
@@ -63,14 +70,34 @@ export class ChannelGate {
    * Use the provided `session` inside the callback to avoid re-entrant deadlocks.
    */
   runExclusive<T>(fn: (session: ExclusiveChannelSession) => Promise<T>): Promise<T> {
-    const session: ExclusiveChannelSession = {
-      sendNoReply: (request) => this.sendInternal(request),
-      sendAndAwait: (request) => this.sendAndAwaitInternal(request),
+    let released = false;
+    const assertActive = (): void => {
+      if (released) {
+        throw new Error("ExclusiveChannelSession has already been released.");
+      }
     };
-    const next = this.queue.then(
-      () => fn(session),
-      () => fn(session),
-    );
+    const session: ExclusiveChannelSession = {
+      sendNoReply: async (request) => {
+        assertActive();
+        return this.sendInternal(request);
+      },
+      sendAndAwait: async (request) => {
+        assertActive();
+        return this.sendAndAwaitInternal(request);
+      },
+      receiveFeature: async (reportId?: number) => {
+        assertActive();
+        return this.receiveFeatureInternal(reportId);
+      },
+    };
+    const run = async (): Promise<T> => {
+      try {
+        return await fn(session);
+      } finally {
+        released = true;
+      }
+    };
+    const next = this.queue.then(run, run);
     this.queue = next.then(
       () => undefined,
       () => undefined,
@@ -84,6 +111,10 @@ export class ChannelGate {
 
   sendAndAwait(request: SendAndAwaitRequest): Promise<InputReportFrame> {
     return this.runExclusive((session) => session.sendAndAwait(request));
+  }
+
+  receiveFeature(reportId?: number): Promise<Uint8Array> {
+    return this.runExclusive((session) => session.receiveFeature(reportId));
   }
 
   private async sendAndAwaitInternal(request: SendAndAwaitRequest): Promise<InputReportFrame> {
@@ -112,14 +143,14 @@ export class ChannelGate {
       await this.dispatchReport(request.reportType, request.payload);
       this.updateRgbStateAfterSend(request.reportType, opcode);
       const frame = await armed.promise;
-      this.lastCommandEndMs = Date.now();
+      this.lastCommandEndMs = monotonicNowMs();
       if (request.settleDelayMs) {
         await sleep(request.settleDelayMs);
       }
       return frame;
     } catch (err) {
       armed.cancel();
-      this.lastCommandEndMs = Date.now();
+      this.lastCommandEndMs = monotonicNowMs();
       throw err;
     }
   }
@@ -131,9 +162,20 @@ export class ChannelGate {
     await this.enforcePacing();
     await this.dispatchReport(request.reportType, request.payload);
     this.updateRgbStateAfterSend(request.reportType, opcode);
-    this.lastCommandEndMs = Date.now();
+    this.lastCommandEndMs = monotonicNowMs();
     if (request.settleDelayMs) {
       await sleep(request.settleDelayMs);
+    }
+  }
+
+  private async receiveFeatureInternal(reportId?: number): Promise<Uint8Array> {
+    try {
+      const buffer = await this.transport.receiveFeature(reportId);
+      this.lastCommandEndMs = monotonicNowMs();
+      return buffer;
+    } catch (err) {
+      this.lastCommandEndMs = monotonicNowMs();
+      throw err;
     }
   }
 
@@ -162,14 +204,15 @@ export class ChannelGate {
     this.temporaryRgbActive = false;
     const waitMs = Math.max(31, this.minIntervalMs);
     await sleep(waitMs);
-    this.lastCommandEndMs = Date.now();
+    this.lastCommandEndMs = monotonicNowMs();
   }
 
   private async enforcePacing(): Promise<void> {
-    if (this.minIntervalMs <= 0 || this.lastCommandEndMs === 0) return;
-    const elapsed = Date.now() - this.lastCommandEndMs;
-    if (elapsed < this.minIntervalMs) {
-      await sleep(this.minIntervalMs - elapsed);
+    if (this.minIntervalMs <= 0 || this.lastCommandEndMs === null) return;
+    const elapsed = monotonicNowMs() - this.lastCommandEndMs;
+    const remaining = this.minIntervalMs - Math.max(0, elapsed);
+    if (remaining > 0) {
+      await sleep(remaining);
     }
   }
 

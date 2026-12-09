@@ -1,4 +1,9 @@
-import { isBootloaderPid, resolveDeviceByPid } from "../registry/device-catalog.js";
+import { SCHEMA19_EXPECTED_VERSION } from "../profile/crc32-ieee.js";
+import {
+  type ConnectionMode,
+  isBootloaderPid,
+  resolveDeviceByPid,
+} from "../registry/device-catalog.js";
 
 export type ReportKind = "output" | "feature";
 
@@ -34,15 +39,20 @@ export class SafetyViolationError extends Error {
 }
 
 const AEROX3_GEN2_DENY = new Set([0x91, 0xd1]); // restore_factory_default
-const AEROX3_GEN2_ALLOW = new Set([
-  0x90, 0xd0, 0x92, 0xd2, 0x2d, 0x6d, 0x2b, 0x6b, 0xab, 0xeb, 0x2a, 0x6a, 0xaa, 0xea, 0x11, 0x51,
-  0x21, 0x61, 0x23, 0x63, 0xa3, 0xe3, 0x24, 0x64, 0x25, 0x65, 0x28, 0x68, 0xa8, 0xe8, 0x15, 0x55,
-  0x95, 0xd5,
+const AEROX3_GEN2_WIRED_ALLOW = new Set([
+  0x90, 0x92, 0x2d, 0x2b, 0xab, 0x2a, 0xaa, 0x11, 0x21, 0x23, 0xa3, 0x24, 0x25, 0x28, 0xa8, 0x15,
+  0x95,
+]);
+const AEROX3_GEN2_WIRELESS_ALLOW = new Set([
+  0xd0, 0xd2, 0x6d, 0x6b, 0xeb, 0x6a, 0xea, 0x51, 0x61, 0x63, 0xe3, 0x64, 0x65, 0x68, 0xe8, 0x55,
+  0xd5,
 ]);
 
-const AEROX5_ALLOW = new Set([
-  0x2d, 0x6d, 0x2b, 0x6b, 0x21, 0x61, 0x26, 0x66, 0x22, 0x62, 0x27, 0x67, 0x29, 0x69, 0x23, 0x63,
-  0x2a, 0x6a, 0x92, 0xd2, 0x11, 0x51,
+const AEROX5_WIRED_ALLOW = new Set([
+  0x2d, 0x2b, 0x21, 0x26, 0x22, 0x27, 0x29, 0x23, 0x2a, 0x92, 0x11,
+]);
+const AEROX5_WIRELESS_ALLOW = new Set([
+  0x6d, 0x6b, 0x61, 0x66, 0x62, 0x67, 0x69, 0x63, 0x6a, 0xd2, 0x51,
 ]);
 
 const APEX_GEN3_DENY = new Set([0x41, 0x01]); // device reset
@@ -50,12 +60,15 @@ const APEX_GEN3_FLASH_OPCODES = new Set([0x83, 0x42, 0x43, 0x02, 0x03]);
 const APEX_GEN3_FLASH_DATA_OPCODES = new Set([0x83, 0x43, 0x03]);
 const APEX_GEN3_FLASH_WRITE_OPCODES = new Set([0x43, 0x03]);
 const APEX_GEN3_SLOT_ZERO_BASED = new Set([0xe6, 0xa6, 0x53, 0x13]);
-const APEX_GEN3_FEATURE_OPCODES = new Set([
-  0x83, 0x43, 0x03, 0x6f, 0x2f, 0x76, 0x36, 0x77, 0x37, 0x54, 0x61, 0x21, 0x4a, 0x0a, 0x4b, 0x0b,
+const APEX_GEN3_WIRED_FEATURE_OPCODES = new Set([0x83, 0x03, 0x2f, 0x36, 0x37, 0x21, 0x0a, 0x0b]);
+const APEX_GEN3_WIRED_OUTPUT_OPCODES = new Set([0x02, 0xa6, 0x13, 0x28, 0x22, 0x92]);
+const APEX_GEN3_WIRELESS_FEATURE_OPCODES = new Set([
+  0x83, 0x43, 0x03, 0x6f, 0x76, 0x77, 0x54, 0x61, 0x4a, 0x4b,
 ]);
-const APEX_GEN3_OUTPUT_OPCODES = new Set([
-  0x42, 0x02, 0xe6, 0xa6, 0x53, 0x13, 0x68, 0x28, 0x62, 0x22, 0x57, 0x58, 0xbc, 0xd2, 0x92,
+const APEX_GEN3_WIRELESS_OUTPUT_OPCODES = new Set([
+  0x42, 0x02, 0xe6, 0x53, 0x68, 0x62, 0x57, 0x58, 0xbc, 0xd2,
 ]);
+const APEX_GEN3_MAX_FEATURE_PAYLOAD_BYTES = 641;
 
 const NOVA_PRO_ALLOW = new Set([
   0xb0, 0x20, 0x39, 0xbd, 0xb9, 0x2e, 0x33, 0xc1, 0x37, 0xbf, 0x27, 0xc3, 0x43, 0x49, 0x8d,
@@ -90,13 +103,13 @@ export class SafetyFirewall {
 
     switch (match.entry.family) {
       case "mouse-aerox3-gen2":
-        this.checkAerox3Gen2(ctx.reportId, ctx.reportType, opcode, ctx.payload);
+        this.checkAerox3Gen2(match.mode, ctx.reportId, ctx.reportType, opcode, ctx.payload);
         return;
       case "mouse-aerox5-wireless":
-        this.checkAerox5(ctx.reportId, ctx.reportType, opcode);
+        this.checkAerox5(match.mode, ctx.reportId, ctx.reportType, opcode);
         return;
       case "keyboard-apex-pro-gen3":
-        this.checkApexProGen3(ctx.reportId, ctx.reportType, opcode, ctx.payload);
+        this.checkApexProGen3(match.mode, ctx.reportId, ctx.reportType, opcode, ctx.payload);
         return;
       case "headset-nova-pro":
         this.checkNovaPro(ctx.reportId, ctx.reportType, opcode, ctx.payload);
@@ -111,6 +124,7 @@ export class SafetyFirewall {
   }
 
   private checkAerox3Gen2(
+    mode: ConnectionMode,
     reportId: number,
     reportType: ReportKind,
     opcode: number,
@@ -134,10 +148,11 @@ export class SafetyFirewall {
         `Blocked factory reset opcode ${hex(opcode)} on mouse-aerox3-gen2.`,
       );
     }
-    if (!AEROX3_GEN2_ALLOW.has(opcode)) {
+    const modeAllow = mode === "wireless" ? AEROX3_GEN2_WIRELESS_ALLOW : AEROX3_GEN2_WIRED_ALLOW;
+    if (!modeAllow.has(opcode)) {
       throw new SafetyViolationError(
         "OPCODE_NOT_ALLOWLISTED",
-        `Opcode ${hex(opcode)} is not in mouse-aerox3-gen2 allowlist.`,
+        `Opcode ${hex(opcode)} is not in mouse-aerox3-gen2 (${mode}) allowlist.`,
       );
     }
 
@@ -188,7 +203,12 @@ export class SafetyFirewall {
     }
   }
 
-  private checkAerox5(reportId: number, reportType: ReportKind, opcode: number): void {
+  private checkAerox5(
+    mode: ConnectionMode,
+    reportId: number,
+    reportType: ReportKind,
+    opcode: number,
+  ): void {
     if (reportId !== 0x00) {
       throw new SafetyViolationError(
         "INVALID_REPORT_ID",
@@ -201,15 +221,17 @@ export class SafetyFirewall {
         `Aerox 5 Wireless commands must use output reports, received "${reportType}".`,
       );
     }
-    if (!AEROX5_ALLOW.has(opcode)) {
+    const modeAllow = mode === "wireless" ? AEROX5_WIRELESS_ALLOW : AEROX5_WIRED_ALLOW;
+    if (!modeAllow.has(opcode)) {
       throw new SafetyViolationError(
         "OPCODE_NOT_ALLOWLISTED",
-        `Opcode ${hex(opcode)} is not in mouse-aerox5-wireless allowlist.`,
+        `Opcode ${hex(opcode)} is not in mouse-aerox5-wireless (${mode}) allowlist.`,
       );
     }
   }
 
   private checkApexProGen3(
+    mode: ConnectionMode,
     reportId: number,
     reportType: ReportKind,
     opcode: number,
@@ -228,12 +250,17 @@ export class SafetyFirewall {
       );
     }
 
-    const isFeatureOp = APEX_GEN3_FEATURE_OPCODES.has(opcode);
-    const isOutputOp = APEX_GEN3_OUTPUT_OPCODES.has(opcode);
+    const featureAllow =
+      mode === "wireless" ? APEX_GEN3_WIRELESS_FEATURE_OPCODES : APEX_GEN3_WIRED_FEATURE_OPCODES;
+    const outputAllow =
+      mode === "wireless" ? APEX_GEN3_WIRELESS_OUTPUT_OPCODES : APEX_GEN3_WIRED_OUTPUT_OPCODES;
+
+    const isFeatureOp = featureAllow.has(opcode);
+    const isOutputOp = outputAllow.has(opcode);
     if (!isFeatureOp && !isOutputOp) {
       throw new SafetyViolationError(
         "OPCODE_NOT_ALLOWLISTED",
-        `Opcode ${hex(opcode)} is not in keyboard-apex-pro-gen3 allowlist.`,
+        `Opcode ${hex(opcode)} is not in keyboard-apex-pro-gen3 (${mode}) allowlist.`,
       );
     }
     if (isFeatureOp && reportType !== "feature") {
@@ -262,19 +289,35 @@ export class SafetyFirewall {
       // Decimal 10 + slot (1..5) => 11..15 (0x0B..0x0F). Hex 0x12 (18) is strictly rejected!
       const validReceiverCache = namespace === 0x01 && fileId >= 11 && fileId <= 15;
 
-      if (!validDirectKeyboard && !validReceiverCache) {
+      let targetAllowed = false;
+      if (mode === "wired") {
+        // Wired 0x1646 strictly targets direct keyboard flash (ns=0x03, file 1..5)
+        targetAllowed = validDirectKeyboard;
+      } else if (opcode === 0x42 || opcode === 0x43) {
+        // Wireless 0x1644 remote keyboard erase/write targets (ns=0x03, file 1..5)
+        targetAllowed = validDirectKeyboard;
+      } else {
+        // Wireless 0x1644 receiver cache ops (0x02, 0x03, 0x83) target (ns=0x01, file 11..15)
+        targetAllowed = validReceiverCache;
+      }
+
+      if (!targetAllowed) {
         throw new SafetyViolationError(
           "INVALID_FLASH_TARGET",
-          `Blocked flash target (ns=${hex(namespace)}, fileId=${hex(fileId)}) on keyboard-apex-pro-gen3. Allowed: (0x03, 0x01..0x05) or (0x01, 0x0B..0x0F decimal 10+slot).`,
+          `Blocked flash target (mode=${mode}, op=${hex(opcode)}, ns=${hex(namespace)}, fileId=${hex(fileId)}) on keyboard-apex-pro-gen3.`,
         );
       }
 
       if (APEX_GEN3_FLASH_DATA_OPCODES.has(opcode)) {
-        const minLen = APEX_GEN3_FLASH_WRITE_OPCODES.has(opcode) ? 521 : 9;
-        if (payload.byteLength < minLen) {
+        const isWrite = APEX_GEN3_FLASH_WRITE_OPCODES.has(opcode);
+        const minLen = isWrite ? 521 : 9;
+        if (
+          payload.byteLength < minLen ||
+          payload.byteLength > APEX_GEN3_MAX_FEATURE_PAYLOAD_BYTES
+        ) {
           throw new SafetyViolationError(
             "INVALID_PAYLOAD_BOUNDS",
-            `Flash data opcode ${hex(opcode)} requires at least ${minLen} bytes, received ${payload.byteLength}.`,
+            `Flash data opcode ${hex(opcode)} requires ${minLen}..${APEX_GEN3_MAX_FEATURE_PAYLOAD_BYTES} bytes, received ${payload.byteLength}.`,
           );
         }
         const view = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
@@ -285,6 +328,15 @@ export class SafetyFirewall {
             "INVALID_PAYLOAD_BOUNDS",
             `Invalid flash block geometry (blockLength=${blockLength}, offset=${offset}).`,
           );
+        }
+        if (isWrite && offset === 0) {
+          const schema = view.getUint32(13, true);
+          if (schema !== SCHEMA19_EXPECTED_VERSION) {
+            throw new SafetyViolationError(
+              "INVALID_PAYLOAD_BOUNDS",
+              `Refusing Gen 3 block-0 flash write with schema=${schema}; only Schema ${SCHEMA19_EXPECTED_VERSION} is allowed.`,
+            );
+          }
         }
       }
     }

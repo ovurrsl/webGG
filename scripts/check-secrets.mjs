@@ -16,11 +16,15 @@ const IGNORED_FILES = new Set(["scripts/check-secrets.mjs", "pnpm-lock.yaml"]);
 
 let trackedFiles = [];
 try {
-  const output = execSync("git ls-files", { encoding: "utf8" }).trim();
+  const output = execSync("git ls-files", {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  }).trim();
   trackedFiles = output ? output.split(/\r?\n/).filter(Boolean) : [];
-} catch {
-  console.log("[Secret Scan] Not a git repository yet; skipping tracked-file scan.");
-  process.exit(0);
+} catch (err) {
+  const detail = err instanceof Error ? err.message : String(err);
+  console.error(`[Secret Scan] FAILED — Unable to list git-tracked files: ${detail}`);
+  process.exit(1);
 }
 
 const findings = [];

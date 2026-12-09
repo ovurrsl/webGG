@@ -76,6 +76,19 @@ export async function requestPersistentStorage(): Promise<StoragePersistenceStat
   return { supported: true, persisted, usageBytes, quotaBytes };
 }
 
+function normalizeStoredBlob(raw: unknown, backupId: string): Uint8Array {
+  if (ArrayBuffer.isView(raw)) {
+    return new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
+  }
+  if (
+    raw instanceof ArrayBuffer ||
+    Object.prototype.toString.call(raw) === "[object ArrayBuffer]"
+  ) {
+    return new Uint8Array(raw as ArrayBuffer);
+  }
+  throw new Error(`Backup "${backupId}" contains an unsupported binary payload type.`);
+}
+
 export class WebGGLocalStore {
   private readonly dbName: string;
   private readonly targetSchemaVersion: number;
@@ -95,7 +108,7 @@ export class WebGGLocalStore {
           runLocalDbMigrations(db, oldVersion, newVersion ?? this.targetSchemaVersion);
         },
         blocking: () => {
-          void this.close();
+          void this.close().catch(() => undefined);
         },
       }).catch((err: unknown) => {
         this.dbPromise = null;
@@ -157,19 +170,40 @@ export class WebGGLocalStore {
       throw new Error(`Backup "${backupId}" was not found in local IndexedDB.`);
     }
 
-    const blobBytes =
-      record.blob instanceof Uint8Array ? record.blob : new Uint8Array(record.blob as ArrayBuffer);
+    const blobBytes = normalizeStoredBlob(record.blob, backupId);
     const computedSha = await computeSha256Hex(blobBytes);
     if (computedSha !== record.sha256Hex) {
-      throw new Error(
-        `Backup integrity failure for "${backupId}": SHA-256 mismatch (expected ${record.sha256Hex}, computed ${computedSha}).`,
-      );
+      const reason = `Backup integrity failure for "${backupId}": SHA-256 mismatch (expected ${record.sha256Hex}, computed ${computedSha}).`;
+      try {
+        await this.appendAuditEntry({
+          category: "profile_restore",
+          severity: "error",
+          deviceFamily: record.deviceFamily,
+          productId: record.productId,
+          summary: reason,
+        });
+      } catch {
+        // Best-effort audit logging: always throw integrity error
+      }
+      throw new Error(reason);
     }
 
     if (record.deviceFamily === "keyboard-apex-pro-gen3") {
       const check = validateSchema19Profile(blobBytes);
       if (!check.valid) {
-        throw new Error(`Backup Schema 19 validation failed for "${backupId}": ${check.reason}`);
+        const reason = `Backup Schema 19 validation failed for "${backupId}": ${check.reason}`;
+        try {
+          await this.appendAuditEntry({
+            category: "profile_restore",
+            severity: "error",
+            deviceFamily: record.deviceFamily,
+            productId: record.productId,
+            summary: reason,
+          });
+        } catch {
+          // Best-effort audit logging: always throw integrity error
+        }
+        throw new Error(reason);
       }
     }
 
@@ -223,10 +257,14 @@ export class WebGGLocalStore {
   }
 
   async close(): Promise<void> {
-    if (this.dbPromise) {
-      const db = await this.dbPromise;
+    const pending = this.dbPromise;
+    if (!pending) return;
+    this.dbPromise = null;
+    try {
+      const db = await pending;
       db.close();
-      this.dbPromise = null;
+    } catch {
+      // Ignore failures from an openDB call that never resolved
     }
   }
 }

@@ -39,6 +39,18 @@ const CHANNEL_FILTERS: Record<HidChannelKind, HIDDeviceFilter[]> = {
   ],
 };
 
+const deviceOpenRefCounts = new WeakMap<HIDDevice, number>();
+
+function wrapIoError(operation: string, err: unknown): TransportError {
+  if (err instanceof TransportError) {
+    return err;
+  }
+  const detail = err instanceof Error ? err.message : String(err);
+  return new TransportError("IO_FAILED", `WebHID ${operation} failed: ${detail}`, {
+    cause: err,
+  });
+}
+
 export function isWebHidSupported(): boolean {
   return (
     typeof navigator !== "undefined" &&
@@ -62,13 +74,21 @@ export async function requestSteelSeriesDevice(
   const filters: HIDDeviceFilter[] = baseFilters.map((f) =>
     productId !== undefined ? { ...f, productId } : { ...f },
   );
-  return navigator.hid.requestDevice({ filters });
+  try {
+    return await navigator.hid.requestDevice({ filters });
+  } catch (err) {
+    throw wrapIoError("requestDevice", err);
+  }
 }
 
 export async function getGrantedSteelSeriesDevices(): Promise<HIDDevice[]> {
   if (!isWebHidSupported()) return [];
-  const all = await navigator.hid.getDevices();
-  return all.filter((device) => device.vendorId === STEELSERIES_VENDOR_ID);
+  try {
+    const all = await navigator.hid.getDevices();
+    return all.filter((device) => device.vendorId === STEELSERIES_VENDOR_ID);
+  } catch (err) {
+    throw wrapIoError("getDevices", err);
+  }
 }
 
 export class WebHidTransport implements ITransport {
@@ -77,9 +97,10 @@ export class WebHidTransport implements ITransport {
   private readonly layout: ChannelLayout;
   private readonly listeners = new Set<InputReportListener>();
   private attached = false;
+  private countedOpen = false;
 
   private readonly handleInputReport = (event: HIDInputReportEvent): void => {
-    if (this.layout.input !== null && event.reportId !== this.layout.input.reportId) {
+    if (this.layout.input === null || event.reportId !== this.layout.input.reportId) {
       return;
     }
     const view = event.data;
@@ -122,12 +143,20 @@ export class WebHidTransport implements ITransport {
   }
 
   isOpen(): boolean {
-    return this.device.opened;
+    return this.countedOpen && this.device.opened;
   }
 
   async open(): Promise<void> {
     if (!this.device.opened) {
-      await this.device.open();
+      try {
+        await this.device.open();
+      } catch (err) {
+        throw wrapIoError("open", err);
+      }
+    }
+    if (!this.countedOpen) {
+      deviceOpenRefCounts.set(this.device, (deviceOpenRefCounts.get(this.device) ?? 0) + 1);
+      this.countedOpen = true;
     }
     if (!this.attached) {
       this.device.addEventListener("inputreport", this.handleInputReport);
@@ -140,8 +169,22 @@ export class WebHidTransport implements ITransport {
       this.device.removeEventListener("inputreport", this.handleInputReport);
       this.attached = false;
     }
+    if (!this.countedOpen) {
+      return;
+    }
+    this.countedOpen = false;
+    const remaining = Math.max(0, (deviceOpenRefCounts.get(this.device) ?? 1) - 1);
+    if (remaining > 0) {
+      deviceOpenRefCounts.set(this.device, remaining);
+      return;
+    }
+    deviceOpenRefCounts.delete(this.device);
     if (this.device.opened) {
-      await this.device.close();
+      try {
+        await this.device.close();
+      } catch (err) {
+        throw wrapIoError("close", err);
+      }
     }
   }
 
@@ -169,7 +212,11 @@ export class WebHidTransport implements ITransport {
       );
     }
     const padded = padPayload(payload, this.layout.output.byteLength);
-    await this.device.sendReport(this.layout.output.reportId, padded as BufferSource);
+    try {
+      await this.device.sendReport(this.layout.output.reportId, padded as BufferSource);
+    } catch (err) {
+      throw wrapIoError("sendReport", err);
+    }
   }
 
   async sendFeature(payload: Uint8Array): Promise<void> {
@@ -181,7 +228,11 @@ export class WebHidTransport implements ITransport {
       );
     }
     const padded = padPayload(payload, this.layout.feature.byteLength);
-    await this.device.sendFeatureReport(this.layout.feature.reportId, padded as BufferSource);
+    try {
+      await this.device.sendFeatureReport(this.layout.feature.reportId, padded as BufferSource);
+    } catch (err) {
+      throw wrapIoError("sendFeatureReport", err);
+    }
   }
 
   async receiveFeature(reportId?: number): Promise<Uint8Array> {
@@ -192,11 +243,21 @@ export class WebHidTransport implements ITransport {
         `Channel "${this.layout.channel}" has no feature report.`,
       );
     }
-    const id = reportId ?? this.layout.feature.reportId;
-    const view = await this.device.receiveFeatureReport(id);
-    const out = new Uint8Array(view.byteLength);
-    out.set(new Uint8Array(view.buffer, view.byteOffset, view.byteLength));
-    return out;
+    const expectedId = this.layout.feature.reportId;
+    if (reportId !== undefined && reportId !== expectedId) {
+      throw new TransportError(
+        "IO_FAILED",
+        `Requested feature reportId 0x${reportId.toString(16)} does not match channel "${this.layout.channel}" feature reportId 0x${expectedId.toString(16)}.`,
+      );
+    }
+    try {
+      const view = await this.device.receiveFeatureReport(expectedId);
+      const out = new Uint8Array(view.byteLength);
+      out.set(new Uint8Array(view.buffer, view.byteOffset, view.byteLength));
+      return out;
+    } catch (err) {
+      throw wrapIoError("receiveFeatureReport", err);
+    }
   }
 
   onInputReport(listener: InputReportListener): () => void {
@@ -207,7 +268,7 @@ export class WebHidTransport implements ITransport {
   }
 
   private assertOpen(): void {
-    if (!this.device.opened) {
+    if (!this.isOpen()) {
       throw new TransportError("NOT_OPEN", `Transport ${this.id} is not open.`);
     }
   }

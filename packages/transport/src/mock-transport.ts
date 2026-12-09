@@ -102,7 +102,10 @@ export class MockTransport implements ITransport {
   }
 
   emitInputReport(reportId: number, data: Uint8Array): void {
-    const length = this.config.input?.byteLength ?? data.byteLength;
+    if (this.config.input === null || reportId !== this.config.input.reportId) {
+      return;
+    }
+    const length = this.config.input.byteLength;
     const padded = data.byteLength <= length ? padPayload(data, length) : data.slice();
     const frame = {
       reportId,
@@ -150,12 +153,18 @@ export class MockTransport implements ITransport {
     this.autoResponder?.(entry, (id, data) => this.emitInputReport(id, data));
   }
 
-  async receiveFeature(): Promise<Uint8Array> {
+  async receiveFeature(reportId?: number): Promise<Uint8Array> {
     if (!this.opened) {
       throw new TransportError("NOT_OPEN", `MockTransport ${this.id} is not open.`);
     }
     if (!this.config.feature) {
       throw new TransportError("READ_ONLY_CHANNEL", "Feature report unavailable.");
+    }
+    if (reportId !== undefined && reportId !== this.config.feature.reportId) {
+      throw new TransportError(
+        "IO_FAILED",
+        `Requested feature reportId 0x${reportId.toString(16)} does not match fixture feature reportId 0x${this.config.feature.reportId.toString(16)}.`,
+      );
     }
     const next = this.featureQueue.shift();
     if (!next) {
@@ -179,7 +188,11 @@ export type HardwareFixtureName =
   | "apex-pro-gen3-wired"
   | "aerox-5-dongle"
   | "aerox-5-wired"
-  | "nova-pro-base";
+  | "nova-pro-base"
+  | "nova-pro-sync"
+  | "arena-9-base"
+  | "arena-9-sync"
+  | "qck-prism-xl";
 
 const FIXTURES: Record<HardwareFixtureName, MockTransportConfig> = {
   "aerox-3-gen2-dongle": {
@@ -258,6 +271,50 @@ const FIXTURES: Record<HardwareFixtureName, MockTransportConfig> = {
     input: { reportId: 0x06, byteLength: 63 },
     output: { reportId: 0x06, byteLength: 63 },
     feature: { reportId: 0x06, byteLength: 1023 },
+  },
+  "nova-pro-sync": {
+    vendorId: STEELSERIES_VENDOR_ID,
+    productId: 0x12e0,
+    productName: "SteelSeries Arctis Nova Pro Wireless",
+    channel: "novaSync",
+    usagePage: HID_USAGE_PAGE.NOVA_SYNC,
+    usage: HID_USAGE_VENDOR_DEFAULT,
+    input: { reportId: 0x07, byteLength: 63 },
+    output: { reportId: 0x07, byteLength: 63 },
+    feature: { reportId: 0x07, byteLength: 63 },
+  },
+  "arena-9-base": {
+    vendorId: STEELSERIES_VENDOR_ID,
+    productId: 0x1a05,
+    productName: "SteelSeries Arena 9",
+    channel: "control",
+    usagePage: HID_USAGE_PAGE.CONTROL,
+    usage: HID_USAGE_VENDOR_DEFAULT,
+    input: { reportId: 0x06, byteLength: 63 },
+    output: { reportId: 0x06, byteLength: 63 },
+    feature: { reportId: 0x06, byteLength: 520 },
+  },
+  "arena-9-sync": {
+    vendorId: STEELSERIES_VENDOR_ID,
+    productId: 0x1a05,
+    productName: "SteelSeries Arena 9",
+    channel: "novaSync",
+    usagePage: HID_USAGE_PAGE.NOVA_SYNC,
+    usage: HID_USAGE_VENDOR_DEFAULT,
+    input: { reportId: 0x07, byteLength: 63 },
+    output: { reportId: 0x07, byteLength: 63 },
+    feature: null,
+  },
+  "qck-prism-xl": {
+    vendorId: STEELSERIES_VENDOR_ID,
+    productId: 0x150d,
+    productName: "SteelSeries QcK Prism Cloth XL",
+    channel: "control",
+    usagePage: HID_USAGE_PAGE.CONTROL,
+    usage: HID_USAGE_VENDOR_DEFAULT,
+    input: { reportId: 0x00, byteLength: 64 },
+    output: { reportId: 0x00, byteLength: 64 },
+    feature: { reportId: 0x00, byteLength: 524 },
   },
 };
 

@@ -22,6 +22,29 @@ describe("TR/EN lightweight i18n and Feature Flags", () => {
     expect(translate("en", "device.connectedCount", { count: 3 })).toContain("3");
   });
 
+  it("exposes updated Phase 0 hardware-verified labels, write sub-flags, and offline backup inspection keys (A3)", () => {
+    expect(translate("tr", "connect.novaSyncButton")).toMatch(/Arena 9/i);
+    expect(translate("en", "connect.novaSyncButton")).toMatch(/Arena 9/i);
+    expect(translate("tr", "bench.aerox3PollRead")).toContain("Oku");
+    expect(translate("en", "bench.aerox3PollRead")).toContain("Read");
+    expect(translate("tr", "bench.aerox3ButtonsRead")).toContain("Oku");
+    expect(translate("en", "bench.aerox3ButtonsRead")).toContain("Read");
+
+    // 3 write sub-flag labels
+    expect(translate("tr", "bench.flagAerox3Writes").length).toBeGreaterThan(0);
+    expect(translate("en", "bench.flagAerox3Writes").length).toBeGreaterThan(0);
+    expect(translate("tr", "bench.flagApexRamWrites").length).toBeGreaterThan(0);
+    expect(translate("en", "bench.flagApexRamWrites").length).toBeGreaterThan(0);
+    expect(translate("tr", "bench.flagApexFlashNoOp").length).toBeGreaterThan(0);
+    expect(translate("en", "bench.flagApexFlashNoOp").length).toBeGreaterThan(0);
+
+    // Offline backup inspector keys
+    expect(translate("tr", "storage.inspectBackup")).toMatch(/Offline/i);
+    expect(translate("en", "storage.inspectBackup")).toMatch(/Inspect Offline/i);
+    expect(translate("tr", "storage.inspectorTitle").length).toBeGreaterThan(0);
+    expect(translate("en", "storage.inspectorTitle").length).toBeGreaterThan(0);
+  });
+
   it("keeps all unverified hardware write flags disabled by default and requires explicit unlock", () => {
     expect(DEFAULT_FEATURE_FLAGS.labWriteUnlock).toBe(false);
     expect(DEFAULT_FEATURE_FLAGS.aerox3ExperimentalWrites).toBe(false);

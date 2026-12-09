@@ -13,15 +13,32 @@ export {
   translate,
 } from "./i18n/messages.js";
 export {
+  AEROX3_BUTTON_MAP_MIN_BYTES,
+  AEROX3_BUTTON_SLOT_BYTES,
+  AEROX3_BUTTON_SLOT_COUNT,
+  AEROX3_POLLING_RATES_HZ,
+  type Aerox3ButtonMapReply,
+  type Aerox3ButtonSlotBinding,
+  type Aerox3PollingReply,
+  describeAerox3ButtonAction,
+  parseAerox3ButtonMapReply,
+  parseAerox3PollingReply,
+} from "./profile/aerox3-codecs.js";
+export {
   computeCrc32Ieee,
+  extractAllPrimaryKeyMappings,
   extractIsoUkKeyMappingInspection,
+  findPrimaryKeyByHidUsage,
   type IsoUkMappingInspection,
   type PrimaryKeyMappingEntry,
+  SCHEMA19_ANALOG_KEY_COUNT,
   SCHEMA19_BLOCK_COUNT,
   SCHEMA19_BLOCK_SIZE,
   SCHEMA19_BODY_END,
   SCHEMA19_BODY_START,
   SCHEMA19_EXPECTED_VERSION,
+  SCHEMA19_PRIMARY_KEY_COUNT,
+  SCHEMA19_PRIMARY_MAP_OFFSET,
   SCHEMA19_PROFILE_SIZE,
   type Schema19ValidationResult,
   validateSchema19Profile,
@@ -78,6 +95,7 @@ export {
 export {
   type BatteryClassification,
   classifyBatteryReply,
+  isWirelessSleepNackFrame,
   PacketDemuxer,
   type PendingMatchOptions,
 } from "./transport/packet-demuxer.js";

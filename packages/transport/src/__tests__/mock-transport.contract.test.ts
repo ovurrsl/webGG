@@ -76,4 +76,59 @@ describe("MockTransport ITransport contract", () => {
     await asyncOnly.open();
     await expect(asyncOnly.sendOutput(new Uint8Array([0xd2]))).rejects.toThrow(TransportError);
   });
+
+  it("validates receiveFeature(reportId?) and filters emitInputReport by configured input reportId (A7)", async () => {
+    const nova = createHardwareFixtureTransport("nova-pro-base");
+    await nova.open();
+    nova.enqueueFeatureResponse(new Uint8Array([0xb0, 0x01]));
+
+    await expect(nova.receiveFeature(0x07)).rejects.toMatchObject({
+      name: "TransportError",
+      code: "IO_FAILED",
+    });
+
+    const validFeature = await nova.receiveFeature(0x06);
+    expect(validFeature.byteLength).toBe(1023);
+    expect(validFeature[0]).toBe(0xb0);
+
+    const seen: number[] = [];
+    nova.onInputReport((frame) => seen.push(frame.reportId));
+    nova.emitInputReport(0x07, new Uint8Array([0xb7, 0x01]));
+    nova.emitInputReport(0x06, new Uint8Array([0xb0, 0x01]));
+    expect(seen).toEqual([0x06]);
+  });
+
+  it("exposes verified live hardware fixtures for Arena 9, QcK Prism XL, and Nova Pro Sync (A7)", () => {
+    const arenaBase = createHardwareFixtureTransport("arena-9-base").getSummary();
+    expect(arenaBase.productId).toBe(0x1a05);
+    expect(arenaBase.usagePage).toBe(0xffc0);
+    expect(arenaBase.channel).toBe("control");
+    expect(arenaBase.input).toEqual({ reportId: 0x06, byteLength: 63 });
+    expect(arenaBase.output).toEqual({ reportId: 0x06, byteLength: 63 });
+    expect(arenaBase.feature).toEqual({ reportId: 0x06, byteLength: 520 });
+
+    const arenaSync = createHardwareFixtureTransport("arena-9-sync").getSummary();
+    expect(arenaSync.productId).toBe(0x1a05);
+    expect(arenaSync.usagePage).toBe(0xff00);
+    expect(arenaSync.channel).toBe("novaSync");
+    expect(arenaSync.input).toEqual({ reportId: 0x07, byteLength: 63 });
+    expect(arenaSync.output).toEqual({ reportId: 0x07, byteLength: 63 });
+    expect(arenaSync.feature).toBeNull();
+
+    const qck = createHardwareFixtureTransport("qck-prism-xl").getSummary();
+    expect(qck.productId).toBe(0x150d);
+    expect(qck.usagePage).toBe(0xffc0);
+    expect(qck.channel).toBe("control");
+    expect(qck.input).toEqual({ reportId: 0x00, byteLength: 64 });
+    expect(qck.output).toEqual({ reportId: 0x00, byteLength: 64 });
+    expect(qck.feature).toEqual({ reportId: 0x00, byteLength: 524 });
+
+    const novaSync = createHardwareFixtureTransport("nova-pro-sync").getSummary();
+    expect(novaSync.productId).toBe(0x12e0);
+    expect(novaSync.usagePage).toBe(0xff00);
+    expect(novaSync.channel).toBe("novaSync");
+    expect(novaSync.input).toEqual({ reportId: 0x07, byteLength: 63 });
+    expect(novaSync.output).toEqual({ reportId: 0x07, byteLength: 63 });
+    expect(novaSync.feature).toEqual({ reportId: 0x07, byteLength: 63 });
+  });
 });
