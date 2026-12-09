@@ -3,7 +3,7 @@
 **Proje:** webGG  
 **Model:** Hibrit — Önce Kişisel MVP, Uzun Vadede Ölçeklenebilir Kapalı Platform  
 **Platform Kuralı:** Chromium tabanlı tarayıcılar (Chrome, Edge, Brave, Opera; öncelikli test Google Chrome) — *sıra: önce Windows, ardından Linux ve macOS*; Safari/Firefox'ta sade uyarı ekranı (Demo Modu yok)  
-**Arayüz Dili:** TR + EN Çift Dilli (Hafif JSON i18n, varsayılan Türkçe)  
+**Arayüz Dili:** TR + EN Çift Dilli (Hafif tip-güvenli TypeScript i18n sözlüğü — `packages/core/src/i18n/messages.ts`, varsayılan Türkçe)  
 **Veri Politikası (İlk Aşama):** %100 Yerel (`IndexedDB`, `navigator.storage.persist()`, versiyonlu göç, kalıcı yerel Audit Log); sıfır sunucu, sıfır çerez, sıfır telemetri, ilk aşamada içe/dışa aktarma ve bulut senkronu YOK  
 **Planlama Sınırı:** İki Aşamalı / Faz 0 Kapılı *(Plan #1: Faz 0 + `apps/lab` → Plan #2: Kanıtlanmış baytlarla Dalga 1 `apps/web` + izole Storybook)*
 
@@ -25,10 +25,10 @@ Kapasite enflasyonunu önlemek için her dalgada **Must Have** kapsamı temel ç
 ### Dalga 0 — Keşif ve Donanım Doğrulama (Faz 0 / Plan #1 — Windows Chrome)
 | Öncelik | Madde | Kabul Kriteri |
 | :--- | :--- | :--- |
-| **Must** | Monorepo + `packages/transport` + `packages/core` + `apps/lab` (TR/EN i18n) | Chrome'da 4+ bağlı cihazın `0xFFC0`/`0xFFC1` (iki ayrı butonla), `reportId` ve payload boyutları hatasız okunur; `SafetyFirewall`, `ChannelGate`, `LogicalDevice`, versiyonlu `IndexedDB` (`persist()` + Audit Log + geri yükleme testi), OWASP başlıkları, SCA/SBOM ve `axe-core` testleri yeşil |
-| **Must** | **Aerox 3 Wireless Gen 2 (`0x1890`/`0x1892`)** ilk donanım protokol doğrulaması | Firmware (`0x90`/`0xD0`), Pil (`0x92`/`0xD2`), opsiyonel Polling/Buton readback yoklaması (`0xAB`/`0xAA`), canlı DPI (`0x2D`/`0x6D`, RAM uçuculuğu) ve Save (`0x11`/`0x51`) test edilir; Karar 3/8 (fare yazma UX'i) bu kanıta göre Plan #2 öncesinde seçilir |
-| **Must** | **Apex Pro TKL Gen 3 (`0x1644`/`0x1646`, ISO UK)** WebHID doğrulaması | Bağlantı (`0xBC`), Pil (`0xD2`/`0x92`), 12.288 B Schema 19 profil readback (`ns 1, file 10+slot` ondalık `0x0B..0x0F` ve `ns 3, file slot`) + IEEE CRC-32 + ISO UK (`0x32`, `0x64`) indeksleri + `0xFFC1` olay trafiği (Karar 1/8 kanıtı) teyit edilir |
-| **Should** | Kablolu `0x1646`/`0x1892` eşliği, çift bağlantı ve Nova Pro `COL02` testi | USB-C + dongle aynı anda takılıyken `LogicalDevice` tek kart + manuel `[USB-C / 2.4 GHz]` geçişi doğrulanır; Nova Pro (`0x12E0`) üzerinde `0x06 0xB0` ve `0xFF00`/`0x07` salt-okunur erişimi (Karar 4/8 kanıtı) gözlemlenir |
+| **Must** | Monorepo + `packages/transport` + `packages/core` + `apps/lab` (TR/EN i18n) | Chrome'da 4+ bağlı cihazın `0xFFC0`/`0xFFC1`/`0xFF00` kanalları, `reportId` ve payload boyutları hatasız okunur; `SafetyFirewall`, `ChannelGate`, `LogicalDeviceManager`, versiyonlu `IndexedDB` (`persist()` + 1000 kayıtlık Audit Log + geri yükleme tatbikatı), OWASP başlıkları, `pnpm verify` (SCA/secret dahil) ve `axe-core` testleri yeşil |
+| **Must** | **Aerox 3 Wireless Gen 2 (`0x1890`/`0x1892`)** ilk donanım protokol doğrulaması | USB-C (`0x1892`) üzerinde Firmware (`0x90` → `"1.1.6"`), Pil (`0x92` → `[0x92, status, level, ...]`, `92 01 34`→`92 01 37`, %52→%55, `rawStatus=0x01` + `0xFFC1` unsolicited itişi), **Polling (`0xAB` → `ab 00 02 ...`: 4000/1000 Hz) ve 8×5 B Tuş Haritası (`0xAA`) readback'i CANLI DOĞRULANDI** (yalnızca `0x2D`/`0x6D` DPI write-only kaldı); dongle (`0x1890`: `0xD0`/`0xD2`/`0xEB`/`0xEA`) + canlı DPI (`A3-05`) & Save (`A3-07`) testleri sonrası Karar 3/8 (fare yazma UX'i) `/grill-me` ile Plan #2 öncesinde kilitlenir |
+| **Must** | **Apex Pro TKL Gen 3 (`0x1644`/`0x1646`, ISO UK)** WebHID doğrulaması | `0x1644` üzerinde `BC=01` PASS; `D2` (`d2 05 32 34 2e 31`, `payload[1]=0x05`, bayt 2..5 eski FW `"24.1"` kuyruğu — ölçek kullanıcı OLED teyidine açık); `AP-02` PASS (`83 01 0C 00 02`, `"Default 1"`, 12.288 B Schema 19, IEEE CRC-32 `0xd62cc281`, `storage.persist=Korumalı`, IndexedDB SHA-256 doğrulandı); **`AP-03` kısmi uyuşmazlık:** `idx43=0x64 (\|)` & `idx41=0x28 (Enter)` doğrulandı ancak **`idx0=0x35 (Grave/~)`, `0x32` DEĞİL** — `0x32 (#~)` kesin indeksi 100-tuş ana keymap taraması (`48..547` + çevrimdışı yedek inceleyici) ile saptanır; `0xFFC1` kanıtı (Karar 1/8) manuel tuş basımı sonrası `/grill-me` için hazır |
+| **Should** | Kablolu `0x1646`/`0x1892` eşliği, çift bağlantı ve Nova Pro `COL02` testi | USB-C + dongle aynı anda takılıyken `LogicalDeviceManager` tek kart + manuel `[USB-C / 2.4 GHz]` geçişi doğrulanır; Nova Pro (`0x12E0`) üzerinde `COL01 0xFFC0` (`ID 0x06`: `0xB0` & `0x20` + 10-bant EQ PASS) ve **`COL02 0xFF00` (`ID 0x07`, 63/63/63 B) Windows Chrome'da temiz açıldı** (Karar 4/8 kullanıcı `/grill-me` onayına hazır) |
 
 ### Dalga 1 — İlk 2 Cihaz MVP (Plan #2 — `Aerox 3 Wireless Gen 2` + `Apex Pro TKL Gen 3 ISO UK`)
 | Öncelik | Cihaz / Modül | Kapsam |
@@ -43,7 +43,7 @@ Kapasite enflasyonunu önlemek için her dalgada **Must Have** kapsamı temel ç
 | Öncelik | Cihaz | Kapsam |
 | :--- | :--- | :--- |
 | **Must** | **Aerox 5 Wireless (`0x1852`/`0x1854`)** | Pil + şarj bayrağı (`0x92`/`0xD2`), 5 kademeli TrueMove Air CPI (`0x2D`/`0x6D`, 100–18.000), Polling (`0x2B`/`0x6B`), 3 bölge RGB + reactive/rainbow + başlangıç modu, uyku/karartma süresi (`0x29`/`0x23`), 9+2 buton (yan rocker dahil, `0x2A`), flash kaydetme (`0x11 0x00`) |
-| **Must** | **Arctis Nova Pro Wireless (`0x12E0`)** | `ReportID 0x06` taşıma (`0xFFC0`), Page Visibility uyumlu `0x06 0xB0` **çift pil** + güç durumu sorgusu *(Faz 0-B `COL02` kanıtına göre Karar 4/8: yalnızca `0x06` veya opsiyonel `0x07` dinleyici)*, **Sidetone (`0x39`)**, **ANC (`0xBD`) / Transparency (`0xB9`)**, **10-bant Özel EQ (`0x33`) + ön ayarlar (`0x2E`)**, **Otomatik Kapanma (`0xC1`)**, **Mikrofon Ses (`0x37`) & LED (`0xBF`)**, **Gain (`0x27`)**; Sonar kilidi (`0x8D 0x01`/`0x49 0x01`) hiç açılmadan yerel DAC tekerleği korunur |
+| **Must** | **Arctis Nova Pro Wireless (`0x12E0`)** | `ReportID 0x06` taşıma (`0xFFC0`), Page Visibility uyumlu `0x06 0xB0` **çift pil** + güç durumu sorgusu *(Faz 0-B'de `COL01 0x06` ve `COL02 0xFF00`/`0x07` Windows Chrome'da temiz açıldı; Karar 4/8 kullanıcı `/grill-me` onayıyla Seçenek A yalnızca `0x06` veya Seçenek B opsiyonel `0x07` dinleyici olarak kilitlenir)*, **Sidetone (`0x39`)**, **ANC (`0xBD`) / Transparency (`0xB9`)**, **10-bant Özel EQ (`0x33`) + ön ayarlar (`0x2E`)**, **Otomatik Kapanma (`0xC1`)**, **Mikrofon Ses (`0x37`) & LED (`0xBF`)**, **Gain (`0x27`)**; Sonar kilidi (`0x8D 0x01`/`0x49 0x01`) hiç açılmadan yerel DAC tekerleği korunur |
 | **Should** | **Nova Pro Genişleme** | Baz istasyonu **128×64 OLED** görsel gönderimi (`ggoled` protokol referansıyla clean-room) |
 
 ### Dalga 3 — Linux Doğrulama + Gelecek Cihazlar + GG Ötesi Özellikler
@@ -57,18 +57,18 @@ Kapasite enflasyonunu önlemek için her dalgada **Must Have** kapsamı temel ç
 
 ## 3. SDLC Teslimat Akışı ve Kalite Kapıları (Definition of Done)
 
-Kurumsal web geliştirme rehberi ([bir_yaz_l_m_irketi_web_uygulamas_geli_tirme_s_recini_nas_l_planlar_ve_y_netir.html](file:///c:/Users/ovurr/Desktop/webGG/bir_yaz_l_m_irketi_web_uygulamas_geli_tirme_s_recini_nas_l_planlar_ve_y_netir.html)) tek kişilik + AI destekli geliştirme ritmine uyarlanmıştır:
+Kurumsal web uygulaması geliştirme SDLC standartları tek kişilik + AI destekli geliştirme ritmine uyarlanmıştır:
 
 1. **Faz Akışı & Dallanma:** Trunk-Based Git (`main` + kısa ömürlü dallar + Feature Flags), Keşif (Faz 0) → Tasarım & Evrak Onayı → Plan #1 (Faz 0) → TDD Uygulama → Canlı Windows Doğrulama → Plan #2 (Dalga 1). Her döngüde ~%15–20 teknik borç ve bakım payı gözetilir.
 2. **Ortam İzolasyonu:**
-   - **Development:** Yerel `pnpm dev` (`http://localhost:*`, WebHID Secure Context, OWASP başlıkları).
-   - **Lab / Verification:** `apps/lab` üzerinde gerçek donanım + `MockTransport` sözleşme testleri.
-   - **Production (İleride):** Statik PWA derlemesi (`vite build`), HTTPS + OWASP `_headers`, deneysel özellikler Feature Flag arkasında.
-3. **Definition of Done (DoD — Karar 8/8 Aşamalı B Paketi, 6 Zorunlu Kapı):**
-   - [ ] `pnpm typecheck` (`tsc --noEmit`) sıfır hata.
-   - [ ] `pnpm lint` (`biome check`) sıfır hata.
-   - [ ] `pnpm test` (`vitest` birim + `MockTransport` sözleşme + `axe-core` erişilebilirlik + IndexedDB yedek geri yükleme tatbikatı) yeşil.
-   - [ ] `pnpm licenses list` & `pnpm audit` SCA + SBOM + Secret Scanning + AI paket doğrulama kontrolü temiz (yalnızca MIT/Apache-2.0/BSD/ISC).
-   - [ ] OWASP HTTP güvenlik başlıkları (`CSP`, `Permissions-Policy: hid=(self)`, `nosniff`, `DENY`, `COOP: same-origin-allow-popups`) tanımlı.
+   - **Development:** Yerel `pnpm dev:lab` (sabit `http://localhost:5173`, WebHID Secure Context, OWASP başlıkları — dev HTTP'de HSTS hariç).
+   - **Lab / Verification:** `apps/lab` üzerinde gerçek donanım + `MockTransport` sözleşme testleri + birleşik `pnpm verify` kapısı.
+   - **Production (İleride):** Statik PWA derlemesi (`pnpm build` / `vite build`), HTTPS + tam OWASP `_headers` (`style-src 'self'` ve `HSTS` dahil), deneysel özellikler Feature Flag arkasında.
+3. **Definition of Done (DoD — Karar 8/8 Aşamalı B Paketi, 6 Zorunlu Kapı):** *(Faz 0 Plan #1'de 1–5 kapıları kuruldu ve yeşil; 6. kapı canlı donanım doğrulaması sürüyor.)*
+   - [x] `pnpm typecheck` (`tsc --noEmit`) sıfır hata.
+   - [x] `pnpm lint` (`biome check .`) sıfır hata.
+   - [x] `pnpm test` (`vitest` birim + `MockTransport` sözleşme + `axe-core` erişilebilirlik + IndexedDB yedek geri yükleme tatbikatı) yeşil.
+   - [x] `pnpm security:licenses`, `pnpm security:audit`, `pnpm security:secrets`, `pnpm security:sbom` (ve birleşik `pnpm verify`: `typecheck`, `lint`, `test`, `build`, `security:licenses`, `security:secrets`) + AI paket doğrulama kontrolü temiz. *(SPDX politikası: prod çalışma zamanı `--prod` sıkı 5 token `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`; değiştirilmemiş dev/test araçları `--dev` ör. `axe-core` `MPL-2.0`, `MIT-0`, `0BSD`, `CC0-1.0` prod'a girmeden izinli; `UNLICENSED` yalnızca dahili `@webgg/*` workspace paketleri için; `GPL/AGPL/LGPL/SSPL/EUPL` kesin yasak.)*
+   - [x] OWASP HTTP güvenlik başlıkları (`config/security-headers.mjs` + `apps/lab/public/_headers`) tanımlı: prod'da `CSP` (`default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`), prod-only `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload` (dev `localhost:5173`'te gönderilmez), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy: hid=(self), usb=(), camera=(), microphone=(), geolocation=()`, `Cross-Origin-Opener-Policy: same-origin-allow-popups` *(dev Vite HMR için `script-src`/`style-src 'unsafe-inline'` ve `connect-src ws: wss:` yalnızca `isDev: true` modunda)*.
    - [ ] İlgili donanım dalgası için gerçek cihaz doğrulama günlüğü (önce Windows Chrome, Dalga 3'te Linux/macOS Chromium) eksiksiz doldurulmuş. *(Plan #2'de `packages/ui` ile izole Storybook + Playwright + Lighthouse kapısı devreye girer.)*
-4. **Hata ve Olay Yönetimi (Blameless Post-Mortem & Runbook):** Donanımda beklenmeyen NACK, zaman aşımı veya profil uyuşmazlığı görüldüğünde [07-HARDWARE-RECOVERY-RUNBOOK.md](file:///c:/Users/ovurr/Desktop/webGG/docs/07-HARDWARE-RECOVERY-RUNBOOK.md) şablonuyla ham paket günlüğü + kök neden + kalıcı regresyon testi eklenmeden konu kapatılmaz.
+4. **Hata ve Olay Yönetimi (Blameless Post-Mortem & Runbook):** Donanımda beklenmeyen NACK, zaman aşımı veya profil uyuşmazlığı görüldüğünde [07-HARDWARE-RECOVERY-RUNBOOK.md](./07-HARDWARE-RECOVERY-RUNBOOK.md) şablonuyla ham paket günlüğü + kök neden + kalıcı regresyon testi eklenmeden konu kapatılmaz.

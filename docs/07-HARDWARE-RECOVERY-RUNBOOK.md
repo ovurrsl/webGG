@@ -9,19 +9,25 @@
 
 > **Kural:** `webGG`, 24 blokluk (12.288 B) flash yazımı sırasında herhangi bir blokta NACK veya 5000 ms zaman aşımı alırsa işlemi **derhal durdurur**, otomatik retry veya istenmemiş rollback yapmaz, yeni `E6`/`A6` doğrulama göndermez ve IndexedDB'deki orijinal yedek kimliğini (UUID + SHA-256) ekranda gösterir.
 
-### Kurtarma Adımları (5 Dakika)
+> **Faz 0 (`apps/lab`) Kapsam Notu:** `apps/lab` şu anda IndexedDB'deki 12.288 B yedekler için **çevrimdışı SHA-256 + Schema 19 CRC-32 bütünlük doğrulaması ve 100-tuş ISO UK keymap incelemesi** (`verifyBackupById` / `inspectBackupById`) sağlar; **Faz 0'da tek tıkla otomatik "Yedeği Slota Geri Yaz (Flash Restore)" butonu HENÜZ bulunmamaktadır.** Bu nedenle Faz 0 `AP-06` testi **yalnızca boş/yedek Slot 5** üzerinde (okunan baytların aynısını geri yazan no-op olarak) yürütülür; günlük Slot 1–2 asla hedef alınmaz. Otomatik tek-tık flash geri yükleme akışı **Faz 1 / Plan #2** kapsamındadır.
+
+### Faz 0 Manuel Kurtarma Adımları (5 Dakika)
 1. **Panik Yapmayın & Klavyeyi Fişten Çekmeyin:** Önce ekrandaki **Yedek Kimliğini (Backup UUID)** ve son **Audit Log** hata satırını not alın.
 2. **USB-C Kabloya Geçin (`0x1646`):**
    - Kablosuz (`0x1644`) modda yazım klavye (`ns 0x03`) ile alıcı (`ns 0x01`) arasında yarıda kaldıysa, klavyeyi doğrudan **USB-C kablosuyla** bilgisayara bağlayın.
-   - `apps/lab` (veya `apps/web`) üzerinden **USB-C (`0x1646`)** bağlantısını seçin.
+   - `apps/lab` (veya Plan #2'de `apps/web`) üzerinden **USB-C (`0x1646`)** bağlantısını seçin.
 3. **Mevcut Slotu Salt-Okunur Kontrol Edin:**
    - Hedef slotu (`ns 0x03, file slot`) salt-okunur okuyun (`0x83`).
    - CRC-32 geçerliyse ve eski profil hâlâ sağlamsa klavye flash'ı bozulmamıştır (yalnızca alıcı önbelleği geride kalmıştır).
-4. **IndexedDB Yedeğinden Geri Yükleyin:**
-   - Yazma öncesi otomatik alınmış orijinal 12.288 B yedeği (SHA-256 ve Schema 19 doğrulanmış) seçin ve önce USB-C üzerinden hedef slota geri yazın (`02` → 24× `03` → `A6` → tam readback).
-   - Ardından USB-C kabloyu çıkarıp 2.4 GHz dongle (`0x1644`) üzerinden aynı orijinal yedeği slot'a yazarak **alıcı önbelleğini (`ns 0x01, file 10+slot`)** de eşitleyin.
-5. **Diğer Slotlara Geçiş (Acil B Planı):**
-   - Klavyenin donanım OLED menüsünden (ses tekerleği yanındaki menü tuşuna ~4 sn basılı tutarak) başka bir sağlam profil slotuna (ör. Slot 1 veya 2) geçebilirsiniz; 5 donanım slotu birbirinden bağımsızdır.
+4. **Sağlam Slota Geçiş & Faz 0 Manuel Onarım:**
+   - **Anında Kullanıma Dönüş:** Klavyenin donanım OLED menüsünden (ses tekerleği yanındaki menü tuşuna ~4 sn basılı tutarak) başka bir sağlam profil slotuna (ör. Slot 1 veya 2) geçin; 5 donanım slotu birbirinden tamamen bağımsızdır.
+   - **Yedek Bütünlüğünü Doğrulayın:** `apps/lab` içinde yazma öncesi alınan orijinal 12.288 B yedeği **"Bütünlüğü Doğrula / Çevrimdışı İncele"** (`verifyBackupById` / `inspectBackupById`) ile kontrol ederek SHA-256 ve Schema 19 CRC-32 sağlamlığını teyit edin (IndexedDB'deki yedek korunur).
+   - **Faz 0'da Bozuk Slot 5'i Manuel Yenileme:** Faz 0'da `apps/lab` içinde otomatik flash geri yazma butonu olmadığı için, etkilenen Slot 5'i temizlemek üzere (a) geçici olarak SteelSeries GG'yi açıp Slot 5'e temiz/varsayılan bir profil kaydederek klavyeyi (`ns 0x03`) ve alıcı önbelleğini (`ns 0x01, file 0x0F`) eşitleyin (ardından WebHID testine dönmeden GG süreçlerini tekrar kapatın), ya da (b) sağlam Slot 1–2 ile çalışmaya devam edip IndexedDB yedeğini Faz 1 otomatik geri yükleme arayüzü için saklayın.
+
+### Faz 1 / Plan #2 Otomatik Geri Yükleme Yol Haritası (`apps/web`)
+- Plan #2 (`packages/drivers` + `apps/web`) ile `WebGGLocalStore.verifyAndRestoreBackup()` çıktısı doğrudan kontrollü tek-tık **"Yedekten Slota Geri Yükle"** akışına bağlanacaktır:
+  1. Önce USB-C (`0x1646`) üzerinden hedef slota geri yazım (`02` → 24× `03` → `A6` → tam 12.288 B readback karşılaştırması).
+  2. Ardından 2.4 GHz dongle (`0x1644`) üzerinden klavye (`ns 0x03, file slot`) + alıcı önbelleği (`ns 0x01, file 10+slot`) eşitlemesi (`E6` → tam readback).
 
 ---
 
@@ -35,7 +41,7 @@
    - `chrome://device-log` sekmesini açın (**HID** filtresi seçili).
    - Seçilen cihazın `usagePage = 0xFFC0`, `usage = 0x0001` olduğunu ve `Open` hatası vermediğini doğrulayın.
 3. **Kablosuz Uyku Modu:**
-   - Fareyi hareket ettirin veya klavyede bir tuşa basıp cihazı uyandırın; `0xD2` pil sorgusunda `[D2, FF, ...]` yanıtı uykuda NACK anlamına gelir (hata değil).
+   - Fareyi hareket ettirin veya klavyede bir tuşa basıp cihazı uyandırın; `0xD2` pil sorgusunda **`[0x40, 0xFF, ...]`** *(canlı Aerox 5 `0x1852` kanıtı: `40 ff 31 31 2e 34 ...`, bayt `2..5` eski FW `"11.4"` kuyruğu)* veya **`[0xD2, 0xFF, ...]`** yanıtı uykuda NACK (`connected_sleeping`) anlamına gelir (hata değil).
 4. **Kablo + Dongle Aynı Anda Takılıyken Dongle'a Yazma Denemesi:**
    - Cihaz USB-C kabloyla takılıyken 2.4 GHz radyoyu kapatır; aktif taşıyıcıyı **USB-C**'ye alın veya kabloyu çıkarın.
 
@@ -51,7 +57,7 @@
 ## 4. Senaryo D — Linux Chrome `Permission Denied` Hatası *(Windows Sonrası Faz)*
 
 1. Tarayıcının Snap veya Flatpak değil, **native `.deb` / `.rpm` Google Chrome** olduğunu doğrulayın.
-2. `/etc/udev/rules.d/99-steelseries-webgg.rules` dosyasını oluşturun:
+2. `/etc/udev/rules.d/99-steelseries-webgg.rules` dosyasını oluşturun *(Dalga 3 Linux fazında `docs/99-steelseries-webgg.rules` şablonu olarak depoya eklenecektir)*:
    ```udev
    SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1038", MODE="0660", TAG+="uaccess"
    ```

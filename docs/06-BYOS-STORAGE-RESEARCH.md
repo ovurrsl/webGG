@@ -13,8 +13,9 @@
 
 ## 2. Temel Yerel Katman: Chrome `IndexedDB` ve `navigator.storage.persist()`
 
-İlk aşamada tüm 12.288 B klavye profil yedekleri, yerel ayarlar ve donanım Audit Log'u yalnızca kullanıcının tarayıcısındaki **`IndexedDB`** içinde tutulur.
+İlk aşamada tüm 12.288 B klavye profil yedekleri, yerel ayarlar ve donanım Audit Log'u (varsayılan son `1000` kayıt — `WebGGLocalStore.maxAuditEntries`) yalnızca kullanıcının tarayıcısındaki **`IndexedDB`** (`WebGGLocalStore`) içinde tutulur.
 
+- **Faz 0 Canlı Windows Chrome Doğrulaması (`AP-02` PASS):** Gerçek `0x1644` (Apex Pro TKL Gen 3 ISO UK) Slot 2 okuması sırasında `navigator.storage.persist()` sonucu **`Korumalı` (`persisted = true`)** olarak doğrulanmış, `"Default 1"` (`Schema 19`, IEEE CRC-32 `0xd62cc281`) 12.288 B ham profil yedeği `IndexedDB`'ye yazılmış ve **SHA-256 + Schema 19 bütünlük doğrulaması** başarıyla geçmiştir. Ayrıca `apps/lab` bu yedekler üzerinde WebHID bağlantısı gerektirmeyen **çevrimdışı SHA-256 / CRC-32 doğrulama ve 100-tuş ISO UK keymap incelemesi** sunar.
 - **Varsayılan vs. Kalıcı Mod:** Chrome varsayılan olarak "best-effort" modunda çalışır (disk kritik seviyede dolarsa en az kullanılan origin'leri LRU sırasıyla silebilir). Masaüstü Windows/Linux Chrome'da bu pratikte çok nadirdir; yine de `navigator.storage.persist()` çağrısı yapılarak origin'in otomatik silme (eviction) listesinden tamamen çıkarılması sağlanır.
 - **PWA Avantajı:** Uygulama Chrome'dan masaüstü PWA olarak kurulduğunda veya sık kullanıldığında Chrome `navigator.storage.persist()` talebini kullanıcıya ekstra onay kutusu bile göstermeden otomatik onaylar.
 - **Kota:** Masaüstü Chrome tek bir origin'e toplam disk alanının ~%60'ına kadar izin verir; `navigator.storage.estimate()` ile doluluk izlenir ve `QuotaExceededError` güvenle yakalanır.
