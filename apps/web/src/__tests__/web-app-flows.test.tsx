@@ -161,6 +161,10 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
   afterEach(async () => {
     cleanup();
     await useWebStore.getState().resetForTests();
+    const desc = Object.getOwnPropertyDescriptor(Navigator.prototype, "hid");
+    if (desc?.configurable) {
+      Reflect.deleteProperty(Navigator.prototype, "hid");
+    }
     vi.restoreAllMocks();
   });
 
@@ -759,5 +763,267 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
     });
     expect(screen.getAllByText(/WAVE3_WRITE_LOCKED/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/Wave 3 Salt Okunur 3B Önizleme/i).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("handles 3 Streaming Policy modes (smartBattery auto-pause <15%, continuous resume, singleFrame 1-shot)", async () => {
+    const apexMock = new MockTransport({
+      vendorId: STEELSERIES_VENDOR_ID,
+      productId: 0x1644,
+      productName: "Apex Pro TKL Gen 3",
+      channel: "control",
+      usagePage: HID_USAGE_PAGE.CONTROL,
+      usage: HID_USAGE_VENDOR_DEFAULT,
+      input: { reportId: 0x00, byteLength: 64 },
+      output: { reportId: 0x00, byteLength: 64 },
+      feature: { reportId: 0x00, byteLength: 641 },
+    });
+    const slot2 = makeValidSchema19Blob("Stream Profile");
+    apexMock.setAutoResponder((report, emit) => {
+      const op = report.payload[0] ?? 0;
+      if (op === 0xbc) emit(0x00, new Uint8Array([0xbc, 0x01]));
+      else if (op === 0xd2)
+        emit(0x00, new Uint8Array([0xd2, 0x11])); // 80% battery
+      else if (op === 0x83) {
+        const offset = new DataView(
+          report.payload.buffer,
+          report.payload.byteOffset,
+          report.payload.byteLength,
+        ).getUint32(5, true);
+        const feat = new Uint8Array(641);
+        feat[0] = 0x83;
+        feat[1] = 0x00;
+        feat.set(slot2.subarray(offset, offset + 512), 2);
+        apexMock.enqueueFeatureResponse(feat);
+        emit(0x00, new Uint8Array([0x83, 0x00]));
+      }
+    });
+
+    const apexAsync = new MockTransport({
+      vendorId: STEELSERIES_VENDOR_ID,
+      productId: 0x1644,
+      productName: "Apex Pro Async",
+      channel: "asyncEvent",
+      usagePage: HID_USAGE_PAGE.ASYNC_EVENT,
+      usage: HID_USAGE_VENDOR_DEFAULT,
+      input: { reportId: 0x00, byteLength: 64 },
+      output: null,
+      feature: null,
+    });
+
+    render(<App webHidSupportedOverride={true} />);
+    await act(async () => {
+      await useWebStore.getState().attachCustomTransport(apexMock);
+      await useWebStore.getState().attachCustomTransport(apexAsync);
+      await useWebStore.getState().openFocus("keyboard-apex-pro-gen3");
+    });
+
+    fireEvent.click(screen.getByRole("tab", { name: /Per-Key RGB & Sahneler/i }));
+
+    // 1. Smart Battery (default) at 80% battery -> streams 0x61
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Canlı Akışı Başlat/i }));
+    });
+    await waitFor(() =>
+      expect(apexMock.sentFeatures.some((f) => f.payload[0] === 0x61)).toBe(true),
+    );
+    expect(useWebStore.getState().streamingPolicy).toBe("smartBattery");
+    expect(useWebStore.getState().streamingPaused).toBe(false);
+
+    // 2. Battery drops < 15% (10%, not charging) -> auto-pauses & sends 0x62 release!
+    await act(async () => {
+      apexAsync.emitInputReport(0x00, new Uint8Array([0x12, 0x00, 10]));
+    });
+    await waitFor(() => expect(useWebStore.getState().streamingPaused).toBe(true));
+    await waitFor(() => expect(apexMock.sentOutputs.some((o) => o.payload[0] === 0x62)).toBe(true));
+    expect(
+      screen.getByText(/Canlı RGB akışı pil\/görünürlük politikası nedeniyle duraklatıldı/i),
+    ).toBeTruthy();
+
+    // 3. Switch to Continuous -> resumes streaming 0x61 even at 10% battery
+    const featBeforeCont = apexMock.sentFeatures.filter((f) => f.payload[0] === 0x61).length;
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Sürekli Akış/i }));
+    });
+    await waitFor(() =>
+      expect(apexMock.sentFeatures.filter((f) => f.payload[0] === 0x61).length).toBeGreaterThan(
+        featBeforeCont,
+      ),
+    );
+    expect(useWebStore.getState().streamingPolicy).toBe("continuous");
+    expect(useWebStore.getState().streamingPaused).toBe(false);
+
+    // 4. Switch to Single Frame -> emits exactly 1 frame and stops continuous timer
+    const featBeforeSingle = apexMock.sentFeatures.filter((f) => f.payload[0] === 0x61).length;
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Tek Kare/i }));
+    });
+    await waitFor(() =>
+      expect(apexMock.sentFeatures.filter((f) => f.payload[0] === 0x61).length).toBe(
+        featBeforeSingle + 1,
+      ),
+    );
+    expect(useWebStore.getState().streamingPolicy).toBe("singleFrame");
+    expect(useWebStore.getState().streamingPaused).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(apexMock.sentFeatures.filter((f) => f.payload[0] === 0x61).length).toBe(
+      featBeforeSingle + 1,
+    );
+
+    await act(async () => {
+      await useWebStore.getState().toggleStreaming(false);
+    });
+  });
+
+  it("applies Cross-Device Scene Preset in RAM-only mode (never triggers silent Flash commit) and dispatches Nova Pro 128x64 OLED 0x93/0x95", async () => {
+    const apexMock = new MockTransport({
+      vendorId: STEELSERIES_VENDOR_ID,
+      productId: 0x1644,
+      productName: "Apex Pro TKL Gen 3",
+      channel: "control",
+      usagePage: HID_USAGE_PAGE.CONTROL,
+      usage: HID_USAGE_VENDOR_DEFAULT,
+      input: { reportId: 0x00, byteLength: 64 },
+      output: { reportId: 0x00, byteLength: 64 },
+      feature: { reportId: 0x00, byteLength: 641 },
+    });
+    const slot2 = makeValidSchema19Blob("Scene Profile");
+    apexMock.setAutoResponder((report, emit) => {
+      const op = report.payload[0] ?? 0;
+      if (op === 0xbc) emit(0x00, new Uint8Array([0xbc, 0x01]));
+      else if (op === 0xd2) emit(0x00, new Uint8Array([0xd2, 0x10]));
+      else if (op === 0x83) {
+        const offset = new DataView(
+          report.payload.buffer,
+          report.payload.byteOffset,
+          report.payload.byteLength,
+        ).getUint32(5, true);
+        const feat = new Uint8Array(641);
+        feat[0] = 0x83;
+        feat[1] = 0x00;
+        feat.set(slot2.subarray(offset, offset + 512), 2);
+        apexMock.enqueueFeatureResponse(feat);
+        emit(0x00, new Uint8Array([0x83, 0x00]));
+      } else {
+        emit(0x00, new Uint8Array([op, 0x00]));
+      }
+    });
+
+    const aeroxMock = new MockTransport({
+      vendorId: STEELSERIES_VENDOR_ID,
+      productId: 0x1890,
+      productName: "Aerox 3 Wireless Gen 2",
+      channel: "control",
+      usagePage: HID_USAGE_PAGE.CONTROL,
+      usage: HID_USAGE_VENDOR_DEFAULT,
+      input: { reportId: 0x00, byteLength: 64 },
+      output: { reportId: 0x00, byteLength: 64 },
+      feature: { reportId: 0x00, byteLength: 512 },
+    });
+    aeroxMock.setAutoResponder((report, emit) => {
+      const op = report.payload[0] ?? 0;
+      if (op === 0xd0) emit(0x00, new Uint8Array([0xd0, 0x31, 0x2e, 0x31]));
+      else if (op === 0xd2) emit(0x00, new Uint8Array([0xd2, 0x00, 75]));
+      else if (op === 0xed)
+        emit(
+          0x00,
+          encodeAerox3DpiReply(
+            0xed,
+            [
+              { x: 800, y: 800, lod: 0 },
+              { x: 1600, y: 1600, lod: 0 },
+              { x: 3200, y: 3200, lod: 0 },
+            ],
+            0,
+          ),
+        );
+      else if (op === 0xeb) emit(0x00, new Uint8Array([0xeb, 0x02, 0x02]));
+      else if (op === 0xea) emit(0x00, new Uint8Array([0xea]));
+    });
+
+    const novaMock = new MockTransport({
+      vendorId: STEELSERIES_VENDOR_ID,
+      productId: 0x12e0,
+      productName: "Arctis Nova Pro",
+      channel: "control",
+      usagePage: HID_USAGE_PAGE.CONTROL,
+      usage: HID_USAGE_VENDOR_DEFAULT,
+      input: { reportId: 0x06, byteLength: 63 },
+      output: { reportId: 0x06, byteLength: 63 },
+      feature: { reportId: 0x06, byteLength: 1023 },
+    });
+    novaMock.setAutoResponder((report, emit) => {
+      const op = report.payload[0] ?? 0;
+      if (op === 0xb0) {
+        const b0 = new Uint8Array(63);
+        b0[0] = 0xb0;
+        b0[5] = 7;
+        b0[6] = 8;
+        b0[14] = 0x08;
+        emit(0x06, b0);
+      } else if (op === 0x20) {
+        const eq = new Uint8Array(63);
+        eq[0] = 0x20;
+        eq[2] = 40;
+        emit(0x06, eq);
+      }
+    });
+
+    render(<App webHidSupportedOverride={true} />);
+    await act(async () => {
+      await useWebStore.getState().attachCustomTransport(apexMock);
+      await useWebStore.getState().attachCustomTransport(aeroxMock);
+      await useWebStore.getState().attachCustomTransport(novaMock);
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /FPS Rekabetçi/i }));
+    });
+
+    await waitFor(() => expect(useWebStore.getState().activeScenePreset).toBe("fps"));
+    expect(apexMock.sentFeatures.some((f) => f.payload[0] === 0x6f)).toBe(true);
+    expect(apexMock.sentFeatures.some((f) => f.payload[0] === 0x76)).toBe(true);
+    expect(apexMock.sentFeatures.some((f) => f.payload[0] === 0x61)).toBe(true);
+    expect(aeroxMock.sentOutputs.some((o) => o.payload[0] === 0x6d)).toBe(true);
+    expect(aeroxMock.sentOutputs.some((o) => o.payload[0] === 0x6b)).toBe(true);
+    expect(novaMock.sentOutputs.some((o) => o.payload[0] === 0x2e && o.payload[1] === 2)).toBe(
+      true,
+    );
+    expect(novaMock.sentOutputs.some((o) => o.payload[0] === 0xc3 && o.payload[1] === 0)).toBe(
+      true,
+    );
+
+    // Strictly RAM-only: zero silent Flash commits!
+    const apexFlashOps = new Set([0x42, 0x43, 0x02, 0x03, 0xe6, 0xa6]);
+    expect(apexMock.sentOutputs.some((o) => apexFlashOps.has(o.payload[0] ?? 0))).toBe(false);
+    expect(apexMock.sentFeatures.some((f) => apexFlashOps.has(f.payload[0] ?? 0))).toBe(false);
+    expect(aeroxMock.sentOutputs.some((o) => o.payload[0] === 0x51 || o.payload[0] === 0x11)).toBe(
+      false,
+    );
+
+    // 3D Desk Apex perKeyRgb synced
+    expect(Object.keys(useWebStore.getState().deskApexState?.perKeyRgb ?? {}).length).toBe(88);
+
+    // Focus Nova Pro -> Baz İstasyonu OLED -> send 0x93 strips & restore 0x95
+    await act(async () => {
+      await useWebStore.getState().openFocus("headset-nova-pro");
+    });
+    fireEvent.click(screen.getByRole("tab", { name: /Baz İstasyonu OLED/i }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Saat Widget'ı/i }));
+    });
+
+    await waitFor(() =>
+      expect(novaMock.sentFeatures.filter((f) => f.payload[0] === 0x93).length).toBe(2),
+    );
+    expect(useWebStore.getState().novaOledBitmap128x64?.byteLength).toBe(8192);
+    expect(useWebStore.getState().deskNovaProState?.oledBitmap128x64?.byteLength).toBe(8192);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Varsayılan OLED'e Dön \(0x95\)/i }));
+    });
+    await waitFor(() => {
+      expect(novaMock.sentOutputs.some((o) => o.payload[0] === 0x95)).toBe(true);
+      expect(useWebStore.getState().novaOledBitmap128x64).toBeNull();
+    });
   });
 });

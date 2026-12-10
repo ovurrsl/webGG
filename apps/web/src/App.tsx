@@ -1,3 +1,4 @@
+import { ISO_UK_TKL_88_KEYS } from "@webgg/drivers";
 import { isWebHidSupported } from "@webgg/transport";
 import {
   ApexAnalogAndOledPanel,
@@ -50,7 +51,13 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
     if (!focusedDevice) return null;
     switch (focusedDevice.family) {
       case "keyboard-apex-pro-gen3": {
-        const activeKey = store.decodedKeys[16] ?? store.decodedKeys[0];
+        const selectedApexDesc = ISO_UK_TKL_88_KEYS.find(
+          (k) => k.isAnalog && store.selectedKeyIds.includes(k.id),
+        );
+        const activeKey =
+          (selectedApexDesc ? store.decodedKeys[selectedApexDesc.physicalIndex] : undefined) ??
+          store.decodedKeys[16] ??
+          store.decodedKeys[0];
         return (
           <ApexAnalogAndOledPanel
             locale={store.locale}
@@ -64,6 +71,17 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
             currentProtectionEnabled={activeKey?.protectionEnabled ?? true}
             rapidTapEnabled={store.rapidTapEnabled}
             oledBitmap640={store.oledBitmap640}
+            pollingByte={store.pollingByte}
+            protectionDurationMs={store.protectionDurationMs}
+            primaryBindings={store.primaryBindings}
+            fnMetaBindings={store.fnMetaBindings}
+            rapidTapPairs={store.rapidTapPairs}
+            perKeyRgb={Object.keys(store.perKeyRgb).length > 0 ? store.perKeyRgb : undefined}
+            streamingPolicy={store.streamingPolicy}
+            streamingActive={store.streamingActive}
+            streamingPaused={store.streamingPaused}
+            batteryPercent={store.activeBattery?.percent ?? null}
+            isCharging={store.activeBattery?.isCharging ?? false}
             onSelectKeys={store.setSelectedKeys}
             onChangeSlot={(slot) => void store.changeApexSlot(slot)}
             onChangeActuation={(mm) => void store.updateApexActuation(mm)}
@@ -73,6 +91,21 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
             onOledChange={store.updateApexOled}
             onSendTemporaryOled={(b) => void store.sendTemporaryOled(b)}
             onRestoreOled={() => void store.restoreApexOled()}
+            onChangeDualActuation={(patch) => void store.updateApexDualActuation(patch)}
+            onChangeRapidTapPairs={(enabled, pairs) =>
+              void store.updateApexRapidTapPairs(enabled, pairs)
+            }
+            onChangeProtectionDetails={(sens, dur) =>
+              void store.updateApexProtectionDetails(sens, dur)
+            }
+            onChangeKeyBinding={(layer, fnCode, p0) =>
+              void store.updateApexKeyBinding(layer, fnCode, p0)
+            }
+            onChangePollingByte={(byte) => void store.updateApexPollingByte(byte)}
+            onChangePerKeyRgb={(rgbMap, spec) => void store.updateApexPerKeyRgb(rgbMap, spec)}
+            onReleaseTemporaryRgb={() => void store.releaseApexTemporaryRgb()}
+            onChangeStreamingPolicy={store.setStreamingPolicy}
+            onToggleStreaming={(active) => void store.toggleStreaming(active)}
           />
         );
       }
@@ -105,11 +138,29 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
               shadow?.rgbZones[2] ?? { r: 255, g: 107, b: 43 },
             ]}
             buttonSlots={store.activeButtons}
+            sleepMinutes={shadow?.sleepMinutes}
+            dimSeconds={shadow?.dimSeconds}
+            highEfficiencyMode={shadow?.highEfficiencyMode}
+            reactiveColor={shadow?.reactiveColor}
+            startupLighting={shadow?.startupLighting}
+            rainbowEnabled={shadow?.rainbowEnabled}
+            streamingPolicy={store.streamingPolicy}
+            streamingActive={store.streamingActive}
+            streamingPaused={store.streamingPaused}
             onConfirmFirstWrite={store.confirmMouseFirstWrite}
             onWriteDpiStages={store.writeMouseDpiStages}
             onWritePollingRate={store.writeMousePollingRate}
             onWriteRgbZones={store.writeMouseRgbZones}
             onCommitFlash={store.commitMouseFlash}
+            onWriteButtonMap={store.writeMouseButtonMap}
+            onWriteDimTimerSeconds={store.writeMouseDimTimerSeconds}
+            onWriteHighEfficiencyMode={isA3 ? store.writeMouseHighEfficiencyMode : undefined}
+            onWriteSleepTimerMinutes={isA3 ? undefined : store.writeMouseSleepTimerMinutes}
+            onWriteRainbowEffect={isA3 ? undefined : store.writeMouseRainbowEffect}
+            onWriteReactiveColor={isA3 ? undefined : store.writeMouseReactiveColor}
+            onWriteStartupLighting={isA3 ? undefined : store.writeMouseStartupLighting}
+            onChangeStreamingPolicy={isA3 ? store.setStreamingPolicy : undefined}
+            onToggleStreaming={isA3 ? (active) => void store.toggleStreaming(active) : undefined}
           />
         );
       }
@@ -118,11 +169,24 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
           <NovaProControlPanel
             locale={store.locale}
             status={store.activeNovaStatus}
-            onSetAncMode={(mode) => void store.setNovaAncMode(mode)}
+            oledBitmap128x64={store.novaOledBitmap128x64}
+            oledBrightness={store.novaOledBrightness}
+            wirelessSpeedMode={store.novaWirelessSpeedMode}
+            lineOutMode={store.novaLineOutMode}
+            onSetAncMode={(mode, lvl) => void store.setNovaAncMode(mode, lvl)}
             onSetSidetone={(lvl) => void store.setNovaSidetone(lvl)}
             onChangeEqBands={(bands) => void store.setNovaEqBands(bands)}
             onSetEqPreset={(p) => void store.setNovaEqPreset(p)}
             onSetGainMode={(g) => void store.setNovaGainMode(g)}
+            onSetMicVolume={(lvl) => void store.setNovaMicVolume(lvl)}
+            onSetMicLedBrightness={(lvl) => void store.setNovaMicLedBrightness(lvl)}
+            onSetAutoOffMinutes={(min) => void store.setNovaAutoOffMinutes(min)}
+            onSetWirelessSpeedMode={(m) => void store.setNovaWirelessSpeedMode(m)}
+            onSetLineOutMode={(m) => void store.setNovaLineOutMode(m)}
+            onSetOledBrightness={(lvl) => void store.setNovaOledBrightness(lvl)}
+            onChangeOledBitmap={store.updateNovaOledBitmap}
+            onSendBaseStationOled={(oled) => void store.sendNovaBaseStationOled(oled)}
+            onRestoreBaseStationOled={() => void store.restoreNovaBaseStationOled()}
           />
         );
       case "audio-arena-9":
@@ -141,7 +205,13 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
     }
   };
 
-  const activeApexKey = store.decodedKeys[16] ?? store.decodedKeys[0];
+  const selectedFocusApexDesc = ISO_UK_TKL_88_KEYS.find(
+    (k) => k.isAnalog && store.selectedKeyIds.includes(k.id),
+  );
+  const activeApexKey =
+    (selectedFocusApexDesc ? store.decodedKeys[selectedFocusApexDesc.physicalIndex] : undefined) ??
+    store.decodedKeys[16] ??
+    store.decodedKeys[0];
   const focusedApexState: ApexStudioState | undefined =
     focusedDevice?.family === "keyboard-apex-pro-gen3"
       ? {
@@ -151,6 +221,9 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
           currentRtEnabled: activeApexKey?.rtEnabled ?? false,
           currentRtTenthsMm: activeApexKey?.rtTenthsMm ?? 2,
           currentProtectionEnabled: activeApexKey?.protectionEnabled ?? true,
+          dualActuationEnabled: activeApexKey?.dualActuationEnabled ?? false,
+          secondaryActuationTenthsMm: activeApexKey?.secondaryActuationTenthsMm ?? 36,
+          perKeyRgb: Object.keys(store.perKeyRgb).length > 0 ? store.perKeyRgb : undefined,
           oledBitmap640: store.oledBitmap640,
           onSelectKeys: store.setSelectedKeys,
         }
@@ -173,7 +246,9 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
       : undefined;
 
   const focusedNovaProState: NovaProStudioState | undefined =
-    focusedDevice?.family === "headset-nova-pro" ? { status: store.activeNovaStatus } : undefined;
+    focusedDevice?.family === "headset-nova-pro"
+      ? { status: store.activeNovaStatus, oledBitmap128x64: store.novaOledBitmap128x64 }
+      : undefined;
 
   return (
     <WebGGStage theme={store.theme} accent={store.accent}>
@@ -250,6 +325,8 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
               devices={store.devices}
               overviewMode={store.overviewMode}
               quality={store.studioQuality}
+              activeScenePreset={store.activeScenePreset}
+              streamingPolicy={store.streamingPolicy}
               apexState={store.deskApexState}
               mouseState={store.deskMouseState}
               novaProState={store.deskNovaProState}
@@ -258,6 +335,8 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
               onDismissSibling={store.dismissSiblingPrompt}
               onOverviewModeChange={store.setOverviewMode}
               onQualityChange={store.setStudioQuality}
+              onApplyScenePreset={(presetId) => void store.applyScenePreset(presetId)}
+              onStreamingPolicyChange={store.setStreamingPolicy}
               onLocaleChange={store.setLocale}
               onThemeChange={store.setTheme}
               onAccentChange={store.setAccent}
@@ -277,11 +356,15 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
               devices={store.devices}
               overviewMode={store.overviewMode}
               quality={store.studioQuality}
+              activeScenePreset={store.activeScenePreset}
+              streamingPolicy={store.streamingPolicy}
               pendingSiblingPrompt={store.pendingSiblingPrompt}
               onAuthorizeSibling={() => void store.authorizeSiblingPid()}
               onDismissSibling={store.dismissSiblingPrompt}
               onOverviewModeChange={store.setOverviewMode}
               onQualityChange={store.setStudioQuality}
+              onApplyScenePreset={(presetId) => void store.applyScenePreset(presetId)}
+              onStreamingPolicyChange={store.setStreamingPolicy}
               onLocaleChange={store.setLocale}
               onThemeChange={store.setTheme}
               onAccentChange={store.setAccent}

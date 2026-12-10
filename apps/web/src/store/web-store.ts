@@ -10,6 +10,7 @@ import {
   exportShadowBackupJson,
   type Locale,
   LogicalDeviceManager,
+  type MouseButtonSlotWriteInput,
   mergeSelectedSchema19Sections,
   PacketDemuxer,
   type ParsedBackupResult,
@@ -34,14 +35,27 @@ import {
   DEFAULT_AEROX3_STAGES,
   type DecodedSchema19KeyState,
   type DpiStage,
+  decodeSchema19Profile,
   ISO_UK_TKL_88_KEYS,
   isSleepNackError,
   NovaProDriver,
+  type NovaProOledPackable,
   type NovaProStatus,
   patchSchema19Profile,
   type RgbColor,
+  type Schema19KeyBindingEntry,
+  ShadowConfirmationRequiredError,
 } from "@webgg/drivers";
-import { Oled128x40Buffer } from "@webgg/effects";
+import {
+  EffectsScheduler,
+  evaluatePerKeyRgb,
+  evaluateRgbZones,
+  Oled128x40Buffer,
+  PerKeyEffectsScheduler,
+  type PerKeyRgbEffectSpec,
+  type StreamingPolicyMode,
+  shouldPauseLiveStream,
+} from "@webgg/effects";
 import {
   getGrantedSteelSeriesDevices,
   type HidChannelKind,
@@ -55,8 +69,11 @@ import {
 import type {
   ApexStudioState,
   BentoDeviceCardItem,
+  DualActuationUpdate,
   MouseStudioState,
   NovaProStudioState,
+  RapidTapPair,
+  ScenePresetId,
   StudioCameraPreset,
   StudioQualityTier,
   WebGGAccent,
@@ -101,11 +118,22 @@ interface LogicalRuntime {
   baselineBlob: Uint8Array | null;
   workingBlob: Uint8Array | null;
   decodedKeys: readonly DecodedSchema19KeyState[];
+  pollingByte: number;
+  protectionDurationMs: number;
+  primaryBindings: readonly Schema19KeyBindingEntry[];
+  fnMetaBindings: readonly Schema19KeyBindingEntry[];
   oledBitmap640: Uint8Array;
   rapidTapEnabled: boolean;
+  rapidTapPairs: readonly RapidTapPair[];
+  perKeyRgb: Readonly<Record<string, RgbColor>>;
+  perKeyRgbSpec: PerKeyRgbEffectSpec;
   mouseShadow: DeviceShadowStateRecord | null;
   mouseButtons: readonly Aerox3ButtonSlotBinding[] | null;
   novaStatus: NovaProStatus | null;
+  novaWirelessSpeedMode: "speed" | "range";
+  novaLineOutMode: "speakers" | "stream";
+  novaOledBrightness: number;
+  novaOledBitmap128x64: Uint8Array | null;
 }
 
 const DEFAULT_KEYS: readonly DecodedSchema19KeyState[] = Array.from({ length: 68 }, (_, idx) => ({
@@ -115,6 +143,29 @@ const DEFAULT_KEYS: readonly DecodedSchema19KeyState[] = Array.from({ length: 68
   rtTenthsMm: 2,
   protectionEnabled: true,
 }));
+
+const DEFAULT_RAPID_TAP_PAIRS: readonly RapidTapPair[] = [{ hidA: 0x04, hidB: 0x07, mode: 0 }];
+
+const DEFAULT_PER_KEY_SPEC: PerKeyRgbEffectSpec = {
+  kind: "tacticalWasd",
+  baseColor: { r: 255, g: 107, b: 43 },
+  accentColor: { r: 34, g: 211, b: 238 },
+  periodMs: 2400,
+};
+
+const PER_KEY_SPATIAL_DESCRIPTORS = ISO_UK_TKL_88_KEYS.map((k) => ({
+  id: k.id,
+  xUnits: k.xUnits,
+  row: k.row,
+  hidUsage: k.hidUsage,
+}));
+
+const NOVA_EQ_PRESET_BANDS: readonly (readonly number[])[] = [
+  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  [4, 5, 4, 2, 0, 0, 0, 1, 2, 2],
+  [0, 0, 0, 2, 4, 4, 2, 0, 0, 0],
+  [3, 2, 0, -2, -2, 0, 1, 3, 4, 4],
+];
 
 const DEFAULT_NOVA_STATUS: NovaProStatus = {
   connectionState: "connected",
@@ -153,6 +204,26 @@ let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
 let heartbeatInFlight = false;
 let lastFocusedLogicalId: string | null = null;
 const disconnectRetryTimers = new Set<ReturnType<typeof setTimeout>>();
+let apexPerKeyScheduler: PerKeyEffectsScheduler | null = null;
+let aeroxRainbowScheduler: EffectsScheduler | null = null;
+let apexTempRgbApplied = false;
+let apexStreamInFlight = false;
+let aeroxStreamInFlight = false;
+let visibilityHandler: (() => void) | null = null;
+
+function toApexRgbUpdates(
+  rgbMap: Readonly<Record<string, RgbColor>>,
+): { readonly hidUsage: number; readonly color: RgbColor }[] {
+  const out: { readonly hidUsage: number; readonly color: RgbColor }[] = [];
+  for (const k of ISO_UK_TKL_88_KEYS) {
+    if (k.hidUsage === null) continue;
+    const col = rgbMap[k.id];
+    if (col) {
+      out.push({ hidUsage: k.hidUsage, color: col });
+    }
+  }
+  return out;
+}
 
 function getOrCreateLogicalRuntime(logicalId: string): LogicalRuntime {
   let rt = logicalRuntimes.get(logicalId);
@@ -169,11 +240,22 @@ function getOrCreateLogicalRuntime(logicalId: string): LogicalRuntime {
       baselineBlob: null,
       workingBlob: null,
       decodedKeys: DEFAULT_KEYS,
+      pollingByte: 0x01,
+      protectionDurationMs: 120,
+      primaryBindings: [],
+      fnMetaBindings: [],
       oledBitmap640: new Oled128x40Buffer().packVerticalPages640(),
       rapidTapEnabled: false,
+      rapidTapPairs: DEFAULT_RAPID_TAP_PAIRS,
+      perKeyRgb: {},
+      perKeyRgbSpec: DEFAULT_PER_KEY_SPEC,
       mouseShadow: null,
       mouseButtons: null,
       novaStatus: null,
+      novaWirelessSpeedMode: "speed",
+      novaLineOutMode: "speakers",
+      novaOledBrightness: 6,
+      novaOledBitmap128x64: null,
     };
     logicalRuntimes.set(logicalId, rt);
   }
@@ -289,6 +371,20 @@ export interface WebAppState {
   readonly activeShadow: DeviceShadowStateRecord | null;
   readonly activeButtons: readonly Aerox3ButtonSlotBinding[] | null;
   readonly activeNovaStatus: NovaProStatus;
+  readonly novaWirelessSpeedMode: "speed" | "range";
+  readonly novaLineOutMode: "speakers" | "stream";
+  readonly novaOledBrightness: number;
+  readonly novaOledBitmap128x64: Uint8Array | null;
+  readonly streamingPolicy: StreamingPolicyMode;
+  readonly streamingActive: boolean;
+  readonly streamingPaused: boolean;
+  readonly activeScenePreset: ScenePresetId | null;
+  readonly pollingByte: number;
+  readonly protectionDurationMs: number;
+  readonly primaryBindings: readonly Schema19KeyBindingEntry[];
+  readonly fnMetaBindings: readonly Schema19KeyBindingEntry[];
+  readonly rapidTapPairs: readonly RapidTapPair[];
+  readonly perKeyRgb: Readonly<Record<string, RgbColor>>;
   readonly pendingSiblingPrompt: PendingSiblingPrompt | null;
   readonly statusMessage: string;
 
@@ -298,6 +394,9 @@ export interface WebAppState {
   setOverviewMode(mode: "desk" | "bento"): void;
   setStudioQuality(quality: StudioQualityTier): void;
   setCameraPreset(preset: StudioCameraPreset): void;
+  setStreamingPolicy(policy: StreamingPolicyMode): void;
+  toggleStreaming(active: boolean): Promise<void>;
+  applyScenePreset(presetId: ScenePresetId): Promise<void>;
   initStorageAndReconnect(): Promise<void>;
   connectControlDevices(): Promise<void>;
   connectAsyncChannel(): Promise<void>;
@@ -317,6 +416,16 @@ export interface WebAppState {
   updateApexRapidTrigger(enabled: boolean, tenthsMm: number): Promise<void>;
   updateApexProtection(enabled: boolean): Promise<void>;
   toggleApexRapidTap(enabled: boolean): Promise<void>;
+  updateApexDualActuation(patch: DualActuationUpdate): Promise<void>;
+  updateApexRapidTapPairs(enabled: boolean, pairs: readonly RapidTapPair[]): Promise<void>;
+  updateApexProtectionDetails(sensitivity: number, durationMs: number): Promise<void>;
+  updateApexKeyBinding(layer: "primary" | "fnMeta", fnCode: number, param0: number): Promise<void>;
+  updateApexPollingByte(pollingByte: number): Promise<void>;
+  updateApexPerKeyRgb(
+    rgbMap: Readonly<Record<string, RgbColor>>,
+    spec: PerKeyRgbEffectSpec,
+  ): Promise<void>;
+  releaseApexTemporaryRgb(): Promise<void>;
   updateApexOled(bitmap640: Uint8Array): void;
   sendTemporaryOled(bitmap640: Uint8Array): Promise<void>;
   restoreApexOled(): Promise<void>;
@@ -330,12 +439,28 @@ export interface WebAppState {
   writeMouseDpiStages(stages: readonly DpiStage[], activeIndex: number): Promise<void>;
   writeMousePollingRate(wirelessHz: number, wiredHz: number): Promise<void>;
   writeMouseRgbZones(zones: readonly [RgbColor, RgbColor, RgbColor]): Promise<void>;
+  writeMouseButtonMap(slots: readonly MouseButtonSlotWriteInput[]): Promise<void>;
+  writeMouseDimTimerSeconds(seconds: number): Promise<void>;
+  writeMouseHighEfficiencyMode(enabled: boolean): Promise<void>;
+  writeMouseSleepTimerMinutes(minutes: number): Promise<void>;
+  writeMouseRainbowEffect(): Promise<void>;
+  writeMouseReactiveColor(color: RgbColor | null): Promise<void>;
+  writeMouseStartupLighting(mode: number): Promise<void>;
   commitMouseFlash(): Promise<void>;
-  setNovaAncMode(mode: "off" | "anc" | "transparency"): Promise<void>;
+  setNovaAncMode(mode: "off" | "anc" | "transparency", transparencyLevel?: number): Promise<void>;
   setNovaSidetone(level: 0 | 1 | 2 | 3): Promise<void>;
   setNovaEqBands(bandsDb: readonly number[]): Promise<void>;
   setNovaEqPreset(presetIdx: number): Promise<void>;
   setNovaGainMode(mode: "low" | "high"): Promise<void>;
+  setNovaMicVolume(level: number): Promise<void>;
+  setNovaMicLedBrightness(level: number): Promise<void>;
+  setNovaAutoOffMinutes(minutes: number): Promise<void>;
+  setNovaWirelessSpeedMode(mode: "speed" | "range"): Promise<void>;
+  setNovaLineOutMode(mode: "speakers" | "stream"): Promise<void>;
+  setNovaOledBrightness(level: number): Promise<void>;
+  updateNovaOledBitmap(bitmap128x64: Uint8Array): void;
+  sendNovaBaseStationOled(oled: NovaProOledPackable): Promise<void>;
+  restoreNovaBaseStationOled(): Promise<void>;
   flushSleepQueue(logicalId: string): Promise<void>;
   resetForTests(dbName?: string): Promise<void>;
 }
@@ -359,6 +484,43 @@ function defaultShadowFor(
 }
 
 export const useWebStore = create<WebAppState>((set, get) => {
+  const computePauseForBattery = (
+    policy: StreamingPolicyMode,
+    battery: BatteryState | null,
+    studioQuality: StudioQualityTier,
+  ): boolean =>
+    shouldPauseLiveStream({
+      policy,
+      documentHidden: typeof document !== "undefined" ? document.hidden : false,
+      batteryPercent: battery?.percent ?? null,
+      isCharging: battery?.isCharging ?? false,
+      studioQuality,
+    });
+
+  const evaluateUiStreamingPaused = (): boolean => {
+    const state = get();
+    const focusedId = state.focusedLogicalId;
+    const batteryTargetId =
+      focusedId === "keyboard-apex-pro-gen3" ||
+      focusedId === "mouse-aerox3-gen2" ||
+      focusedId === "mouse-aerox5-wireless"
+        ? focusedId
+        : (logicalManager.getLogicalDevice("keyboard-apex-pro-gen3")?.logicalId ??
+          logicalManager.getLogicalDevice("mouse-aerox3-gen2")?.logicalId ??
+          null);
+    const battery = batteryTargetId ? getOrCreateLogicalRuntime(batteryTargetId).battery : null;
+    return computePauseForBattery(state.streamingPolicy, battery, state.studioQuality);
+  };
+
+  const stopAllStreamSchedulers = () => {
+    apexPerKeyScheduler?.stop();
+    apexPerKeyScheduler = null;
+    aeroxRainbowScheduler?.stop();
+    aeroxRainbowScheduler = null;
+    apexStreamInFlight = false;
+    aeroxStreamInFlight = false;
+  };
+
   const syncViewState = (statusMessage?: string) => {
     const focusedId = get().focusedLogicalId;
     const rt = focusedId ? getOrCreateLogicalRuntime(focusedId) : null;
@@ -366,7 +528,14 @@ export const useWebStore = create<WebAppState>((set, get) => {
 
     const apexSnap = logicalManager.getLogicalDevice("keyboard-apex-pro-gen3");
     const apexRt = apexSnap ? getOrCreateLogicalRuntime(apexSnap.logicalId) : null;
-    const apexKey = apexRt ? (apexRt.decodedKeys[16] ?? apexRt.decodedKeys[0]) : undefined;
+    const selectedApexDesc = ISO_UK_TKL_88_KEYS.find(
+      (k) => k.isAnalog && get().selectedKeyIds.includes(k.id),
+    );
+    const apexKey = apexRt
+      ? (apexRt.decodedKeys[selectedApexDesc?.physicalIndex ?? 16] ??
+        apexRt.decodedKeys[16] ??
+        apexRt.decodedKeys[0])
+      : undefined;
     const deskApexState: ApexStudioState | undefined = apexRt
       ? {
           selectedKeyIds: get().selectedKeyIds,
@@ -375,6 +544,9 @@ export const useWebStore = create<WebAppState>((set, get) => {
           currentRtEnabled: apexKey?.rtEnabled ?? false,
           currentRtTenthsMm: apexKey?.rtTenthsMm ?? 2,
           currentProtectionEnabled: apexKey?.protectionEnabled ?? true,
+          dualActuationEnabled: apexKey?.dualActuationEnabled ?? false,
+          secondaryActuationTenthsMm: apexKey?.secondaryActuationTenthsMm ?? 36,
+          perKeyRgb: Object.keys(apexRt.perKeyRgb).length > 0 ? apexRt.perKeyRgb : undefined,
           oledBitmap640: apexRt.oledBitmap640,
           onSelectKeys: (ids) => get().setSelectedKeys(ids),
         }
@@ -405,21 +577,33 @@ export const useWebStore = create<WebAppState>((set, get) => {
     const novaSnap = logicalManager.getLogicalDevice("headset-nova-pro");
     const novaRt = novaSnap ? getOrCreateLogicalRuntime(novaSnap.logicalId) : null;
     const deskNovaProState: NovaProStudioState | undefined = novaRt
-      ? { status: novaRt.novaStatus ?? DEFAULT_NOVA_STATUS }
+      ? {
+          status: novaRt.novaStatus ?? DEFAULT_NOVA_STATUS,
+          oledBitmap128x64: novaRt.novaOledBitmap128x64,
+        }
       : undefined;
+
+    const streamingPaused = evaluateUiStreamingPaused();
 
     set({
       devices: buildDeviceCards(),
       deskApexState,
       deskMouseState,
       deskNovaProState,
+      streamingPaused,
       ...(rt
         ? {
             activeSlot: rt.activeSlot,
             profileName: rt.profileName,
             decodedKeys: rt.decodedKeys,
+            pollingByte: rt.pollingByte,
+            protectionDurationMs: rt.protectionDurationMs,
+            primaryBindings: rt.primaryBindings,
+            fnMetaBindings: rt.fnMetaBindings,
             oledBitmap640: rt.oledBitmap640,
             rapidTapEnabled: rt.rapidTapEnabled,
+            rapidTapPairs: rt.rapidTapPairs,
+            perKeyRgb: rt.perKeyRgb,
             dirtyRam: rt.dirtyRam,
             canUndo: rt.undoManager.canUndo(),
             timeline: [...rt.undoManager.getHistory()].reverse(),
@@ -428,12 +612,186 @@ export const useWebStore = create<WebAppState>((set, get) => {
             activeShadow:
               rt.mouseShadow ??
               (snap ? defaultShadowFor(snap.logicalId, snap.catalog?.family ?? null) : null),
-            activeButtons: rt.mouseButtons,
+            activeButtons: rt.mouseButtons ?? rt.mouseShadow?.buttonSlots ?? null,
             activeNovaStatus: rt.novaStatus ?? DEFAULT_NOVA_STATUS,
+            novaWirelessSpeedMode: rt.novaWirelessSpeedMode,
+            novaLineOutMode: rt.novaLineOutMode,
+            novaOledBrightness: rt.novaOledBrightness,
+            novaOledBitmap128x64: rt.novaOledBitmap128x64,
           }
         : {}),
       ...(statusMessage !== undefined ? { statusMessage } : {}),
     });
+  };
+
+  const syncStreamingState = async (): Promise<void> => {
+    const state = get();
+    const policy = state.streamingPolicy;
+    const active = state.streamingActive;
+    const uiPaused = evaluateUiStreamingPaused();
+    if (uiPaused !== state.streamingPaused) {
+      set({ streamingPaused: uiPaused });
+    }
+
+    const apexSnap = logicalManager.getLogicalDevice("keyboard-apex-pro-gen3");
+    const apexDriver = apexSnap ? createDriverForSnapshot(apexSnap.logicalId) : null;
+    const apexRt = apexSnap ? getOrCreateLogicalRuntime(apexSnap.logicalId) : null;
+    const apexPaused = apexRt
+      ? computePauseForBattery(policy, apexRt.battery, state.studioQuality)
+      : uiPaused;
+
+    const shouldRunApexStream =
+      active &&
+      policy !== "singleFrame" &&
+      !apexPaused &&
+      Boolean(apexSnap && apexRt && apexDriver instanceof ApexProGen3Driver) &&
+      state.focusedLogicalId !== "mouse-aerox3-gen2";
+
+    if (!shouldRunApexStream) {
+      apexPerKeyScheduler?.stop();
+      apexPerKeyScheduler = null;
+      apexStreamInFlight = false;
+      const shouldReleaseOnPauseOrStop =
+        apexDriver instanceof ApexProGen3Driver &&
+        apexTempRgbApplied &&
+        (!active || (policy === "smartBattery" && apexPaused));
+      if (shouldReleaseOnPauseOrStop) {
+        apexTempRgbApplied = false;
+        await apexDriver.releaseTemporaryRgb().catch(() => undefined);
+      }
+    } else if (apexDriver instanceof ApexProGen3Driver && apexRt) {
+      if (!apexPerKeyScheduler) {
+        apexPerKeyScheduler = new PerKeyEffectsScheduler({
+          maxFps: 10,
+          keys: PER_KEY_SPATIAL_DESCRIPTORS,
+          shouldPause: () => {
+            const cur = get();
+            return computePauseForBattery(cur.streamingPolicy, apexRt.battery, cur.studioQuality);
+          },
+          onFrame: (colors) => {
+            apexRt.perKeyRgb = colors;
+            if (get().focusedLogicalId === "keyboard-apex-pro-gen3") {
+              set({ perKeyRgb: colors });
+            }
+            if (apexStreamInFlight) return;
+            apexStreamInFlight = true;
+            apexTempRgbApplied = true;
+            void apexDriver
+              .applyTemporaryRgb(toApexRgbUpdates(colors))
+              .catch(() => undefined)
+              .finally(() => {
+                apexStreamInFlight = false;
+              });
+          },
+        });
+      }
+      if (!apexPerKeyScheduler.isRunning()) {
+        apexPerKeyScheduler.start(apexRt.perKeyRgbSpec);
+      }
+    }
+
+    const aeroxSnap = logicalManager.getLogicalDevice("mouse-aerox3-gen2");
+    const aeroxDriver = aeroxSnap ? createDriverForSnapshot(aeroxSnap.logicalId) : null;
+    const aeroxRt = aeroxSnap ? getOrCreateLogicalRuntime(aeroxSnap.logicalId) : null;
+    const aeroxPaused = aeroxRt
+      ? computePauseForBattery(policy, aeroxRt.battery, state.studioQuality)
+      : uiPaused;
+
+    const shouldRunAeroxStream =
+      active &&
+      policy !== "singleFrame" &&
+      !aeroxPaused &&
+      aeroxRt?.battery?.connectionState !== "connected_sleeping" &&
+      Boolean(aeroxSnap && aeroxRt && aeroxDriver instanceof Aerox3Gen2Driver) &&
+      (state.focusedLogicalId === "mouse-aerox3-gen2" || !apexSnap);
+
+    if (!shouldRunAeroxStream) {
+      aeroxRainbowScheduler?.stop();
+      aeroxRainbowScheduler = null;
+      aeroxStreamInFlight = false;
+    } else if (aeroxDriver instanceof Aerox3Gen2Driver && aeroxRt) {
+      if (!aeroxRainbowScheduler) {
+        aeroxRainbowScheduler = new EffectsScheduler({
+          maxFps: 8,
+          zoneCount: 3,
+          onFrame: (zones) => {
+            const triplet: readonly [RgbColor, RgbColor, RgbColor] = [
+              zones[0] ?? DEFAULT_AEROX3_RGB[0],
+              zones[1] ?? DEFAULT_AEROX3_RGB[1],
+              zones[2] ?? DEFAULT_AEROX3_RGB[2],
+            ];
+            if (aeroxStreamInFlight) return;
+            aeroxStreamInFlight = true;
+            void aeroxDriver
+              .writeZoneRgb(triplet)
+              .then((nextShadow) => {
+                aeroxRt.mouseShadow = nextShadow;
+                if (get().focusedLogicalId === "mouse-aerox3-gen2") {
+                  set({ activeShadow: nextShadow });
+                }
+              })
+              .catch(() => undefined)
+              .finally(() => {
+                aeroxStreamInFlight = false;
+              });
+          },
+        });
+      }
+      if (!aeroxRainbowScheduler.isRunning()) {
+        aeroxRainbowScheduler.start({
+          kind: "spectrum",
+          baseColor: DEFAULT_AEROX3_RGB[0],
+          periodMs: 2400,
+        });
+      }
+    }
+  };
+
+  const sendSingleFrameStream = async (): Promise<void> => {
+    const state = get();
+    const apexSnap = logicalManager.getLogicalDevice("keyboard-apex-pro-gen3");
+    const apexDriver = apexSnap ? createDriverForSnapshot(apexSnap.logicalId) : null;
+    const apexRt = apexSnap ? getOrCreateLogicalRuntime(apexSnap.logicalId) : null;
+    if (
+      apexDriver instanceof ApexProGen3Driver &&
+      apexRt &&
+      state.focusedLogicalId !== "mouse-aerox3-gen2"
+    ) {
+      const colors = evaluatePerKeyRgb(PER_KEY_SPATIAL_DESCRIPTORS, apexRt.perKeyRgbSpec, 0);
+      apexRt.perKeyRgb = colors;
+      apexTempRgbApplied = true;
+      await apexDriver.applyTemporaryRgb(toApexRgbUpdates(colors)).catch(() => undefined);
+      syncViewState();
+    }
+
+    const aeroxSnap = logicalManager.getLogicalDevice("mouse-aerox3-gen2");
+    const aeroxDriver = aeroxSnap ? createDriverForSnapshot(aeroxSnap.logicalId) : null;
+    const aeroxRt = aeroxSnap ? getOrCreateLogicalRuntime(aeroxSnap.logicalId) : null;
+    if (
+      aeroxDriver instanceof Aerox3Gen2Driver &&
+      aeroxRt &&
+      (state.focusedLogicalId === "mouse-aerox3-gen2" || !apexSnap)
+    ) {
+      const zones = evaluateRgbZones(
+        {
+          kind: "spectrum",
+          baseColor: DEFAULT_AEROX3_RGB[0],
+          periodMs: 2400,
+        },
+        0,
+        3,
+      );
+      const triplet: readonly [RgbColor, RgbColor, RgbColor] = [
+        zones[0] ?? DEFAULT_AEROX3_RGB[0],
+        zones[1] ?? DEFAULT_AEROX3_RGB[1],
+        zones[2] ?? DEFAULT_AEROX3_RGB[2],
+      ];
+      const nextShadow = await aeroxDriver.writeZoneRgb(triplet).catch(() => null);
+      if (nextShadow) {
+        aeroxRt.mouseShadow = nextShadow;
+      }
+      syncViewState();
+    }
   };
 
   const checkAndSurfaceSiblingPrompt = async (
@@ -495,8 +853,8 @@ export const useWebStore = create<WebAppState>((set, get) => {
     }
 
     syncViewState();
+    await syncStreamingState();
   };
-
   const refreshDeviceState = async (logicalId: string): Promise<void> => {
     const snap = logicalManager.getLogicalDevice(logicalId);
     if (!snap) return;
@@ -521,8 +879,14 @@ export const useWebStore = create<WebAppState>((set, get) => {
           rt.baselineBlob = profile.rawBlob.slice();
           rt.workingBlob = profile.rawBlob.slice();
           rt.decodedKeys = profile.keys;
+          rt.pollingByte = profile.pollingByte;
+          rt.protectionDurationMs = profile.protectionDurationMs ?? 120;
+          rt.primaryBindings = profile.primaryBindings ?? [];
+          rt.fnMetaBindings = profile.fnMetaBindings ?? [];
           rt.oledBitmap640 = profile.oledBitmap640.slice();
           rt.rapidTapEnabled = profile.rapidTapEnabled;
+          rt.rapidTapPairs =
+            profile.rapidTapPairs.length > 0 ? profile.rapidTapPairs : DEFAULT_RAPID_TAP_PAIRS;
           rt.dirtyRam = false;
           if (rt.undoManager.getHistory().length === 0) {
             rt.undoManager.recordChange(`Slot ${rt.activeSlot} Baseline`, profile.rawBlob.slice());
@@ -592,8 +956,8 @@ export const useWebStore = create<WebAppState>((set, get) => {
     }
 
     syncViewState();
+    await syncStreamingState();
   };
-
   const ensureFamilyAsyncSubscription = (family: DeviceFamilyId): void => {
     const asyncTransport = asyncChannels.get(family);
     if (!asyncTransport) return;
@@ -631,6 +995,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
             dockBatteryBars: rt.battery?.dockBatteryBars ?? null,
           };
           syncViewState();
+          void syncStreamingState();
         } else if (ev.kind === "pollingChanged") {
           void refreshDeviceState(family);
         } else if (ev.kind === "wirelessConnection") {
@@ -853,6 +1218,16 @@ export const useWebStore = create<WebAppState>((set, get) => {
     for (const logicalId of affectedLogicalIds) {
       const remaining = logicalManager.getLogicalDevice(logicalId);
       if (!remaining) {
+        if (logicalId === "keyboard-apex-pro-gen3") {
+          apexPerKeyScheduler?.stop();
+          apexPerKeyScheduler = null;
+          apexTempRgbApplied = false;
+          apexStreamInFlight = false;
+        } else if (logicalId === "mouse-aerox3-gen2") {
+          aeroxRainbowScheduler?.stop();
+          aeroxRainbowScheduler = null;
+          aeroxStreamInFlight = false;
+        }
         if (get().focusedLogicalId === logicalId) {
           lastFocusedLogicalId = logicalId;
           set({ focusedLogicalId: null, drawerOpen: false });
@@ -888,6 +1263,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
     }
 
     syncViewState();
+    await syncStreamingState();
   };
 
   return {
@@ -921,6 +1297,20 @@ export const useWebStore = create<WebAppState>((set, get) => {
     activeShadow: null,
     activeButtons: null,
     activeNovaStatus: DEFAULT_NOVA_STATUS,
+    novaWirelessSpeedMode: "speed",
+    novaLineOutMode: "speakers",
+    novaOledBrightness: 6,
+    novaOledBitmap128x64: null,
+    streamingPolicy: "smartBattery",
+    streamingActive: false,
+    streamingPaused: false,
+    activeScenePreset: null,
+    pollingByte: 0x01,
+    protectionDurationMs: 120,
+    primaryBindings: [],
+    fnMetaBindings: [],
+    rapidTapPairs: DEFAULT_RAPID_TAP_PAIRS,
+    perKeyRgb: {},
     pendingSiblingPrompt: null,
     statusMessage: "",
 
@@ -932,11 +1322,300 @@ export const useWebStore = create<WebAppState>((set, get) => {
         set({ overviewMode });
       });
     },
-    setStudioQuality: (studioQuality) => set({ studioQuality }),
+    setStudioQuality: (studioQuality) => {
+      set({ studioQuality });
+      void syncStreamingState();
+    },
     setCameraPreset: (cameraPreset) => set({ cameraPreset }),
+
+    setStreamingPolicy: (policy) => {
+      set({ streamingPolicy: policy });
+      if (get().streamingActive && policy === "singleFrame") {
+        stopAllStreamSchedulers();
+        set({ streamingPaused: true });
+        void sendSingleFrameStream();
+        return;
+      }
+      void syncStreamingState();
+    },
+
+    toggleStreaming: async (active) => {
+      if (typeof document !== "undefined" && !visibilityHandler) {
+        visibilityHandler = () => {
+          void syncStreamingState();
+        };
+        document.addEventListener("visibilitychange", visibilityHandler);
+      }
+      set({ streamingActive: active });
+      if (active && get().streamingPolicy === "singleFrame") {
+        stopAllStreamSchedulers();
+        set({ streamingPaused: true });
+        await sendSingleFrameStream();
+        return;
+      }
+      await syncStreamingState();
+    },
+
+    applyScenePreset: async (presetId) => {
+      const runPresetDeviceStep = async (
+        snap: NonNullable<ReturnType<typeof logicalManager.getLogicalDevice>>,
+        rt: LogicalRuntime,
+        queueKey: string,
+        label: string,
+        action: () => Promise<void>,
+      ) => {
+        if (
+          snap.activeMode === "wireless" &&
+          rt.battery?.connectionState === "connected_sleeping"
+        ) {
+          rt.sleepQueue.enqueue(queueKey, label, false, action);
+          return;
+        }
+        try {
+          await action();
+        } catch (err: unknown) {
+          if (isSleepNackError(err)) {
+            rt.sleepQueue.enqueue(queueKey, label, false, action);
+            rt.battery = {
+              connectionState: "connected_sleeping",
+              percent: rt.battery?.percent ?? null,
+              isCharging: false,
+              rawStatus: 0x0f,
+              dockBatteryBars: rt.battery?.dockBatteryBars ?? null,
+            };
+          } else if (!(err instanceof ShadowConfirmationRequiredError)) {
+            throw err;
+          }
+        }
+      };
+
+      for (const snap of logicalManager.listLogicalDevices()) {
+        const driver = createDriverForSnapshot(snap.logicalId);
+        const rt = getOrCreateLogicalRuntime(snap.logicalId);
+        const family = snap.catalog?.family;
+        if (!driver || !family) continue;
+
+        if (family === "keyboard-apex-pro-gen3" && driver instanceof ApexProGen3Driver) {
+          const wasd = ISO_UK_TKL_88_KEYS.filter(
+            (k) => k.isAnalog && k.hidUsage !== null && ["W", "A", "S", "D"].includes(k.id),
+          );
+          const allAnalog = ISO_UK_TKL_88_KEYS.filter((k) => k.isAnalog && k.hidUsage !== null);
+          if (presetId === "fps") {
+            const fpsSpec: PerKeyRgbEffectSpec = {
+              kind: "tacticalWasd",
+              baseColor: { r: 255, g: 107, b: 43 },
+              accentColor: { r: 34, g: 211, b: 238 },
+              periodMs: 2400,
+            };
+            const fpsRgb = evaluatePerKeyRgb(PER_KEY_SPATIAL_DESCRIPTORS, fpsSpec, 0);
+            rt.perKeyRgb = fpsRgb;
+            rt.perKeyRgbSpec = fpsSpec;
+            const wasdIndices = new Set(wasd.map((k) => k.physicalIndex));
+            await runPresetDeviceStep(snap, rt, "preset-apex-fps", "FPS Sahnesi", async () => {
+              await driver.applyLiveActuation(
+                wasd.map((k) => ({ hidUsage: k.hidUsage ?? 0, tenthsMm: 4 })),
+              );
+              await driver.applyLiveRapidTrigger(
+                wasd.map((k) => ({ hidUsage: k.hidUsage ?? 0, enabled: true, tenthsMm: 2 })),
+              );
+              apexTempRgbApplied = true;
+              await driver.applyTemporaryRgb(toApexRgbUpdates(fpsRgb));
+            });
+            if (rt.workingBlob) {
+              rt.workingBlob = patchSchema19Profile(rt.workingBlob, {
+                keyUpdates: wasd.map((k) => ({
+                  physicalIndex: k.physicalIndex,
+                  actuationTenthsMm: 4,
+                  rtEnabled: true,
+                  rtTenthsMm: 2,
+                })),
+              });
+              rt.undoManager.recordChange("Sahne: FPS Rekabetçi", rt.workingBlob.slice());
+            }
+            rt.decodedKeys = rt.decodedKeys.map((k) =>
+              wasdIndices.has(k.physicalIndex)
+                ? { ...k, actuationTenthsMm: 4, rtEnabled: true, rtTenthsMm: 2 }
+                : k,
+            );
+            rt.dirtyRam = true;
+          } else if (presetId === "productivity") {
+            const allIndices = new Set(allAnalog.map((k) => k.physicalIndex));
+            await runPresetDeviceStep(
+              snap,
+              rt,
+              "preset-apex-prod",
+              "Üretkenlik Sahnesi",
+              async () => {
+                await driver.applyLiveActuation(
+                  allAnalog.slice(0, 68).map((k) => ({ hidUsage: k.hidUsage ?? 0, tenthsMm: 20 })),
+                );
+                await driver.applyLiveProtection(
+                  allAnalog.slice(0, 68).map((k) => ({ hidUsage: k.hidUsage ?? 0, enabled: true })),
+                );
+              },
+            );
+            if (rt.workingBlob) {
+              rt.workingBlob = patchSchema19Profile(rt.workingBlob, {
+                keyUpdates: allAnalog.slice(0, 68).map((k) => ({
+                  physicalIndex: k.physicalIndex,
+                  actuationTenthsMm: 20,
+                  protectionEnabled: true,
+                })),
+              });
+              rt.undoManager.recordChange("Sahne: Üretkenlik & Yazım", rt.workingBlob.slice());
+            }
+            rt.decodedKeys = rt.decodedKeys.map((k) =>
+              allIndices.has(k.physicalIndex)
+                ? { ...k, actuationTenthsMm: 20, protectionEnabled: true }
+                : k,
+            );
+            rt.dirtyRam = true;
+          } else {
+            const silentSpec: PerKeyRgbEffectSpec = {
+              kind: "static",
+              baseColor: { r: 20, g: 30, b: 45 },
+              periodMs: 2400,
+            };
+            const silentRgb = evaluatePerKeyRgb(PER_KEY_SPATIAL_DESCRIPTORS, silentSpec, 0);
+            rt.perKeyRgb = silentRgb;
+            rt.perKeyRgbSpec = silentSpec;
+            const allIndices = new Set(allAnalog.map((k) => k.physicalIndex));
+            await runPresetDeviceStep(
+              snap,
+              rt,
+              "preset-apex-silent",
+              "Sessiz Gece Sahnesi",
+              async () => {
+                await driver.applyLiveActuation(
+                  allAnalog.slice(0, 68).map((k) => ({ hidUsage: k.hidUsage ?? 0, tenthsMm: 20 })),
+                );
+                apexTempRgbApplied = true;
+                await driver.applyTemporaryRgb(toApexRgbUpdates(silentRgb));
+              },
+            );
+            if (rt.workingBlob) {
+              rt.workingBlob = patchSchema19Profile(rt.workingBlob, {
+                keyUpdates: allAnalog.slice(0, 68).map((k) => ({
+                  physicalIndex: k.physicalIndex,
+                  actuationTenthsMm: 20,
+                })),
+              });
+              rt.undoManager.recordChange("Sahne: Sessiz Gece", rt.workingBlob.slice());
+            }
+            rt.decodedKeys = rt.decodedKeys.map((k) =>
+              allIndices.has(k.physicalIndex) ? { ...k, actuationTenthsMm: 20 } : k,
+            );
+            rt.dirtyRam = true;
+          }
+        } else if (
+          (family === "mouse-aerox3-gen2" || family === "mouse-aerox5-wireless") &&
+          (driver instanceof Aerox3Gen2Driver || driver instanceof Aerox5Driver)
+        ) {
+          const shadow = rt.mouseShadow ?? defaultShadowFor(snap.logicalId, family);
+          if (presetId === "fps") {
+            const stages = shadow.dpiStages.length > 0 ? shadow.dpiStages : DEFAULT_AEROX3_STAGES;
+            let highIdx = 0;
+            let bestDpi = -1;
+            for (let i = 0; i < stages.length; i++) {
+              const s = stages[i];
+              if (s && s.x >= bestDpi) {
+                bestDpi = s.x;
+                highIdx = i;
+              }
+            }
+            const maxWl = driver.supportedWirelessRatesHz[0] ?? 1000;
+            const maxWd = driver.supportedWiredRatesHz[0] ?? 1000;
+            await runPresetDeviceStep(snap, rt, "preset-mouse-fps", "FPS Sahnesi", async () => {
+              rt.mouseShadow = await driver.writeDpiStages(stages, highIdx);
+              await driver.writePollingRate(maxWl, maxWd);
+              rt.mouseShadow = {
+                ...(rt.mouseShadow ?? shadow),
+                pollingWirelessHz: maxWl,
+                pollingWiredHz: maxWd,
+              };
+            });
+          } else if (presetId === "productivity") {
+            await runPresetDeviceStep(
+              snap,
+              rt,
+              "preset-mouse-prod",
+              "Üretkenlik Sahnesi",
+              async () => {
+                await driver.writePollingRate(1000, 1000);
+                rt.mouseShadow = {
+                  ...shadow,
+                  pollingWirelessHz: 1000,
+                  pollingWiredHz: 1000,
+                };
+              },
+            );
+          } else {
+            const dimZones: readonly [RgbColor, RgbColor, RgbColor] = [
+              { r: 16, g: 24, b: 36 },
+              { r: 16, g: 24, b: 36 },
+              { r: 16, g: 24, b: 36 },
+            ];
+            await runPresetDeviceStep(
+              snap,
+              rt,
+              "preset-mouse-silent",
+              "Sessiz Gece Sahnesi",
+              async () => {
+                if (driver.writeDimTimerSeconds) {
+                  rt.mouseShadow = await driver.writeDimTimerSeconds(30);
+                }
+                rt.mouseShadow = await driver.writeZoneRgb(dimZones);
+              },
+            );
+          }
+        } else if (family === "headset-nova-pro" && driver instanceof NovaProDriver) {
+          const cur = rt.novaStatus ?? DEFAULT_NOVA_STATUS;
+          if (presetId === "fps") {
+            await driver.setEqPreset(2);
+            await driver.setAncMode("anc");
+            await driver.setWirelessSpeedMode("speed");
+            rt.novaStatus = {
+              ...cur,
+              ancMode: "anc",
+              eqBandsDb: [...(NOVA_EQ_PRESET_BANDS[2] ?? cur.eqBandsDb)],
+            };
+            rt.novaWirelessSpeedMode = "speed";
+          } else if (presetId === "productivity") {
+            const lvl = cur.transparencyLevel ?? 7;
+            await driver.setEqPreset(0);
+            await driver.setAncMode("transparency", lvl);
+            await driver.setWirelessSpeedMode("range");
+            rt.novaStatus = {
+              ...cur,
+              ancMode: "transparency",
+              transparencyLevel: lvl,
+              eqBandsDb: [...(NOVA_EQ_PRESET_BANDS[0] ?? cur.eqBandsDb)],
+            };
+            rt.novaWirelessSpeedMode = "range";
+          } else {
+            await driver.setAncMode("anc");
+            await driver.setMicLedBrightness(0);
+            rt.novaStatus = {
+              ...cur,
+              ancMode: "anc",
+              micLedBrightness: 0,
+            };
+          }
+        }
+      }
+
+      set({ activeScenePreset: presetId });
+      syncViewState(`Sahne ön ayarı RAM'e uygulandı: ${presetId}`);
+    },
 
     initStorageAndReconnect: async () => {
       await requestPersistentStorage();
+      if (typeof document !== "undefined" && !visibilityHandler) {
+        visibilityHandler = () => {
+          void syncStreamingState();
+        };
+        document.addEventListener("visibilitychange", visibilityHandler);
+      }
       if (isWebHidSupported() && !hotplugUnsubscribe) {
         hotplugUnsubscribe = subscribeWebHidHotplug({
           onConnect: (hidDevice) => {
@@ -1070,6 +1749,10 @@ export const useWebStore = create<WebAppState>((set, get) => {
     },
 
     openFocus: async (logicalId) => {
+      if (lastFocusedLogicalId && lastFocusedLogicalId !== logicalId) {
+        stopAllStreamSchedulers();
+        set({ streamingActive: false });
+      }
       lastFocusedLogicalId = logicalId;
       runWithViewTransition(() => {
         set({ focusedLogicalId: logicalId, cameraPreset: "overview" });
@@ -1083,6 +1766,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
       runWithViewTransition(() => {
         set({ focusedLogicalId: null, drawerOpen: false, cameraPreset: "overview" });
       });
+      void syncStreamingState();
     },
 
     openDrawer: async (open) => {
@@ -1232,7 +1916,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
       const driver = createDriverForSnapshot(id);
       if (!(driver instanceof ApexProGen3Driver)) return;
       const rt = getOrCreateLogicalRuntime(id);
-      const pairs = [{ hidA: 0x04, hidB: 0x07, mode: 0x01 }]; // A + D
+      const pairs = rt.rapidTapPairs.length > 0 ? rt.rapidTapPairs : DEFAULT_RAPID_TAP_PAIRS;
       await driver.applyLiveRapidTap(enabled, pairs);
       rt.rapidTapEnabled = enabled;
       if (rt.workingBlob) {
@@ -1240,6 +1924,224 @@ export const useWebStore = create<WebAppState>((set, get) => {
       }
       rt.dirtyRam = true;
       syncViewState();
+    },
+
+    updateApexDualActuation: async (patch) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof ApexProGen3Driver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      const selected = get().selectedKeyIds;
+      const descriptors = ISO_UK_TKL_88_KEYS.filter(
+        (k) => k.isAnalog && selected.includes(k.id) && k.hidUsage !== null,
+      );
+      const allowedIndices = new Set<number>();
+      let currentCount = rt.decodedKeys.filter((k) => Boolean(k.dualActuationEnabled)).length;
+      for (const d of descriptors) {
+        const wasOn = Boolean(rt.decodedKeys[d.physicalIndex]?.dualActuationEnabled);
+        if (patch.enabled && !wasOn) {
+          if (currentCount >= 8) continue;
+          currentCount += 1;
+        } else if (!patch.enabled && wasOn) {
+          currentCount -= 1;
+        }
+        allowedIndices.add(d.physicalIndex);
+      }
+      const effectiveDescriptors = descriptors.filter((d) => allowedIndices.has(d.physicalIndex));
+      if (effectiveDescriptors.length > 0 && patch.enabled && driver.applyLiveSecondaryActuation) {
+        const secUpdates = effectiveDescriptors.map((d) => ({
+          hidUsage: d.hidUsage ?? 0,
+          tenthsMm: patch.secondaryTenthsMm,
+        }));
+        try {
+          await driver.applyLiveSecondaryActuation(secUpdates);
+        } catch (err: unknown) {
+          if (isSleepNackError(err)) {
+            rt.sleepQueue.enqueue(
+              "apex-dual",
+              `2-in-1 ${(patch.secondaryTenthsMm / 10).toFixed(1)}mm`,
+              false,
+              () => driver.applyLiveSecondaryActuation(secUpdates),
+            );
+          } else {
+            throw err;
+          }
+        }
+      }
+      if (rt.workingBlob && effectiveDescriptors.length > 0) {
+        rt.workingBlob = patchSchema19Profile(rt.workingBlob, {
+          keyUpdates: effectiveDescriptors.map((d) => ({
+            physicalIndex: d.physicalIndex,
+            dualActuationEnabled: patch.enabled,
+            secondaryActuationTenthsMm: patch.secondaryTenthsMm,
+            dualConsumeFirst: patch.consumeFirst,
+            secondaryAction: patch.secondaryAction,
+          })),
+        });
+        rt.undoManager.recordChange(
+          `2-in-1 Dual Actuation ${patch.enabled ? "ON" : "OFF"}`,
+          rt.workingBlob.slice(),
+        );
+      }
+      rt.decodedKeys = rt.decodedKeys.map((k) =>
+        allowedIndices.has(k.physicalIndex)
+          ? {
+              ...k,
+              dualActuationEnabled: patch.enabled,
+              secondaryActuationTenthsMm: patch.secondaryTenthsMm,
+              dualConsumeFirst: patch.consumeFirst,
+              secondaryAction: { physicalIndex: k.physicalIndex, ...patch.secondaryAction },
+            }
+          : k,
+      );
+      rt.dirtyRam = true;
+      syncViewState();
+    },
+
+    updateApexRapidTapPairs: async (enabled, pairs) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof ApexProGen3Driver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      try {
+        await driver.applyLiveRapidTap(enabled, pairs);
+      } catch (err: unknown) {
+        if (isSleepNackError(err)) {
+          rt.sleepQueue.enqueue("apex-socd", `SOCD (${pairs.length} pairs)`, false, () =>
+            driver.applyLiveRapidTap(enabled, pairs),
+          );
+        } else {
+          throw err;
+        }
+      }
+      rt.rapidTapEnabled = enabled;
+      rt.rapidTapPairs = [...pairs];
+      if (rt.workingBlob) {
+        rt.workingBlob = patchSchema19Profile(rt.workingBlob, {
+          rapidTap: { enabled, pairs },
+        });
+        rt.undoManager.recordChange(`Rapid Tap (${pairs.length} çift)`, rt.workingBlob.slice());
+      }
+      rt.dirtyRam = true;
+      syncViewState();
+    },
+
+    updateApexProtectionDetails: async (sensitivity, durationMs) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      const selected = get().selectedKeyIds;
+      const descriptors = ISO_UK_TKL_88_KEYS.filter((k) => k.isAnalog && selected.includes(k.id));
+      const indices = new Set(descriptors.map((d) => d.physicalIndex));
+      rt.protectionDurationMs = durationMs;
+      if (rt.workingBlob) {
+        rt.workingBlob = patchSchema19Profile(rt.workingBlob, {
+          protectionDurationMs: durationMs,
+          keyUpdates: descriptors.map((d) => ({
+            physicalIndex: d.physicalIndex,
+            protectionSensitivity: sensitivity,
+          })),
+        });
+        rt.undoManager.recordChange(
+          `Protection (${sensitivity}, ${durationMs}ms)`,
+          rt.workingBlob.slice(),
+        );
+      }
+      rt.decodedKeys = rt.decodedKeys.map((k) =>
+        indices.has(k.physicalIndex) ? { ...k, protectionSensitivity: sensitivity } : k,
+      );
+      rt.dirtyRam = true;
+      syncViewState();
+    },
+
+    updateApexKeyBinding: async (layer, fnCode, param0) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      const selected = get().selectedKeyIds;
+      const firstKey =
+        ISO_UK_TKL_88_KEYS.find((k) => k.id === selected[0]) ?? ISO_UK_TKL_88_KEYS[0];
+      const phys = firstKey?.physicalIndex ?? 0;
+      const existingList = layer === "primary" ? rt.primaryBindings : rt.fnMetaBindings;
+      if (existingList.find((b) => b.physicalIndex === phys)?.fnCode === 0x71) {
+        syncViewState("0x71 makro bölgesi korundu");
+        return;
+      }
+      const entry: Schema19KeyBindingEntry = {
+        physicalIndex: phys,
+        fnCode,
+        param0,
+        extraBytes: [0, 0, 0],
+      };
+      if (layer === "primary") {
+        rt.primaryBindings = [...rt.primaryBindings.filter((b) => b.physicalIndex !== phys), entry];
+      } else {
+        rt.fnMetaBindings = [...rt.fnMetaBindings.filter((b) => b.physicalIndex !== phys), entry];
+      }
+      if (rt.workingBlob) {
+        rt.workingBlob = patchSchema19Profile(
+          rt.workingBlob,
+          layer === "primary" ? { primaryBindings: [entry] } : { fnMetaBindings: [entry] },
+        );
+        rt.undoManager.recordChange(
+          `Keybind ${firstKey?.label ?? phys} (${layer})`,
+          rt.workingBlob.slice(),
+        );
+      }
+      rt.dirtyRam = true;
+      syncViewState();
+    },
+
+    updateApexPollingByte: async (pollingByte) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      rt.pollingByte = pollingByte;
+      if (rt.workingBlob) {
+        rt.workingBlob = patchSchema19Profile(rt.workingBlob, { pollingByte });
+        rt.undoManager.recordChange(
+          `Polling byte 0x${pollingByte.toString(16)}`,
+          rt.workingBlob.slice(),
+        );
+      }
+      rt.dirtyRam = true;
+      syncViewState();
+    },
+
+    updateApexPerKeyRgb: async (rgbMap, spec) => {
+      const id = get().focusedLogicalId ?? "keyboard-apex-pro-gen3";
+      const rt = getOrCreateLogicalRuntime(id);
+      rt.perKeyRgb = { ...rgbMap };
+      rt.perKeyRgbSpec = spec;
+      const driver = createDriverForSnapshot(id);
+      const state = get();
+      if (
+        driver instanceof ApexProGen3Driver &&
+        state.streamingActive &&
+        (state.streamingPolicy === "singleFrame" || !state.streamingPaused)
+      ) {
+        apexTempRgbApplied = true;
+        await driver.applyTemporaryRgb(toApexRgbUpdates(rgbMap)).catch(() => undefined);
+      }
+      syncViewState();
+      if (state.streamingActive && state.streamingPolicy !== "singleFrame") {
+        stopAllStreamSchedulers();
+        await syncStreamingState();
+      }
+    },
+
+    releaseApexTemporaryRgb: async () => {
+      const id = get().focusedLogicalId ?? "keyboard-apex-pro-gen3";
+      stopAllStreamSchedulers();
+      apexTempRgbApplied = false;
+      set({ streamingActive: false });
+      const driver = createDriverForSnapshot(id);
+      if (driver instanceof ApexProGen3Driver) {
+        await driver.releaseTemporaryRgb().catch(() => undefined);
+      }
+      syncViewState("Per-Key RGB donanıma bırakıldı (0x62 / 0x22)");
     },
 
     updateApexOled: (bitmap640) => {
@@ -1302,6 +2204,20 @@ export const useWebStore = create<WebAppState>((set, get) => {
       const prev = rt.undoManager.undo();
       if (!prev) return;
       rt.workingBlob = prev.snapshot.slice();
+      try {
+        const decoded = decodeSchema19Profile(rt.workingBlob);
+        rt.decodedKeys = decoded.keys;
+        rt.pollingByte = decoded.pollingByte;
+        rt.protectionDurationMs = decoded.protectionDurationMs ?? 120;
+        rt.primaryBindings = decoded.primaryBindings ?? [];
+        rt.fnMetaBindings = decoded.fnMetaBindings ?? [];
+        rt.oledBitmap640 = decoded.oledBitmap640.slice();
+        rt.rapidTapEnabled = decoded.rapidTapEnabled;
+        rt.rapidTapPairs =
+          decoded.rapidTapPairs.length > 0 ? decoded.rapidTapPairs : DEFAULT_RAPID_TAP_PAIRS;
+      } catch {
+        // Ignore if snapshot is partial
+      }
       const driver = createDriverForSnapshot(id);
       if (driver instanceof ApexProGen3Driver) {
         // Re-apply changed analog keys to RAM
@@ -1359,6 +2275,20 @@ export const useWebStore = create<WebAppState>((set, get) => {
         applyProtection: true,
       });
       rt.workingBlob = merged;
+      try {
+        const decoded = decodeSchema19Profile(merged);
+        rt.decodedKeys = decoded.keys;
+        rt.pollingByte = decoded.pollingByte;
+        rt.protectionDurationMs = decoded.protectionDurationMs ?? 120;
+        rt.primaryBindings = decoded.primaryBindings ?? [];
+        rt.fnMetaBindings = decoded.fnMetaBindings ?? [];
+        rt.oledBitmap640 = decoded.oledBitmap640.slice();
+        rt.rapidTapEnabled = decoded.rapidTapEnabled;
+        rt.rapidTapPairs =
+          decoded.rapidTapPairs.length > 0 ? decoded.rapidTapPairs : DEFAULT_RAPID_TAP_PAIRS;
+      } catch {
+        // Keep existing decoded fields if partial
+      }
       rt.dirtyRam = true;
       rt.undoManager.recordChange(`JSON Diff Uygulandı (${parsed.profileName})`, merged.slice());
       set({ parsedIncoming: null, schemaDiff: null });
@@ -1427,6 +2357,157 @@ export const useWebStore = create<WebAppState>((set, get) => {
       syncViewState();
     },
 
+    writeMouseButtonMap: async (slots) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof Aerox3Gen2Driver || driver instanceof Aerox5Driver)) return;
+      if (!driver.writeButtonMap) return;
+      const writeButtonMap = driver.writeButtonMap.bind(driver);
+      const rt = getOrCreateLogicalRuntime(id);
+      try {
+        rt.mouseShadow = await writeButtonMap(slots);
+        rt.mouseButtons = rt.mouseShadow.buttonSlots ?? null;
+      } catch (err: unknown) {
+        if (isSleepNackError(err)) {
+          rt.sleepQueue.enqueue("mouse-btn", "Button Map", false, async () => {
+            rt.mouseShadow = await writeButtonMap(slots);
+            rt.mouseButtons = rt.mouseShadow.buttonSlots ?? null;
+          });
+        } else {
+          throw err;
+        }
+      }
+      syncViewState();
+    },
+
+    writeMouseDimTimerSeconds: async (seconds) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof Aerox3Gen2Driver || driver instanceof Aerox5Driver)) return;
+      const writeDim = driver.writeDimTimerSeconds?.bind(driver);
+      if (!writeDim) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      try {
+        rt.mouseShadow = await writeDim(seconds);
+      } catch (err: unknown) {
+        if (isSleepNackError(err)) {
+          rt.sleepQueue.enqueue("mouse-dim", `Dim ${seconds}s`, false, async () => {
+            rt.mouseShadow = await writeDim(seconds);
+          });
+        } else {
+          throw err;
+        }
+      }
+      syncViewState();
+    },
+
+    writeMouseHighEfficiencyMode: async (enabled) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof Aerox3Gen2Driver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      try {
+        rt.mouseShadow = await driver.writeHighEfficiencyMode(enabled);
+      } catch (err: unknown) {
+        if (isSleepNackError(err)) {
+          rt.sleepQueue.enqueue(
+            "mouse-he",
+            `HighEff ${enabled ? "ON" : "OFF"}`,
+            false,
+            async () => {
+              rt.mouseShadow = await driver.writeHighEfficiencyMode(enabled);
+            },
+          );
+        } else {
+          throw err;
+        }
+      }
+      syncViewState();
+    },
+
+    writeMouseSleepTimerMinutes: async (minutes) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof Aerox5Driver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      try {
+        rt.mouseShadow = await driver.writeSleepTimerMinutes(minutes);
+      } catch (err: unknown) {
+        if (isSleepNackError(err)) {
+          rt.sleepQueue.enqueue("mouse-sleep", `Sleep ${minutes}m`, false, async () => {
+            rt.mouseShadow = await driver.writeSleepTimerMinutes(minutes);
+          });
+        } else {
+          throw err;
+        }
+      }
+      syncViewState();
+    },
+
+    writeMouseRainbowEffect: async () => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof Aerox5Driver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      try {
+        rt.mouseShadow = await driver.writeRainbowEffect();
+      } catch (err: unknown) {
+        if (isSleepNackError(err)) {
+          rt.sleepQueue.enqueue("mouse-rainbow", "Rainbow Effect", false, async () => {
+            rt.mouseShadow = await driver.writeRainbowEffect();
+          });
+        } else {
+          throw err;
+        }
+      }
+      syncViewState();
+    },
+
+    writeMouseReactiveColor: async (color) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof Aerox5Driver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      try {
+        rt.mouseShadow = await driver.writeReactiveColor(color);
+      } catch (err: unknown) {
+        if (isSleepNackError(err)) {
+          rt.sleepQueue.enqueue("mouse-reactive", "Reactive Color", false, async () => {
+            rt.mouseShadow = await driver.writeReactiveColor(color);
+          });
+        } else {
+          throw err;
+        }
+      }
+      syncViewState();
+    },
+
+    writeMouseStartupLighting: async (mode) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof Aerox5Driver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      try {
+        rt.mouseShadow = await driver.writeStartupLighting(mode);
+      } catch (err: unknown) {
+        if (isSleepNackError(err)) {
+          rt.sleepQueue.enqueue("mouse-startup", `Startup ${mode}`, false, async () => {
+            rt.mouseShadow = await driver.writeStartupLighting(mode);
+          });
+        } else {
+          throw err;
+        }
+      }
+      syncViewState();
+    },
+
     commitMouseFlash: async () => {
       const id = get().focusedLogicalId;
       if (!id) return;
@@ -1436,14 +2517,18 @@ export const useWebStore = create<WebAppState>((set, get) => {
       syncViewState("Fare Flash kaydedildi");
     },
 
-    setNovaAncMode: async (mode) => {
+    setNovaAncMode: async (mode, transparencyLevel) => {
       const id = get().focusedLogicalId;
       if (!id) return;
       const driver = createDriverForSnapshot(id);
       if (!(driver instanceof NovaProDriver)) return;
       const rt = getOrCreateLogicalRuntime(id);
-      await driver.setAncMode(mode);
-      rt.novaStatus = { ...(rt.novaStatus ?? DEFAULT_NOVA_STATUS), ancMode: mode };
+      await driver.setAncMode(mode, transparencyLevel);
+      rt.novaStatus = {
+        ...(rt.novaStatus ?? DEFAULT_NOVA_STATUS),
+        ancMode: mode,
+        ...(transparencyLevel !== undefined ? { transparencyLevel } : {}),
+      };
       syncViewState();
     },
 
@@ -1474,7 +2559,12 @@ export const useWebStore = create<WebAppState>((set, get) => {
       if (!id) return;
       const driver = createDriverForSnapshot(id);
       if (!(driver instanceof NovaProDriver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
       await driver.setEqPreset(presetIdx);
+      const presetBands = NOVA_EQ_PRESET_BANDS[presetIdx];
+      if (presetBands) {
+        rt.novaStatus = { ...(rt.novaStatus ?? DEFAULT_NOVA_STATUS), eqBandsDb: [...presetBands] };
+      }
       syncViewState();
     },
 
@@ -1489,6 +2579,100 @@ export const useWebStore = create<WebAppState>((set, get) => {
       syncViewState();
     },
 
+    setNovaMicVolume: async (level) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof NovaProDriver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await driver.setMicVolume(level);
+      rt.novaStatus = { ...(rt.novaStatus ?? DEFAULT_NOVA_STATUS), micVolume: level };
+      syncViewState();
+    },
+
+    setNovaMicLedBrightness: async (level) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof NovaProDriver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await driver.setMicLedBrightness(level);
+      rt.novaStatus = { ...(rt.novaStatus ?? DEFAULT_NOVA_STATUS), micLedBrightness: level };
+      syncViewState();
+    },
+
+    setNovaAutoOffMinutes: async (minutes) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof NovaProDriver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await driver.setAutoOffMinutes(minutes);
+      rt.novaStatus = { ...(rt.novaStatus ?? DEFAULT_NOVA_STATUS), autoOffMinutes: minutes };
+      syncViewState();
+    },
+
+    setNovaWirelessSpeedMode: async (mode) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof NovaProDriver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await driver.setWirelessSpeedMode(mode);
+      rt.novaWirelessSpeedMode = mode;
+      syncViewState();
+    },
+
+    setNovaLineOutMode: async (mode) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof NovaProDriver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await driver.setLineOutMode(mode);
+      rt.novaLineOutMode = mode;
+      syncViewState();
+    },
+
+    setNovaOledBrightness: async (level) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof NovaProDriver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await driver.setOledBrightness(level);
+      rt.novaOledBrightness = level;
+      syncViewState();
+    },
+
+    updateNovaOledBitmap: (bitmap128x64) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      rt.novaOledBitmap128x64 = bitmap128x64.slice();
+      syncViewState();
+    },
+
+    sendNovaBaseStationOled: async (oled) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof NovaProDriver)) return;
+      await driver.drawBaseStationOled(oled);
+      syncViewState("Baz istasyonu OLED gönderildi (0x93)");
+    },
+
+    restoreNovaBaseStationOled: async () => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof NovaProDriver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await driver.restoreBaseStationOled();
+      rt.novaOledBitmap128x64 = null;
+      syncViewState("Baz istasyonu OLED varsayılana döndü (0x95)");
+    },
+
     flushSleepQueue: async (logicalId) => {
       const rt = getOrCreateLogicalRuntime(logicalId);
       const res = await rt.sleepQueue.flush();
@@ -1501,6 +2685,12 @@ export const useWebStore = create<WebAppState>((set, get) => {
     },
 
     resetForTests: async (dbName) => {
+      stopAllStreamSchedulers();
+      apexTempRgbApplied = false;
+      if (visibilityHandler && typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", visibilityHandler);
+        visibilityHandler = null;
+      }
       hotplugUnsubscribe?.();
       hotplugUnsubscribe = null;
       if (heartbeatTimer !== null) {
@@ -1545,6 +2735,28 @@ export const useWebStore = create<WebAppState>((set, get) => {
         deskNovaProState: undefined,
         focusedLogicalId: null,
         drawerOpen: false,
+        selectedKeyIds: ["W", "A", "S", "D"],
+        activeSlot: 2,
+        profileName: "Default 1",
+        decodedKeys: DEFAULT_KEYS,
+        pollingByte: 0x01,
+        protectionDurationMs: 120,
+        primaryBindings: [],
+        fnMetaBindings: [],
+        rapidTapEnabled: false,
+        rapidTapPairs: DEFAULT_RAPID_TAP_PAIRS,
+        perKeyRgb: {},
+        streamingPolicy: "smartBattery",
+        streamingActive: false,
+        streamingPaused: false,
+        activeScenePreset: null,
+        activeShadow: null,
+        activeButtons: null,
+        activeNovaStatus: DEFAULT_NOVA_STATUS,
+        novaWirelessSpeedMode: "speed",
+        novaLineOutMode: "speakers",
+        novaOledBrightness: 6,
+        novaOledBitmap128x64: null,
         exportedJson: null,
         parsedIncoming: null,
         schemaDiff: null,

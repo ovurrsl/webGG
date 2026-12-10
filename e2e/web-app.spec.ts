@@ -864,4 +864,324 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
     expect(csp3d).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
+
+  test("verifies Wave 2.5 Cross-Device Scene Preset (RAM-only), Apex 5 tabs + 0x71 macro + Streaming Policies + OLED Clock, Aerox 3 3 tabs + Left-Click guard, and Nova Pro 0x93/0x95 OLED with zero CSP errors", async ({
+    page,
+  }) => {
+    const slot2Blob = new Uint8Array(buildValidSchema19Bytes("Wave 2.5 Studio"));
+    // Place 0x71 macro binding at physicalIndex 15 (Q key) in Primary Map (offset 48 + 15*5)
+    slot2Blob[48 + 15 * 5] = 0x71;
+    slot2Blob[48 + 15 * 5 + 1] = 0x01;
+    new DataView(slot2Blob.buffer).setUint32(
+      0,
+      computeCrc32Ieee(slot2Blob.subarray(SCHEMA19_BODY_START, SCHEMA19_BODY_END)),
+      true,
+    );
+    const validBlobBytes = Array.from(slot2Blob);
+
+    const consoleErrors: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") consoleErrors.push(msg.text());
+    });
+
+    await page.addInitScript((slot2Bytes: number[]) => {
+      const slot2 = new Uint8Array(slot2Bytes);
+      const cspList: string[] = [];
+      const flashOps: string[] = [];
+      const novaOledOps: string[] = [];
+      window.addEventListener("securitypolicyviolation", (e) => {
+        cspList.push(`${e.violatedDirective}:${e.blockedURI}`);
+      });
+      (window as unknown as { __GET_CSP_W25__?: () => string[] }).__GET_CSP_W25__ = () => cspList;
+      (window as unknown as { __GET_FLASH_OPS_W25__?: () => string[] }).__GET_FLASH_OPS_W25__ =
+        () => flashOps;
+      (
+        window as unknown as { __GET_NOVA_OLED_OPS_W25__?: () => string[] }
+      ).__GET_NOVA_OLED_OPS_W25__ = () => novaOledOps;
+
+      function makeTransport(cfg: {
+        id: string;
+        productId: number;
+        productName: string;
+        ioBytes: number;
+        reportId: number;
+        featureBytes: number;
+        onOutput: (payload: Uint8Array, emit: (id: number, d: Uint8Array) => void) => void;
+        onFeature?: (
+          payload: Uint8Array,
+          emit: (id: number, d: Uint8Array) => void,
+          enqueueFeat: (d: Uint8Array) => void,
+        ) => void;
+      }) {
+        let openState = false;
+        const listeners = new Set<
+          (frame: { reportId: number; data: Uint8Array; timestampMs: number }) => void
+        >();
+        const featQueue: Uint8Array[] = [];
+        const emit = (reportId: number, data: Uint8Array) => {
+          const buf = new Uint8Array(cfg.ioBytes);
+          buf.set(data.subarray(0, cfg.ioBytes));
+          for (const fn of [...listeners]) {
+            fn({ reportId, data: buf, timestampMs: Date.now() });
+          }
+        };
+        const enqueueFeat = (d: Uint8Array) => featQueue.push(d);
+
+        return {
+          id: cfg.id,
+          open: async () => {
+            openState = true;
+          },
+          close: async () => {
+            openState = false;
+          },
+          isOpen: () => openState,
+          getSummary: () => ({
+            vendorId: 0x1038,
+            productId: cfg.productId,
+            productName: cfg.productName,
+            channel: "control" as const,
+            usagePage: 0xffc0,
+            usage: 0x0001,
+            input: { reportId: cfg.reportId, byteLength: cfg.ioBytes },
+            output: { reportId: cfg.reportId, byteLength: cfg.ioBytes },
+            feature: { reportId: cfg.reportId, byteLength: cfg.featureBytes },
+            allCollections: [],
+          }),
+          sendOutput: async (payload: Uint8Array) => cfg.onOutput(payload, emit),
+          sendFeature: async (payload: Uint8Array) => cfg.onFeature?.(payload, emit, enqueueFeat),
+          receiveFeature: async () => featQueue.shift() ?? new Uint8Array(cfg.featureBytes),
+          onInputReport: (
+            fn: (frame: { reportId: number; data: Uint8Array; timestampMs: number }) => void,
+          ) => {
+            listeners.add(fn);
+            return () => listeners.delete(fn);
+          },
+        };
+      }
+
+      const apex = makeTransport({
+        id: "e2e-w25-apex",
+        productId: 0x1644,
+        productName: "Apex Pro TKL Wireless Gen 3",
+        ioBytes: 64,
+        reportId: 0x00,
+        featureBytes: 641,
+        onOutput: (payload, emit) => {
+          const op = payload[0] ?? 0;
+          if (op === 0x42 || op === 0x02 || op === 0xe6 || op === 0xa6) {
+            flashOps.push(`apex:out:0x${op.toString(16)}`);
+          }
+          if (op === 0xbc) emit(0x00, new Uint8Array([0xbc, 0x01]));
+          else if (op === 0xd2) emit(0x00, new Uint8Array([0xd2, 0x10]));
+          else emit(0x00, new Uint8Array([op, 0x00]));
+        },
+        onFeature: (payload, emit, enqueueFeat) => {
+          const op = payload[0] ?? 0;
+          if (op === 0x43 || op === 0x03) {
+            flashOps.push(`apex:feat:0x${op.toString(16)}`);
+          }
+          if (op === 0x83) {
+            const off = new DataView(
+              payload.buffer,
+              payload.byteOffset,
+              payload.byteLength,
+            ).getUint32(5, true);
+            const feat = new Uint8Array(641);
+            feat[0] = 0x83;
+            feat[1] = 0x00;
+            feat.set(slot2.subarray(off, off + 512), 2);
+            enqueueFeat(feat);
+            emit(0x00, new Uint8Array([0x83, 0x00]));
+          } else {
+            emit(0x00, new Uint8Array([op, 0x00]));
+          }
+        },
+      });
+
+      const aerox = makeTransport({
+        id: "e2e-w25-aerox",
+        productId: 0x1890,
+        productName: "Aerox 3 Wireless Gen 2",
+        ioBytes: 64,
+        reportId: 0x00,
+        featureBytes: 512,
+        onOutput: (payload, emit) => {
+          const op = payload[0] ?? 0;
+          if (op === 0x51 || op === 0x11) {
+            flashOps.push(`aerox:out:0x${op.toString(16)}`);
+          }
+          if (op === 0xd0) emit(0x00, new Uint8Array([0xd0, 0x31, 0x2e, 0x32]));
+          else if (op === 0xd2) emit(0x00, new Uint8Array([0xd2, 0x00, 75]));
+          else if (op === 0xed) {
+            const out = new Uint8Array(64);
+            const v = new DataView(out.buffer);
+            out[0] = 0xed;
+            out[1] = 4;
+            out[2] = 1;
+            const stages = [800, 1600, 2400, 3200];
+            for (let i = 0; i < stages.length; i++) {
+              const dpi = stages[i] ?? 800;
+              v.setUint16(3 + i * 5, dpi, true);
+              v.setUint16(5 + i * 5, dpi, true);
+              out[7 + i * 5] = 0;
+            }
+            emit(0x00, out);
+          } else if (op === 0xeb) emit(0x00, new Uint8Array([0xeb, 0x00, 0x02]));
+          else if (op === 0xea) {
+            const btns = new Uint8Array(64);
+            btns[0] = 0xea;
+            const codes = [0x01, 0x02, 0x03, 0x30, 0x05, 0x04, 0x31, 0x32];
+            for (let i = 0; i < codes.length; i++) {
+              btns[1 + i * 5] = codes[i] ?? 0;
+            }
+            emit(0x00, btns);
+          }
+        },
+      });
+
+      const nova = makeTransport({
+        id: "e2e-w25-nova",
+        productId: 0x12e0,
+        productName: "Arctis Nova Pro",
+        ioBytes: 63,
+        reportId: 0x06,
+        featureBytes: 1023,
+        onOutput: (payload, emit) => {
+          const op = payload[0] ?? 0;
+          if (op === 0x95) {
+            novaOledOps.push("0x95");
+          }
+          if (op === 0xb0) {
+            const b0 = new Uint8Array(63);
+            b0[0] = 0xb0;
+            b0[5] = 7;
+            b0[6] = 8;
+            b0[14] = 0x08;
+            emit(0x06, b0);
+          } else if (op === 0x20) {
+            const eq = new Uint8Array(63);
+            eq[0] = 0x20;
+            eq[2] = 40;
+            emit(0x06, eq);
+          }
+        },
+        onFeature: (payload) => {
+          const op = payload[0] ?? 0;
+          if (op === 0x93) {
+            novaOledOps.push("0x93");
+          }
+        },
+      });
+
+      Object.defineProperty(Navigator.prototype, "hid", {
+        get: () => ({
+          getDevices: async () => [],
+          requestDevice: async () => [],
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        }),
+        configurable: true,
+      });
+
+      (window as unknown as { __WEBGG_E2E_MOCKS__?: unknown }).__WEBGG_E2E_MOCKS__ = {
+        getTransports: () => [apex, aerox, nova],
+      };
+    }, validBlobBytes);
+
+    await page.goto("/");
+    await expect(page.getByText(/3 mantıksal cihaz bağlı/i)).toBeVisible();
+
+    // Cross-Device Scene Preset (FPS Rekabetçi) — RAM-only, zero silent Flash commits
+    const fpsBtn = page.getByRole("button", { name: /FPS Rekabetçi/i });
+    await fpsBtn.click();
+    await expect(fpsBtn).toHaveAttribute("data-active", "true");
+    const flashOpsAfterPreset = await page.evaluate(
+      () =>
+        (
+          window as unknown as { __GET_FLASH_OPS_W25__?: () => string[] }
+        ).__GET_FLASH_OPS_W25__?.() ?? [],
+    );
+    expect(flashOpsAfterPreset).toEqual([]);
+
+    // Apex Pro Focus Mode -> verify RAM dirty banner & all 5 tabs
+    await page
+      .getByRole("button", { name: /Düzenle/i })
+      .nth(0)
+      .click();
+    await expect(page.getByText(/Canlı RAM Önizleme Aktif/i)).toBeVisible();
+
+    // Tab 1: Actuation & 2'si 1 Arada Çift Tuş
+    await expect(page.getByText(/2'si 1 Arada Çift Actuation/i)).toBeVisible();
+
+    // Tab 2: Rapid Tap (SOCD) & Protection
+    await page.getByRole("tab", { name: /Rapid Tap \(SOCD\) & Protection/i }).click();
+    await expect(page.getByText(/Rapid Tap \(SOCD · Maks\. 10 Çift\)/i)).toBeVisible();
+
+    // Select Q key (0x71 macro) & switch to Tab 3: Tuş Atamaları -> verify 0x71 badge
+    await page.locator(".webgg-kbd-board button", { hasText: /^Q/ }).first().click();
+    await page.getByRole("tab", { name: /Tuş Atamaları/i }).click();
+    await expect(page.getByText(/Makro Bölgesi Korumalı \(0x71\)/i)).toBeVisible();
+
+    // Tab 4: Per-Key RGB & Sahneler -> verify 3 Streaming Policy buttons
+    await page.getByRole("tab", { name: /Per-Key RGB & Sahneler/i }).click();
+    await expect(page.getByRole("button", { name: /Akıllı Pil/i })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Sürekli Akış/i })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Tek Kare/i })).toBeVisible();
+
+    // Tab 5: OLED 128x40 Stüdyo -> verify Clock widget
+    await page.getByRole("tab", { name: /OLED 128×40 Stüdyo/i }).click();
+    const apexClockBtn = page.getByRole("button", { name: /Saat Widget'ı/i });
+    await expect(apexClockBtn).toBeVisible();
+    await apexClockBtn.click();
+
+    // Aerox 3 Focus Mode -> verify 3 tabs + X/Y CPI Kilitle + LOD + 8 slots + Left-Click 0x01 guard + RGB & Güç
+    await page.getByRole("button", { name: /Tüm Cihazlar/i }).click();
+    await page
+      .getByRole("button", { name: /Düzenle/i })
+      .nth(1)
+      .click();
+    await expect(page.getByLabel(/X \/ Y CPI Kilitle/i)).toBeVisible();
+    await expect(page.getByLabel(/Kalkış Mesafesi \(LOD\)/i)).toBeVisible();
+
+    await page.getByRole("tab", { name: /Tuş Haritası/i }).click();
+    await expect(page.getByText(/8 Tuş Yuvası/i)).toBeVisible();
+    await page.getByLabel("Button 1 (Left)").selectOption("2:0");
+    await expect(page.getByText(/En az bir tuşta Sol Tık \(0x01\) zorunludur/i)).toBeVisible();
+
+    await page.getByRole("tab", { name: /RGB & Güç/i }).click();
+    await expect(page.getByLabel(/Karartma Süresi \(sn\)/i)).toBeVisible();
+    await expect(page.getByLabel(/Yüksek Verimlilik Modu/i)).toBeVisible();
+
+    // Arctis Nova Pro Focus Mode -> verify Mikrofon & Güç + Baz İstasyonu OLED 0x93 strips & 0x95 restore
+    await page.getByRole("button", { name: /Tüm Cihazlar/i }).click();
+    await page
+      .getByRole("button", { name: /Düzenle/i })
+      .nth(2)
+      .click();
+    await page.getByRole("tab", { name: /Mikrofon & Güç/i }).click();
+    await expect(page.getByLabel(/Mikrofon Ses Seviyesi/i)).toBeVisible();
+    await expect(page.getByText(/2\.4 GHz Kablosuz Modu/i)).toBeVisible();
+
+    await page.getByRole("tab", { name: /Baz İstasyonu OLED/i }).click();
+    await page.getByRole("button", { name: /Saat Widget'ı/i }).click();
+    await page.getByRole("button", { name: /Varsayılan OLED'e Dön \(0x95\)/i }).click();
+
+    await expect
+      .poll(async () =>
+        page.evaluate(
+          () =>
+            (
+              window as unknown as { __GET_NOVA_OLED_OPS_W25__?: () => string[] }
+            ).__GET_NOVA_OLED_OPS_W25__?.() ?? [],
+        ),
+      )
+      .toEqual(["0x93", "0x93", "0x95"]);
+
+    const cspW25 = await page.evaluate(
+      () => (window as unknown as { __GET_CSP_W25__?: () => string[] }).__GET_CSP_W25__?.() ?? [],
+    );
+    expect(cspW25).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
 });
