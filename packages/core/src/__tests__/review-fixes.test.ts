@@ -115,9 +115,18 @@ describe("Review Fixes: SafetyFirewall bounds, ChannelGate ordering, Sleep NACK,
     expect(classifyBatteryReply("mouse-aerox3-gen2", new Uint8Array([0x00, 0xff]))).toEqual({
       kind: "sleeping",
     });
-    expect(classifyBatteryReply("mouse-aerox3-gen2", new Uint8Array([0x01, 0xc8])).kind).toBe(
+    expect(classifyBatteryReply("mouse-aerox3-gen2", new Uint8Array([0x01, 0xe5])).kind).toBe(
       "invalid",
     );
+    expect(classifyBatteryReply("mouse-aerox3-gen2", new Uint8Array([0x01, 0x7f])).kind).toBe(
+      "invalid",
+    );
+    expect(classifyBatteryReply("mouse-aerox3-gen2", new Uint8Array([0x00, 0xc8]))).toEqual({
+      kind: "ok",
+      percent: 72,
+      rawStatus: 0x00,
+      isCharging: true,
+    });
     expect(classifyBatteryReply("mouse-aerox5-wireless", new Uint8Array([0x40, 0xff]))).toEqual({
       kind: "sleeping",
     });

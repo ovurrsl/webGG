@@ -44,7 +44,67 @@ describe("ChannelGate and PacketDemuxer", () => {
     expect(sleeping).toEqual({ kind: "sleeping" });
 
     const activeGen2 = classifyBatteryReply("mouse-aerox3-gen2", new Uint8Array([0x01, 0x55]));
-    expect(activeGen2).toEqual({ kind: "ok", percent: 85, rawStatus: 0x01, isCharging: null });
+    expect(activeGen2).toEqual({ kind: "ok", percent: 85, rawStatus: 0x01, isCharging: true });
+
+    const aerox3EchoedSleep = classifyBatteryReply(
+      "mouse-aerox3-gen2",
+      new Uint8Array([0xd2, 0x01, 0xff]),
+    );
+    expect(aerox3EchoedSleep).toEqual({ kind: "sleeping" });
+
+    const aerox3Bit7Level = classifyBatteryReply(
+      "mouse-aerox3-gen2",
+      new Uint8Array([0xd2, 0x00, 0x80 | 50]),
+    );
+    expect(aerox3Bit7Level).toEqual({
+      kind: "ok",
+      percent: 50,
+      rawStatus: 0x00,
+      isCharging: true,
+    });
+
+    const apexSleepNack = classifyBatteryReply(
+      "keyboard-apex-pro-gen3",
+      new Uint8Array([0x40, 0x0f]),
+    );
+    expect(apexSleepNack).toEqual({ kind: "sleeping" });
+
+    const apexStepZero = classifyBatteryReply(
+      "keyboard-apex-pro-gen3",
+      new Uint8Array([0xd2, 0x00]),
+    );
+    expect(apexStepZero).toEqual({
+      kind: "invalid",
+      reason: "Apex Pro Gen 3 battery step 0 (unreported)",
+    });
+
+    expect(classifyBatteryReply("keyboard-apex-pro-gen3", new Uint8Array([0xd2, 0x01]))).toEqual({
+      kind: "ok",
+      percent: 0,
+      rawStatus: 0x01,
+      isCharging: false,
+    });
+    expect(classifyBatteryReply("keyboard-apex-pro-gen3", new Uint8Array([0xd2, 0x05]))).toEqual({
+      kind: "ok",
+      percent: 20,
+      rawStatus: 0x05,
+      isCharging: false,
+    });
+    expect(classifyBatteryReply("keyboard-apex-pro-gen3", new Uint8Array([0xd2, 0x85]))).toEqual({
+      kind: "ok",
+      percent: 20,
+      rawStatus: 0x85,
+      isCharging: true,
+    });
+    expect(classifyBatteryReply("keyboard-apex-pro-gen3", new Uint8Array([0x92, 0x15]))).toEqual({
+      kind: "ok",
+      percent: 100,
+      rawStatus: 0x15,
+      isCharging: false,
+    });
+    expect(classifyBatteryReply("keyboard-apex-pro-gen3", new Uint8Array([0xd2, 0x16])).kind).toBe(
+      "invalid",
+    );
 
     const activeAerox5 = classifyBatteryReply(
       "mouse-aerox5-wireless",

@@ -45,6 +45,21 @@ describe("TR/EN lightweight i18n and Feature Flags", () => {
     expect(translate("en", "storage.inspectBackup")).toMatch(/Inspect Offline/i);
     expect(translate("tr", "storage.inspectorTitle").length).toBeGreaterThan(0);
     expect(translate("en", "storage.inspectorTitle").length).toBeGreaterThan(0);
+
+    // Web studio hardware readback, cable prompt, DPI stages & charging keys
+    for (const key of [
+      "web.hardwareReadBadge",
+      "web.cablePromptTitle",
+      "web.cablePromptBody",
+      "web.cablePromptAction",
+      "web.cablePromptDismiss",
+      "web.addDpiStage",
+      "web.removeDpiStage",
+      "web.chargingLabel",
+    ] as const) {
+      expect(translate("tr", key).trim().length).toBeGreaterThan(0);
+      expect(translate("en", key).trim().length).toBeGreaterThan(0);
+    }
   });
 
   it("keeps all unverified hardware write flags disabled by default and requires explicit unlock", () => {

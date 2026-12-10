@@ -185,14 +185,14 @@ export class SafetyFirewall {
       }
       const count = payload[1] ?? 0;
       const activeIdx = payload[2] ?? -1;
-      if (count !== 5 || activeIdx < 0 || activeIdx > 4) {
+      if (count < 1 || count > 5 || activeIdx < 0 || activeIdx >= count) {
         throw new SafetyViolationError(
           "INVALID_PAYLOAD_BOUNDS",
-          `Aerox 3 Gen 2 DPI requires count=5 and activeIdx in 0..4 (got count=${count}, activeIdx=${activeIdx}).`,
+          `Aerox 3 Gen 2 DPI requires count in 1..5 and activeIdx in 0..count-1 (got count=${count}, activeIdx=${activeIdx}).`,
         );
       }
       const view = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < count; i++) {
         const base = 3 + i * 5;
         const x = view.getUint16(base, true);
         const y = view.getUint16(base + 2, true);

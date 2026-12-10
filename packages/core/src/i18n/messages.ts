@@ -131,6 +131,15 @@ const TR_MESSAGES = {
   "web.importDiffBtn": "JSON Diff Önizle",
   "web.applyDiffRam": "Seçili Değişiklikleri RAM'e Uygula",
   "web.sonarLockedBadge": "Sonar Korumalı (0x8D/0x49 Engelli)",
+  "web.hardwareReadBadge": "Donanımdan okundu",
+  "web.cablePromptTitle": "USB-C Kablo Bağlı — Daha Hızlı Mod Mevcut",
+  "web.cablePromptBody":
+    "Cihazınızın USB-C bağlantısı da destekleniyor. Profil aktarımı ve şarj için kablo moduna geçebilirsiniz.",
+  "web.cablePromptAction": "USB-C Bağla",
+  "web.cablePromptDismiss": "Kapat",
+  "web.addDpiStage": "CPI Kademesi Ekle",
+  "web.removeDpiStage": "Kademeyi Kaldır",
+  "web.chargingLabel": "Şarj oluyor",
 } as const;
 
 export type MessageKey = keyof typeof TR_MESSAGES;
@@ -266,6 +275,15 @@ const EN_MESSAGES: Record<MessageKey, string> = {
   "web.importDiffBtn": "Preview JSON Diff",
   "web.applyDiffRam": "Apply Selected Changes to RAM",
   "web.sonarLockedBadge": "Sonar Protected (0x8D/0x49 Blocked)",
+  "web.hardwareReadBadge": "Read from hardware",
+  "web.cablePromptTitle": "USB-C Cable Detected — Wired Mode Available",
+  "web.cablePromptBody":
+    "Your device also supports direct USB-C connection. Switch to wired mode for faster profile transfers and charging.",
+  "web.cablePromptAction": "Connect USB-C",
+  "web.cablePromptDismiss": "Dismiss",
+  "web.addDpiStage": "Add CPI Stage",
+  "web.removeDpiStage": "Remove Stage",
+  "web.chargingLabel": "Charging",
 };
 
 export const MESSAGES: Readonly<Record<Locale, Readonly<Record<MessageKey, string>>>> = {

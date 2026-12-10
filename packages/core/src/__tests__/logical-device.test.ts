@@ -1,6 +1,6 @@
 import { createHardwareFixtureTransport } from "@webgg/transport";
 import { describe, expect, it } from "vitest";
-import { resolveDeviceByPid } from "../registry/device-catalog.js";
+import { resolveDeviceByPid, resolveSiblingModePid } from "../registry/device-catalog.js";
 import { LogicalDeviceManager } from "../registry/logical-device.js";
 
 describe("LogicalDeviceManager dual-transport coalescing (Karar 2/8)", () => {
@@ -69,5 +69,53 @@ describe("LogicalDeviceManager dual-transport coalescing (Karar 2/8)", () => {
     const snap = manager.attachTransport(arena9);
     expect(snap.logicalId).toBe("audio-arena-9");
     expect(snap.activeMode).toBe("baseStation");
+  });
+
+  it("resolves sibling mode PIDs for all dual-PID catalog entries and returns null for single-mode/unknown", () => {
+    expect(resolveSiblingModePid(0x1890)).toMatchObject({
+      currentMode: "wireless",
+      siblingMode: "wired",
+      siblingPid: 0x1892,
+    });
+    expect(resolveSiblingModePid(0x1892)).toMatchObject({
+      currentMode: "wired",
+      siblingMode: "wireless",
+      siblingPid: 0x1890,
+    });
+    expect(resolveSiblingModePid(0x1644)).toMatchObject({
+      currentMode: "wireless",
+      siblingMode: "wired",
+      siblingPid: 0x1646,
+    });
+    expect(resolveSiblingModePid(0x1646)).toMatchObject({
+      currentMode: "wired",
+      siblingMode: "wireless",
+      siblingPid: 0x1644,
+    });
+    expect(resolveSiblingModePid(0x1852)).toMatchObject({
+      currentMode: "wireless",
+      siblingMode: "wired",
+      siblingPid: 0x1854,
+    });
+    expect(resolveSiblingModePid(0x1854)).toMatchObject({
+      currentMode: "wired",
+      siblingMode: "wireless",
+      siblingPid: 0x1852,
+    });
+    expect(resolveSiblingModePid(0x1a05)).toMatchObject({
+      currentMode: "baseStation",
+      siblingMode: "wired",
+      siblingPid: 0x1a02,
+    });
+    expect(resolveSiblingModePid(0x1a02)).toMatchObject({
+      currentMode: "wired",
+      siblingMode: "baseStation",
+      siblingPid: 0x1a05,
+    });
+
+    expect(resolveSiblingModePid(0x12e0)).toBeNull();
+    expect(resolveSiblingModePid(0x150d)).toBeNull();
+    expect(resolveSiblingModePid(0x1645)).toBeNull();
+    expect(resolveSiblingModePid(0x9999)).toBeNull();
   });
 });

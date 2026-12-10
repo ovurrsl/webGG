@@ -153,6 +153,29 @@ export function classifyBatteryReply(
     return { kind: "sleeping" };
   }
 
+  if (family === "keyboard-apex-pro-gen3") {
+    if (b0 === 0x40 && (b1 === 0x0f || b1 === 0xff)) {
+      return { kind: "sleeping" };
+    }
+    const rawByte = b0 === 0xd2 || b0 === 0x92 ? b1 : b0;
+    if (rawByte === 0xff) {
+      return { kind: "sleeping" };
+    }
+    const isCharging = Boolean(rawByte & 0x80);
+    const step = rawByte & 0x7f;
+    if (step === 0) {
+      return { kind: "invalid", reason: "Apex Pro Gen 3 battery step 0 (unreported)" };
+    }
+    if (step < 1 || step > 21) {
+      return {
+        kind: "invalid",
+        reason: `Apex Pro Gen 3 battery step out of range (raw=0x${rawByte.toString(16)}, step=${step}).`,
+      };
+    }
+    const percent = Math.min(100, (step - 1) * 5);
+    return { kind: "ok", percent, rawStatus: rawByte, isCharging };
+  }
+
   if (family === "mouse-aerox5-wireless") {
     const rawByte = b0 === 0xd2 || b0 === 0x92 ? b1 : b0;
     if (rawByte === 0xff) {
@@ -178,13 +201,15 @@ export function classifyBatteryReply(
     if (rawStatus === 0xff || rawLevel === 0xff) {
       return { kind: "sleeping" };
     }
-    if (rawLevel > 100) {
+    const level = rawLevel > 100 && (rawLevel & 0x7f) <= 100 ? rawLevel & 0x7f : rawLevel;
+    if (level > 100) {
       return {
         kind: "invalid",
         reason: `Aerox 3 Gen 2 battery byte out of 0..100 range (level=${rawLevel}, status=0x${rawStatus.toString(16)}).`,
       };
     }
-    return { kind: "ok", percent: rawLevel, rawStatus, isCharging: null };
+    const isCharging = rawStatus === 0x01 || Boolean(rawStatus & 0x80) || Boolean(rawLevel & 0x80);
+    return { kind: "ok", percent: level, rawStatus, isCharging };
   }
 
   return { kind: "invalid", reason: `Unsupported battery classifier for family "${family}".` };

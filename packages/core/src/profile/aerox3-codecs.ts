@@ -1,3 +1,5 @@
+import type { DpiStageRecord } from "../storage/migrations.js";
+
 export const AEROX3_POLLING_RATES_HZ: readonly [4000, 2000, 1000, 500, 250, 125] = [
   4000, 2000, 1000, 500, 250, 125,
 ];
@@ -38,6 +40,23 @@ export interface Aerox3ButtonMapReply {
   readonly opcode: 0xaa | 0xea;
   readonly slots: readonly Aerox3ButtonSlotBinding[];
 }
+
+export interface Aerox3DpiReadback {
+  readonly opcode: 0xad | 0xed;
+  readonly activeIndex: number;
+  readonly stages: readonly DpiStageRecord[];
+}
+
+export type AsyncHardwareEvent =
+  | {
+      readonly kind: "battery";
+      readonly rawStatus: number;
+      readonly percent: number | null;
+      readonly isCharging: boolean;
+    }
+  | { readonly kind: "dpiStageChanged"; readonly activeIndex: number }
+  | { readonly kind: "pollingChanged"; readonly profileIndex: number }
+  | { readonly kind: "wirelessConnection"; readonly connected: boolean };
 
 function hexByte(value: number): string {
   return `0x${value.toString(16).toUpperCase().padStart(2, "0")}`;
@@ -134,4 +153,73 @@ export function parseAerox3ButtonMapReply(data: Uint8Array): Aerox3ButtonMapRepl
   }
 
   return { opcode, slots };
+}
+
+export function parseAerox3DpiReply(data: Uint8Array): Aerox3DpiReadback {
+  if (data.byteLength < 3) {
+    throw new Error(`Aerox 3 DPI reply too short (${data.byteLength} B; need >= 3 B).`);
+  }
+  const opcode = data[0];
+  if (opcode !== 0xad && opcode !== 0xed) {
+    throw new Error(
+      `Unexpected Aerox 3 DPI reply opcode ${hexByte(opcode ?? 0)} (expected 0xAD or 0xED).`,
+    );
+  }
+  const count = data[1] ?? 0;
+  if (count < 1 || count > 5) {
+    throw new Error(`Invalid Aerox 3 DPI stage count ${count} (expected 1..5).`);
+  }
+  const activeIndex = data[2] ?? -1;
+  if (activeIndex < 0 || activeIndex >= count) {
+    throw new Error(`Invalid Aerox 3 active DPI index ${activeIndex} for ${count} stages.`);
+  }
+  const minBytes = 3 + count * 5;
+  if (data.byteLength < minBytes) {
+    throw new Error(
+      `Aerox 3 DPI reply too short (${data.byteLength} B; need >= ${minBytes} B for ${count} stages).`,
+    );
+  }
+
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const stages: DpiStageRecord[] = [];
+  for (let i = 0; i < count; i++) {
+    const base = 3 + i * 5;
+    const x = view.getUint16(base, true);
+    const y = view.getUint16(base + 2, true);
+    const lod = data[base + 4] ?? 0;
+    if (x < 100 || x > 26000 || y < 100 || y > 26000) {
+      throw new Error(`Aerox 3 DPI stage ${i} out of 100..26000 range (x=${x}, y=${y}).`);
+    }
+    stages.push({ x, y, lod });
+  }
+
+  return { opcode, activeIndex, stages };
+}
+
+export function parseAsyncHardwareEvent(data: Uint8Array): AsyncHardwareEvent | null {
+  if (data.byteLength < 2) {
+    return null;
+  }
+  const opcode = data[0];
+  const arg1 = data[1] ?? 0;
+  switch (opcode) {
+    case 0x12: {
+      const rawPercent = data[2];
+      const percent = rawPercent !== undefined && rawPercent <= 100 ? rawPercent : null;
+      return {
+        kind: "battery",
+        rawStatus: arg1,
+        percent,
+        isCharging: arg1 === 1 || Boolean(arg1 & 0x80),
+      };
+    }
+    case 0x2e:
+      return { kind: "dpiStageChanged", activeIndex: arg1 };
+    case 0x2f:
+      return { kind: "pollingChanged", profileIndex: arg1 };
+    case 0x3c:
+      return { kind: "wirelessConnection", connected: arg1 === 0x01 };
+    default:
+      return null;
+  }
 }
