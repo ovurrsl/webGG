@@ -11,7 +11,7 @@ Bu doküman, kullanıcının gerçek Windows PC'sinden okunan HID tanımlayıcı
 
 | Dalga | Cihaz | Kablosuz / Baz PID | USB-C / Kablo PID | Kontrol (`0xFFC0`, `U=0x0001`) | ReportID | Payload (In / Out / Feat) | Ek Kanal (`0xFFC1` / `0xFF00`) |
 | :---: | :--- | :---: | :---: | :--- | :---: | :--- | :--- |
-| 1 | **Aerox 3 Wireless Gen 2** | `0x1890` *(2.4 GHz)* | `0x1892` *(USB-C)* | `MI_03` | `0x00` | 64 B / 64 B / 512 B | `MI_04` `0xFFC1` (In 64 B — `0x1892`'de unsolicited pil itişi PASS) |
+| 1 | **Aerox 3 Wireless Gen 2** | `0x1890` *(2.4 GHz)* | `0x1892` *(USB-C)* | `MI_03` | `0x00` | 64 B / 64 B / 512 B | `MI_04` `0xFFC1` (In 64 B — `0x1892`'de unsolicited pil itişi PASS; `0x1890`+`0x1892` %100 okuma eşliği PASS) |
 | 1 | **Apex Pro TKL Wireless Gen 3 (ISO UK)** | `0x1644` *(2.4 GHz)* | `0x1646` *(USB-C)* | `MI_03` | `0x00` | 64 B / 64 B / **641 B** | `MI_04` `0xFFC1` (In 64 B) |
 | 2 | **Aerox 5 Wireless** | `0x1852` *(2.4 GHz)* | `0x1854` *(USB-C)* | `MI_03` | `0x00` | 64 B / 64 B / 512 B | `MI_04` `0xFFC1` (In 64 B) |
 | 2 | **Arctis Nova Pro Wireless (PC/PS)** | `0x12E0` *(USB Baz İstasyonu)* | — | `MI_04&COL01` | **`0x06` ONLY** | 63 B / 63 B / 1023 B | `COL02` `0xFF00` / `ReportID 0x07` (63/63/63 B — **Windows Chrome'da temiz açıldı**) |
@@ -22,22 +22,23 @@ Bu doküman, kullanıcının gerçek Windows PC'sinden okunan HID tanımlayıcı
 
 ## 1. Dalga 1 — Aerox 3 Wireless Gen 2 (`0x1890` Dongle / `0x1892` Kablo)
 
-> **Doğrulama Durumu:** Bu cihaz eski Aerox 3 Wireless 2022 (`0x1838`/`0x183A`) protokolünü **KULLANMAZ**. USB-C (`0x1892`) üzerinde salt-okunur komutlar (`0x90`, `0x92`, `0xAB`, `0xAA`) ve `0xFFC1` unsolicited pil itişi **Faz 0'da Windows Chrome üzerinde canlı doğrulanmıştır**; dongle (`0x1890`, `| 0x40`) eşliği ve RAM/Flash yazma testleri (`A3-05..07`) Faz 0'da devam etmektedir.
+> **Doğrulama Durumu (2026-12-10 — %100 Kablolu + Kablosuz Okuma Eşliği PASS):** Bu cihaz eski Aerox 3 Wireless 2022 (`0x1838`/`0x183A`) protokolünü **KULLANMAZ**. Hem USB-C (`0x1892`: `0x90`, `0x92`, `0xAB`, `0xAA` + `0xFFC1` unsolicited pil itişi) hem de 2.4 GHz dongle (`0x1890`: `0xD0`, `0xD2`, `0xEB`, `0xEA`) üzerinde tüm salt-okunur komutlar **Windows Chrome'da canlı doğrulanarak %100 okuma eşliği sağlanmıştır**. Deneysel salt-okunur DPI okuma yoklaması (`A3-04b`: `0xAD`/`0xED`) ve kontrollü RAM/Flash yazma testleri (`A3-05..07`) **Dalga 1 başlangıcına** planlanmıştır.
 
 - **Taşıma:** `0xFFC0`, `ReportID = 0x00`, Output/Input = **64 B** (zero-padded).
 - **Kablosuz Bayrak (`WIRELESS_FLAG = 0x40`):** Kablolu (`0x1892`) komutun `Byte 0` değerine `| 0x40` uygulanarak 2.4 GHz dongle (`0x1890`) komutu elde edilir.
 
 ### Komut Tablosu
-> **Yazma-Yalnız (Write-Only) Notu (Karar 3/8):** Canlı `0x1892` USB-C testi **`0xAB` (polling) ve `0xAA` (8×5 B tuş haritası) komutlarının OKUNABİLİR olduğunu doğrulamıştır** (`0xAB` → `ab 00 02 ...`; `0xAA` → tam 41 B `aa 01 00 00 00 00 02 ... 30 ... 31 ...`). Aerox 3 Gen 2'de **yalnızca `0x2D`/`0x6D` (DPI)** yazma-yalnız kalmıştır; dongle `0xEB`/`0xEA` readback eşliği `0x1890` testinde teyit edilecektir. Ana uygulamada (`apps/web`) fare yazma/koruma kullanıcı deneyimi (`Karar 3/8`) `0x1890` + `A3-05..07` kanıtından sonra Plan #2 öncesinde kullanıcı tarafından kilitlenecektir.
+> **Yazma-Yalnız (Write-Only) Notu (Karar 3/8 — Seçenek A Kilitlendi):** Canlı `0x1892` (USB-C) ve `0x1890` (2.4 GHz dongle) testleri **`0xAB`/`0xEB` (polling) ve `0xAA`/`0xEA` (8×5 B tuş haritası) komutlarının her iki modda da OKUNABİLİR olduğunu doğrulamıştır**. Aerox 3 Gen 2'de şu an yalnızca `0x2D`/`0x6D` (DPI) yazma-yalnız kalmıştır. Karar 3/8 kapsamında **Seçenek A** kilitlenmiştir: ana uygulamada (`apps/web`) **IndexedDB Gölge Durum + ilk yazmada tek seferlik eşitleme onayı + *"Yerel kayıt"* rozeti** uygulanır. Ek araştırma görevi olarak Dalga 1 başında `write | 0x80` simetrisiyle deneysel salt-okunur DPI okuma yoklaması (`A3-04b`: `0xAD` kablolu / `0xED` kablosuz) ve SteelSeries GG'nin fare ayarlarını donanımdan mı yoksa yerel gölge veritabanından mı okuduğunun kara-kutu analizi yürütülecektir.
 
 | İşlev | Kablo (`0x1892`) | Dongle (`0x1890`) | Payload Yapısı (ReportID hariç) | Notlar & Doğrulama Durumu |
 | :--- | :---: | :---: | :--- | :--- |
-| **Firmware Sorgusu** | `90 00` | `D0 00` | `[CMD, 0x00]` → Yanıt: 12 B NUL-sonlandırmalı ASCII | **`0x1892` PASS** (`"1.1.6"`); `0x1890` bekleniyor |
-| **Pil Sorgusu** | `92` | `D2` | `[CMD]` → Echo'lu yanıt **`[0x92\|0xD2, status, level, ...]`** (`level` doğrudan % `0..100`) | **`0x1892` PASS** (`92 01 34` → `92 01 37`, %52 → %55, `rawStatus=0x01` USB-C şarj olurken) + **`0xFFC1` sıfır polling ile aynı çerçeveleri unsolicited itti**. Deşarj `rawStatus` ve dongle uyku NACK'ı (`[0x40, 0xFF]` / `[0xD2, 0xFF]`) `0x1890`'da teyit edilir |
-| **X/Y DPI + Lift-Off (Yazma-Yalnız)** | `2D` | `6D` | `[CMD, count(5), activeIdx(0..4), 5 × (x_u16LE, y_u16LE, lod_u8)]` | 100–26.000 DPI (100 adım), her zaman **5 preset** birden gönderilir (28 B + zero pad); **Aerox 3 Gen 2'de kalan tek write-only ayar** |
-| **Polling Rate (Yaz)** | `2B` | `6B` | `[CMD, wirelessRate, wiredRate]` | `00=4000`, `01=2000`, `02=1000`, `03=500`, `04=250`, `05=125` Hz (`0xAB` yanıtıyla doğrulandı); kablolu en fazla `02` (1000 Hz). Yazma sonrası **300 ms** bekleme! |
-| **Polling Rate (Oku)** | `AB` | `EB` *(test)* | `[CMD]` → Yanıt: **`[0xAB, wirelessRate, wiredRate, ...]`** | **`0x1892` PASS** (`ab 00 02 ...` → kablosuz **4000 Hz**, kablolu **1000 Hz**; `parseAerox3PollingReply`); dongle `0xEB` (`0x1890`) bekleniyor |
-| **Tuş Haritası (Yaz / Oku)** | `2A` / `AA` | `6A` / `EA` | `[CMD, 8 × 5 B]` (6 fiziksel tuş + ScrollUp `0x31` + ScrollDown `0x32`) | **`0x1892` `0xAA` PASS** (tam 41 B `aa 01 00 00 00 00 02 ... 30 ... 31 ...`; `parseAerox3ButtonMapReply`). Eylem byte 0: `0x00` kapalı, `0x01..0x06`/`0x31..0x32` fare, `0x30` DPI, `0x51 <hid>` klavye, `0x61 <code>` medya; dongle `0xEA` (`0x1890`) bekleniyor |
+| **Firmware Sorgusu** | `90 00` | `D0 00` | `[CMD, 0x00]` → Yanıt: 12 B NUL-sonlandırmalı ASCII | **`0x1892` & `0x1890` PASS** (`"1.1.6"` — %100 okuma eşliği) |
+| **Pil Sorgusu** | `92` | `D2` | `[CMD]` → Echo'lu yanıt **`[0x92\|0xD2, status, level, ...]`** (`level` doğrudan % `0..100`) | **`0x1892` PASS** (`92 01 34` → `92 01 37`, %52 → %55, **`rawStatus=0x01` USB-C şarjda** + `0xFFC1` unsolicited push) & **`0x1890` PASS** (`d2 00 53 ...` → **%83**, **`rawStatus=0x00` deşarjda doğrulandı!**). Kablosuz uyku NACK'ı (`[0x40, 0xFF]` / `[0xD2, 0xFF]`) `isWirelessSleepNackFrame` ile ayrıştırılır |
+| **X/Y DPI + Lift-Off (Yazma-Yalnız)** | `2D` | `6D` | `[CMD, count(5), activeIdx(0..4), 5 × (x_u16LE, y_u16LE, lod_u8)]` | 100–26.000 DPI (100 adım), her zaman **5 preset** birden gönderilir (28 B + zero pad); **Aerox 3 Gen 2'de bilinen tek write-only ayar** (Karar 3/8 Seçenek A) |
+| **X/Y DPI Okuma Yoklaması *(Deneysel Salt-Okunur — `A3-04b`)*** | `AD` | `ED` | `[CMD]` (`write \| 0x80` simetrisi) → yanıt varsa ham DPI verisi, yoksa zaman aşımı | Salt-okunur deneysel yoklama (`SafetyFirewall` mod-ayrık allowlist'te: `0xAD` yalnızca `0x1892`, `0xED` yalnızca `0x1890`); yanıt vermezse kesin write-only teyidi (**Dalga 1 başlangıcına planlandı**) |
+| **Polling Rate (Yaz)** | `2B` | `6B` | `[CMD, wirelessRate, wiredRate]` | `00=4000`, `01=2000`, `02=1000`, `03=500`, `04=250`, `05=125` Hz (`0xAB`/`0xEB` yanıtıyla doğrulandı); kablolu en fazla `02` (1000 Hz). Yazma sonrası **300 ms** bekleme! |
+| **Polling Rate (Oku)** | `AB` | `EB` | `[CMD]` → Yanıt: **`[0xAB\|0xEB, wirelessRate, wiredRate, ...]`** | **`0x1892` & `0x1890` PASS** (`ab 00 02 ...` & `eb 00 02 ...` → kablosuz **4000 Hz**, kablolu **1000 Hz**; `parseAerox3PollingReply` — %100 okuma eşliği) |
+| **Tuş Haritası (Yaz / Oku)** | `2A` / `AA` | `6A` / `EA` | `[CMD, 8 × 5 B]` (6 fiziksel tuş + ScrollUp `0x31` + ScrollDown `0x32`) | **`0x1892` (`0xAA`) & `0x1890` (`0xEA`) PASS** (`ea 01 00 00 00 00 02 ... 30 ... 31 ... 32 ...` → tam 8-slot harita: `S1:Left Click..S6:DPI Cycle, S7:Scroll Up, S8:Scroll Down`; `parseAerox3ButtonMapReply` — %100 okuma eşliği). Eylem byte 0: `0x00` kapalı, `0x01..0x06`/`0x31..0x32` fare, `0x30` DPI, `0x51 <hid>` klavye, `0x61 <code>` medya |
 | **3 Bölge RGB** | `21`, `23`/`A3`, `24`, `25` | `| 0x40` | `direct_write (0x21)`, `lighting_settings (0x23/0xA3)`, `restart/disable (0x24)`, `idle (0x25)` | Faz 0 / Dalga 1 Should-Have (Feature Flag) |
 | **Yüksek Verimlilik / Kararlılık** | `28`/`A8`, `15`/`95` | `| 0x40` | Güç tasarrufu (`mode, rate, timeout, auto, battLimit`) & RF kararlılık | Faz 1+ (Feature Flag) |
 | **Flash Kayıt (Save)** | `11 00` | `51 00` | `[CMD, 0x00]` | RAM'deki değişiklikleri kalıcı flash'a yazar (`write` sonrası ≥50 ms bekle) |
@@ -61,8 +62,8 @@ Bu doküman, kullanıcının gerçek Windows PC'sinden okunan HID tanımlayıcı
 ### 2.1 Komut Tablosu (Dongle `0x1644` vs USB-C `0x1646`)
 | İşlev | Dongle (`0x1644`) | USB (`0x1646`) | Kanal | Payload (ReportID `0x00` hariç) & Davranış |
 | :--- | :---: | :---: | :--- | :--- |
-| **Kablosuz Bağlantı Sorgusu** | `BC` | *(yok)* | Output (64 B) | **`0x1644` PASS:** Yanıt `[0xBC, 0x01, ...]` → klavye alıcıya bağlı (Byte 1 veridir, status değil) |
-| **Pil Sorgusu** | `D2` | `92` | Output (64 B) | Dongle'da `BC` sonrası sorgulanır. **`0x1644` canlı kanıt (`AP-01`):** `d2 05 32 34 2e 31 ...` — `payload[1] = 0x05` ham pil değeri, bayt `2..5` (`32 34 2e 31` = ASCII `"24.1"`) önceki firmware tamponunun **eski artık kuyruğudur** (veri olarak okunmaz!). `0x05` değerinin % vs bar ölçeği kullanıcı OLED teyidine açıktır; kablosuz uykuda `[0x40, 0xFF, ...]` veya `[0xD2, 0xFF, ...]` NACK dönebilir |
+| **Kablosuz Bağlantı Sorgusu** | `BC` | *(yok)* | Output (64 B) | **`0x1644` PASS:** Yanıt `[0xBC, 0x01, ...]` klavye alıcıya bağlı; **`[0xBC, 0x00, ...]` klavye uykuda/kapalı** (canlı `0x1644` doğrulandı — Byte 1 veridir; `0x00` geldiğinde `0xD2` gönderilmeden `connected_sleeping` / disconnected olarak kısa devre yapılır) |
+| **Pil Sorgusu** | `D2` | `92` | Output (64 B) | Dongle'da `BC=0x01` sonrası sorgulanır. **`0x1644` uyanık kanıt (`AP-01`):** `d2 05 32 34 2e 31 ...` — `payload[1] = 0x05` ham pil değeri, bayt `2..5` (`32 34 2e 31` = ASCII `"24.1"`) önceki firmware tamponunun **eski artık kuyruğudur** (veri olarak okunmaz; `0x05` ölçeği kullanıcı OLED teyidine açık). **`0x1644` uykuda/kapalı NACK kanıtı (2026-12-10):** Klavye uykudayken/kapalıyken `0xD2` isteğine **`[0x40, 0x0F, ...]` (`40 0f ...`)** Gen 3 kablosuz taşıma/uyku NACK'ı döner (Aerox 5'in `40 ff ...` NACK'ından ayrık alt bayt; `isApexWirelessSleepNackFrame` hem `0x40 0x0F` hem `0x40 0xFF` çerçevelerini sıfır timeout ile yakalar) |
 | **Canlı Actuation** | `6F` | `2F` | Feature (641 B) + ACK | `[CMD, layer(0=ana,1=ikincil), count(68), {usage, A, B} × 68]` — tam 68 tuş tek pakette! |
 | **Canlı Rapid Trigger Aç/Kapa** | `76` | `36` | Feature (641 B) + ACK | `[CMD, count, {usage, enabled} ...]` |
 | **Canlı RT Hassasiyet** | `77` | `37` | Feature (641 B) + ACK | `[CMD, count, {usage, tenths_of_mm} ...]` (RT kapalıyken gönderilmez) |
@@ -118,23 +119,32 @@ Doğrusal enterpolasyon **YAPILMAZ**; her 0.1 mm adım donanımın kesin `(actua
 - `11`: 45/49 *(2.0 mm)* · `12`: 54/59 · `13`: 65/71 · `14`: 78/85 · `15`: 93/102 · `16`: 112/122 · `17`: 134/147 · `18`: 162/162 · `19`: 196/206 · `20`: 210/216
 - *(Kural: Global mod açıkken tek bir ana tuş düzenleneceğinde önce etkin global çift 70 fiziksel analog konuma kopyalanır, ardından hedef tuş yamalanır ve `offset 11278 = 0` yapılır.)*
 
-### 2.4 ISO UK (88 Tuş) Koordinat Uzayı Notu
-- Gen 3 donanımı 3 ayrı uzay kullanır: **88 görsel ISO UK tuşu** ≠ **68 canlı HID usage** ≠ **100 firmware fiziksel profil konumu** (70 analog + 23 dijital + 7 özel).
-- **Canlı `0x1644` ISO UK Kanıtı (`AP-03`):** Gerçek ISO UK Schema 19 profil dökümü **`idx43 = 0x64` (`100`, Non-US `\|`)** ve **`idx41 = 0x28` (Enter)** eşlemelerini **DOĞRULAMIŞTIR**, **ancak `idx0 = 0x35` (`Grave/~`) çıkmıştır — `0x32` DEĞİL!** Böylece `OpenGG` referansındaki `0x32 (#~) → idx 0` beklentisi canlı donanımda çürütülmüştür.
-- `0x32` (`50`, Non-US `#~`) tuşunun kesin fiziksel indeksi ve analog/dijital bölgesi (`idx < 70` vs `>= 70`), Schema 19 `offset 48..547` içindeki **tam 100-giriş ana keymap taraması** (`extractAllPrimaryKeyMappings` / `findPrimaryKeyByHidUsage`, `apps/lab` Çevrimdışı Yedek İnceleyici + `AP-02/03`) ile saptanacaktır.
+### 2.4 ISO UK (88 Tuş) Koordinat Uzayı ve %100 Doğrulanmış 100-Tuş Matrisi (`AP-03` PASS)
+- Gen 3 donanımı 3 ayrı uzay kullanır: **88 görsel ISO UK tuşu** ≠ **68 canlı HID usage** ≠ **100 firmware fiziksel profil konumu** (`offset 48..547`, her giriş 5 B: `offset = 48 + idx * 5`).
+- **Gerçek Slot 2 `"Default 1"` Çevrimdışı Döküm Kanıtı (2026-12-10 — %100 DOĞRULANDI):** IEEE CRC-32 **`0xD62CC281`**, SHA-256 **`aa27dd8f85c8540ce9dfe6421e87109cfadfdad81a9c6a05c4b208a846a6fccb`** yedek dökümü üzerinde tam 100-tuş taraması (`extractIsoUkKeyMappingInspection`) tamamlanmış, `OpenGG` referansındaki `0x32 (#~) → idx0` varsayımı kesin olarak çürütülmüş ve tüm kritik ISO UK indeksleri doğrulanmıştır:
+  - **`Grave / ~ (0x35)`** = **`idx0`** *(Analog, ofset `48`)*
+  - **`ANSI \ (0x31)`** = **`idx27`** *(Analog, ofset `183` — ISO UK'de fiziksel olarak kullanılmayan yuva)*
+  - **`Non-US #~ (0x32)`** = **`idx40`** *(Analog, ofset `248` — `'` `0x34` [`idx39`] ile `Enter` `0x28` [`idx41`] arasında)*
+  - **`Enter (0x28)`** = **`idx41`** *(Analog, ofset `253`)*
+  - **`Non-US \| (0x64)`** = **`idx43`** *(Analog, ofset `263` — Left Shift `0xE1` [`idx42`] ile `Z` `0x1D` [`idx44`] arasında)*
+- **Tam 100-Giriş Bölge Haritası (`offset 48..547`):**
+  - **`idx0..67`** (**68 aktif analog tuş**): Tüm ana alfanümerik, ISO UK özel tuşları (`idx40 = 0x32`, `idx43 = 0x64`) ve düzenleyiciler (`idx67 = Backspace 0x2A`).
+  - **`idx68..69`** (**2 kullanılmayan analog dolgu yuvası**): `0x00` padding (70-elemanlı analog tabloda boş bırakılır).
+  - **`idx70..92`** (**23 dijital tuş**): `Esc`, `F1..F12`, `Ins/Home/PgUp/Del/End/PgDn`, `Arrows`.
+  - **`idx93..99`** (**7 özel kontrol**): Medya (`fn=0x61`) ve OLED/Menü tekerleği (`idx96`, `fn=0x62, key=0x0D`).
 
 ---
 
 ## 3. Dalga 2 — Aerox 5 Wireless (`0x1852` Dongle / `0x1854` Kablo)
 
-- **Taşıma:** `0xFFC0`, `ReportID = 0x00`, Output/Input = **64 B**, Kablosuz Bayrak = `Byte 0 | 0x40`. *(CPI/polling/RGB/buton ayarları yazma-yalnızdır — koruma/kaydetme akışı Faz 0 sonrası Karar 3/8 ile belirlenecektir; pil `0x92`/`0xD2` geri okunur.)*
+- **Taşıma:** `0xFFC0`, `ReportID = 0x00`, Output/Input = **64 B**, Kablosuz Bayrak = `Byte 0 | 0x40`. *(CPI/polling/RGB/buton ayarları yazma-yalnızdır — **Karar 3/8 Seçenek A kilitlendi**: IndexedDB Gölge Durum + ilk yazmada tek seferlik eşitleme onayı + **"Yerel kayıt"** rozeti; ayrıca SteelSeries GG'nin fare ayarlarını donanımdan mı yoksa yerel gölge veritabanından mı okuduğunun kara-kutu analizi Dalga 1 başlangıcına planlanmıştır; pil `0x92`/`0xD2` geri okunur.)*
 - **Doğrulanmış Komutlar (`rivalcfg` WTFPL referansından teyit edildi):**
   - **CPI/DPI (1–5 kademe, 100–18.000, TrueMove Air 1-bayt LUT):** `0x2D` / `0x6D`
   - **Polling Rate:** `0x2B` / `0x6B` (`1000=0x00`, `500=0x01`, `250=0x02`, `125=0x03`)
   - **3 Bölge RGB:** `0x21 0x01 <0x00|0x01|0x02> R G B` / `0x61 ...` · **Reactive:** `0x26`/`0x66` · **Rainbow:** `0x22 0xFF`/`0x62 0xFF` · **Açılış Modu:** `0x27`/`0x67` (`00 00` off, `00 01` reactive, `01 00` rainbow, `01 01` reactive-rainbow)
   - **Uyku Süresi (0–20 dk, 3 B ms):** `0x29`/`0x69` · **Karartma Süresi (0–1200 sn, 3 B ms):** `0x23 0x0F 0x01 0x00 0x00 <3 B ms>` / `0x63 ...`
   - **Buton Atama (11 slot × 5 B: 9 fiziksel + ScrollUp/Down):** `0x2A`/`0x6A` (Sol yan rocker + sniper dahil 9 buton)
-  - **Pil Sorgusu:** `0x92`/`0xD2` → Yanıt 2 B: `isCharging = Boolean(data[1] & 0x80)`, `percent = ((data[1] & 0x7F) - 1) * 5`. **Canlı `0x1852` Uyku NACK Kanıtı:** Fare uykudayken `0xD2` isteğine **`[0x40, 0xFF, ...]`** (`40 ff 31 31 2e 34 ...`, bayt `2..5` eski FW `"11.4"` tampon kuyruğu) dönmektedir! `PacketDemuxer` / `0xD2` eşleştiricileri hem **`[0x40, 0xFF, ...]`** (`isWirelessSleepNackFrame`) hem de `[0xD2, 0xFF, ...]` çerçevelerini `connected_sleeping` olarak işler (asla timeout veya `%100 şarj` olmaz).
+  - **Pil Sorgusu:** `0x92`/`0xD2` → Yanıt 2 B: `isCharging = Boolean(data[1] & 0x80)`, `percent = ((data[1] & 0x7F) - 1) * 5`. **Canlı `0x1852` Uyku NACK Kanıtı (2026-12-10 canlı tekrar doğrulaması PASS):** Fare uykudayken `0xD2` isteğine **`[0x40, 0xFF, ...]`** (`40 ff 31 31 2e 34 ...`, bayt `2..5` eski FW `"11.4"` tampon kuyruğu) dönmektedir; `apps/lab` `Aerox 5 Battery: SLEEPING (0x40 0xFF)` (`ok: true`, sıfır timeout) ile temiz sonuç üretir. `PacketDemuxer` / `0xD2` eşleştiricileri hem **`[0x40, 0xFF, ...]`** (`isWirelessSleepNackFrame`) hem de `[0xD2, 0xFF, ...]` çerçevelerini `connected_sleeping` olarak işler (asla timeout veya `%100 şarj` olmaz).
   - **Flash Kayıt:** `0x11 0x00` / `0x51 0x00`
 
 ---
@@ -143,7 +153,7 @@ Doğrusal enterpolasyon **YAPILMAZ**; her 0.1 mm adım donanımın kesin `(actua
 
 - **Taşıma (`MI_04&COL01` vs `MI_04&COL02` Ayrımı):**
   - **`MI_04&COL01` (`0xFFC0`, Kontrol Kanalı):** Yalnızca **`ReportID = 0x06`** taşır (In 63 B / Out 63 B / Feat 1023 B; wire = 64 B). WebHID'de `sendReport(0x06, payload63)` çağrılır, payload başına tekrar `0x06` KONULMAZ.
-  - **`MI_04&COL02` (`0xFF00`, Olay/Sync Kanalı):** **`ReportID = 0x07`** (In 63 B / Out 63 B / Feat 63 B; `0x07 0xB7` asenkron pil itişi, `0x07 0x25` ses tekerleği) bu ayrı koleksiyonda yaşar; **`0x07` raporları Windows Chrome'da `COL01` (`0xFFC0`) üzerinden GELMEZ**. **Faz 0-B Canlı Kanıtı:** `0x12E0` üzerinde hem `COL01 0xFFC0` (`ID 0x06`) hem de **`COL02 0xFF00` (`ID 0x07`, 63/63/63 B) Windows Chrome'da temiz biçimde açılmıştır!** Karar 4/8 (Seçenek A yalnızca `0x06 0xB0` polling vs Seçenek B iki aşamalı opsiyonel `0x07` dinleyici) kullanıcı `/grill-me` onayına hazırdır.
+  - **`MI_04&COL02` (`0xFF00`, Olay/Sync Kanalı):** **`ReportID = 0x07`** (In 63 B / Out 63 B / Feat 63 B; `0x07 0xB7` asenkron pil itişi, `0x07 0x25` ses tekerleği) bu ayrı koleksiyonda yaşar; **`0x07` raporları Windows Chrome'da `COL01` (`0xFFC0`) üzerinden GELMEZ**. **Faz 0-B Canlı Kanıtı & Karar 4/8:** `0x12E0` üzerinde hem `COL01 0xFFC0` (`ID 0x06`) hem de **`COL02 0xFF00` (`ID 0x07`, 63/63/63 B) Windows Chrome'da temiz biçimde açılmıştır**. **Karar 4/8 Geçici Tercih: Seçenek B** (`COL01 0x06` + `COL02 0xFF00 / 0x07` iki adımlı canlı senkron ile ilerlenecek; *kullanıcı nihai kararını daha sonra tekrar değerlendirecektir — açık gözden geçirme notu*). Sonar kilidi (`0x8D 0x01` / `0x49 0x01`) kalıcı olarak yasaklıdır.
 - **Zamanlama:** Komutlar arası minimum **50 ms**; USB ilk bağlantı sonrası baz istasyonu açılışı için 5000 ms bekleme toleransı; kablosuz kulaklık uyandığında 100 ms aralıklı yeniden sorgulama.
 - **Bootloader Kara Listesi:** `0x12E1` Base Station Bootloader PID'sidir — `SafetyFirewall` tarafından kesinlikle bloklanır.
 - **Doğrulanmış Komutlar (Payload `Byte 0` = Alt Komut, `ReportID = 0x06`):**
@@ -165,4 +175,4 @@ Doğrusal enterpolasyon **YAPILMAZ**; her 0.1 mm adım donanımın kesin `(actua
 ## 5. Dalga 3+ — Gelecek Kayıtlı Donanımlar
 
 - **SteelSeries QcK Prism Cloth XL (`0x150D`, yalnızca USB kablolu):** Faz 0-B Windows Chrome descriptor **PASS** — `MI_00`, `0xFFC0`, `ReportID 0x00`, In/Out 64 B, Feat 524 B. 2 bölgeli RGB kontrolü `OpenRGB` `SteelSeriesMousematController` referansından clean-room olarak Dalga 3'te eklenecektir.
-- **SteelSeries Arena 9 (`0x1A05` USB kablolu/baz hoparlör [`baseStation`, 2.4 GHz dongle DEĞİL] / `0x1A02` ikincil USB):** Faz 0-B Windows Chrome descriptor **PASS** — hem `MI_04&COL01` (`0xFFC0`, `ReportID 0x06`, In/Out 63 B, Feat 520 B) hem de **`MI_04&COL02` (`0xFF00`, `ReportID 0x07`, In/Out 63 B, Feat yok) Windows Chrome'da temiz açılmıştır** (Nova Pro ile aynı `0x06`/`0x07` ses baz istasyonu taşıma ailesinde). Açık kaynakta tam komut seti henüz sınırlı olduğu için Dalga 3'te `apps/lab` üzerinden pasif keşifle çıkarılacaktır.
+- **SteelSeries Arena 9 (`0x1A05` USB kablolu/baz hoparlör [`baseStation`, 2.4 GHz dongle DEĞİL] / `0x1A02` ikincil USB):** Faz 0-B Windows Chrome descriptor **PASS** & 2026-12-10 canlı tekrar doğrulaması **PASS** (`apps/lab` üzerinde **`Baz İstasyonu`** rozeti temiz görüntülendi) — hem `MI_04&COL01` (`0xFFC0`, `ReportID 0x06`, In/Out 63 B, Feat 520 B) hem de **`MI_04&COL02` (`0xFF00`, `ReportID 0x07`, In/Out 63 B, Feat yok) Windows Chrome'da temiz açılmıştır** (Nova Pro ile aynı `0x06`/`0x07` ses baz istasyonu taşıma ailesinde). Açık kaynakta tam komut seti henüz sınırlı olduğu için Dalga 3'te `apps/lab` üzerinden pasif keşifle çıkarılacaktır.
