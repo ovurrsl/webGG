@@ -113,3 +113,16 @@ Bu belge, `webGG` projesindeki kritik teknik ve hukuki kararları, değerlendiri
      - **Faz 0 (Plan #1):** OWASP HTTP güvenlik başlıkları (`config/security-headers.mjs` + `apps/lab/public/_headers`: prod'da `CSP` `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`, prod-only `HSTS` [dev HTTP `localhost:5173`'te gönderilmez], `nosniff`, `DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy: hid=(self), usb=(), camera=(), microphone=(), geolocation=()`, `COOP: same-origin-allow-popups`), `pnpm security:licenses` / `security:audit` / `security:secrets` / `security:sbom` & `pnpm verify`, AI paket doğrulama kontrolü, Trunk-Based Git + Feature Flag, Testing Trophy (`Vitest` + `MockTransport` sözleşme testi + `axe-core`).
      - **Dalga 1 (Plan #2 — `packages/ui` ile):** İzole **Storybook** vitrini + **Playwright** E2E + **Lighthouse** (yalnızca `devDependencies`; derlenmiş son uygulamada %0 hız ve boyut maliyeti).
 - **Sonuç:** Shift-Left güvenlik ve büyük-şirket kalite standardı, Faz 0 hızını bozmadan ve runtime performansından tek bir milisaniye kaybetmeden kurulur.
+
+---
+
+## ADR-010: Plan #2 UI/UX Mimarisi — Saf Stil B + Kabuk B + Katmanlı `packages/ui` (Dot/ASCII Backlog)
+
+- **Durum:** Kabul Edildi *(Tasarım 5/8 ve 6/8 Geçici Tercihleri Storybook İncelemesine Açık)*
+- **Bağlam:** Plan #2 (`packages/ui`, `packages/drivers`, `packages/effects`, `apps/web`) aşamasına geçilmeden önce 8 adımlı görsel tasarım mülakatı (`/grill-me`) tamamlanmıştır.
+- **Karar:**
+  1. **Görsel Kimlik & Vurgu (`Tasarım 1/8` & `4/8`):** Dual-Glow Glassmorphism (**Saf Stil B**), Dark + Light WCAG AA tema paritesi ve 6 vurgu rengi benimsenmiştir. Deneysel **Dot-Matrix & ASCII** görselleştirme motorları aktif kapsamdan çıkarılıp [08-UI-UX-DESIGN-SYSTEM.md](./08-UI-UX-DESIGN-SYSTEM.md) Bölüm 8'deki gelecek backlog notlarına alınmıştır.
+  2. **Navigasyon & Onboarding (`Tasarım 2/8` & `3/8`):** **Kabuk B** (Bento Genel Bakış -> kenar çubuksuz %100 Odak Modu) ve **Onboarding C** (Dual-Glow Hero + Chromium Koruması + sorun giderme akordiyonu; Demo Modu yok) kilitlenmiştir.
+  3. **Ergonomi, Tokenlar & Bileşen Kutusu (`Tasarım 5/8`, `6/8`, `7/8`):** Şimdilik önerilen **Yaklaşım A** (üst yapışkan RAM->Flash şeridi, fare ilk yazma onay modalı + `"Yerel kayıt"` rozeti) ve **T1 + 180ms + WCAG AA** token sistemi seçilmiştir; kullanıcı Storybook (`Strateji A`) kurulduğunda alternatif varyantları tekrar inceleyebilecektir.
+  4. **GG Ötesi İlk Dalga Kapsamı (`Tasarım 8/8`):** İlk sürümde JSON Yedek & Görsel Diff, Zaman Çizelgesi Undo & `1000` kayıtlık Audit Çekmecesi ile Akıllı Pil Eşiği / Uyku NACK Kuyruğu yer alır; Çapraz-Cihaz Preset Stüdyosu sonraki dalgaya ayrılmıştır.
+- **Sonuç:** Tüm tasarım tokenları, bileşen sınırları ve uygulama yol haritası ([08-UI-UX-DESIGN-SYSTEM.md](./08-UI-UX-DESIGN-SYSTEM.md), [09-PLAN2-IMPLEMENTATION-ROADMAP.md](./09-PLAN2-IMPLEMENTATION-ROADMAP.md)) uygulamaya geçmeden önce uçtan uca sabitlenmiştir.

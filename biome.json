@@ -6,7 +6,17 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!references", "!dist", "!coverage", "!**/*.html", "!docs"]
+    "includes": [
+      "**",
+      "!references",
+      "!dist",
+      "!storybook-static",
+      "!playwright-report",
+      "!test-results",
+      "!coverage",
+      "!**/*.html",
+      "!docs"
+    ]
   },
   "formatter": {
     "enabled": true,

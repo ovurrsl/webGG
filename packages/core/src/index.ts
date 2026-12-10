@@ -25,6 +25,14 @@ export {
   parseAerox3PollingReply,
 } from "./profile/aerox3-codecs.js";
 export {
+  type ActuationPair,
+  APEX_GEN3_ACTUATION_LUT,
+  clampTenthsMm,
+  decodeActuationPairToTenthsMm,
+  decodeGlobalLevelToActuation,
+  encodeTenthsMmToActuationPair,
+} from "./profile/apex-actuation-lut.js";
+export {
   computeCrc32Ieee,
   extractAllPrimaryKeyMappings,
   extractIsoUkKeyMappingInspection,
@@ -43,6 +51,21 @@ export {
   type Schema19ValidationResult,
   validateSchema19Profile,
 } from "./profile/crc32-ieee.js";
+export {
+  diffSchema19Profiles,
+  diffShadowStates,
+  exportSchema19BackupJson,
+  exportShadowBackupJson,
+  type MouseShadowVisualDiff,
+  mergeSelectedSchema19Sections,
+  type ParsedBackupResult,
+  parseAndVerifyBackupJson,
+  type Schema19KeyDiffItem,
+  type Schema19MergeSelection,
+  type Schema19VisualDiff,
+  type WebGGJsonBackupV1,
+  type WebGGShadowBackupData,
+} from "./profile/profile-diff.js";
 export {
   BOOTLOADER_PIDS,
   type ConnectionMode,
@@ -67,6 +90,16 @@ export {
   SafetyViolationError,
 } from "./safety/safety-firewall.js";
 export {
+  isLowBatteryWarning,
+  LOW_BATTERY_THRESHOLD_PERCENT,
+  type QueuedCommandItem,
+  type QueueFlushResult,
+  SleepCommandQueue,
+  type TimelineUndoEntry,
+  TimelineUndoManager,
+} from "./state/timeline-and-queue.js";
+export type { SaveDeviceShadowInput } from "./storage/local-store.js";
+export {
   type AppendAuditInput,
   computeSha256Hex,
   type LocalStoreOptions,
@@ -75,6 +108,11 @@ export {
   type StoragePersistenceStatus,
   WebGGLocalStore,
 } from "./storage/local-store.js";
+export type {
+  DeviceShadowStateRecord,
+  DpiStageRecord,
+  RgbColorRecord,
+} from "./storage/migrations.js";
 export {
   type AuditCategory,
   type AuditLogRecord,

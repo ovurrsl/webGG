@@ -87,6 +87,50 @@ const TR_MESSAGES = {
   "storage.clearPackets": "Canlı Akışı Temizle",
   "storage.runbookHint":
     "Yarım kalan flash yazımı veya timeout durumunda docs/07-HARDWARE-RECOVERY-RUNBOOK.md adımlarını izleyin.",
+
+  "web.brandTitle": "webGG — Saf WebHID Donanım Merkezi",
+  "web.brandSubtitle": "Sıfır Arka Plan Servisi · Yerel İlk Tasarım · Chromium WebHID",
+  "web.navAllDevices": "Tüm Cihazlar",
+  "web.themeDark": "Koyu",
+  "web.themeLight": "Açık",
+  "web.accentLabel": "Vurgu",
+  "web.connectPrimary": "Cihaz Bağla",
+  "web.scanGranted": "İzinli Cihazları Tara",
+  "web.syncAsync": "Olay Akışı Aç (0xFFC1)",
+  "web.syncNova": "Kulaklık Sync Aç (0xFF00)",
+  "web.onboardingTitle": "Tarayıcınızdan Doğrudan SteelSeries Donanım Kontrolü",
+  "web.onboardingSubtitle":
+    "Arka plan yazılımı kurmadan Actuation, Rapid Trigger, OLED, CPI, Polling ve Nova Pro EQ ayarlarını doğrudan Chromium WebHID üzerinden yönetin.",
+  "web.pickerHintTitle": "Chrome Seçici İpucu (2 Adım)",
+  "web.pickerHintBody":
+    "1) Açılan pencerede SteelSeries cihazını seçip Bağlan'a tıklayın. 2) İsterseniz pil/olay akışı için 0xFFC1 veya 0xFF00 senkronunu tek tıkla etkinleştirin.",
+  "web.troubleshootSummary": "Bağlantı Sorun Giderme (Windows GG Çakışması & Linux udev Kuralı)",
+  "web.troubleshootLinux":
+    'Linux udev (/etc/udev/rules.d/99-steelseries-webgg.rules): SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1038", MODE="0660", TAG+="uaccess"',
+  "web.bentoTitle": "Bağlı Donanımlar",
+  "web.bentoEmpty": "Odaklanmak için bir cihaz bağlayın.",
+  "web.openFocus": "Düzenle",
+  "web.lowBatteryAlert": "Düşük Pil Uyarısı (< %15) — USB-C kablo bağlamanız önerilir.",
+  "web.sleepQueueBadge": "Uykuda / Bekleyen Kuyruk ({count})",
+  "web.flushQueue": "Uyandığında Gönder",
+  "web.ramDirtyBanner":
+    "Canlı RAM Önizleme Aktif: Değişiklikler şu an klavyede çalışıyor ancak Flash'a yazılmadı.",
+  "web.ramRevert": "Geri Al",
+  "web.ramCommitFlash": "Slot {slot} Flash'a Yaz",
+  "web.undoStep": "1 Adım Geri Al",
+  "web.localShadowBadge": "Yerel kayıt (IndexedDB)",
+  "web.needsConfirmBadge": "İlk Yazma Onayı Gerekli",
+  "web.mouseConfirmTitle": "Tek Seferlik Fare Yazma Onayı (Write-Only Ayar)",
+  "web.mouseConfirmBody":
+    "Bu fare modeli mevcut CPI ve RGB ayarlarını donanımdan geri okuyamaz. İlk yazmadan sonra ayarlarınız donanıma yazılacak ve bu tarayıcıda 'Yerel kayıt' olarak saklanacaktır.",
+  "web.mouseConfirmApprove": "Onayla ve Uygula",
+  "web.mouseConfirmCancel": "İptal",
+  "web.drawerToggle": "Audit · Yedek · Diff",
+  "web.drawerTitle": "Zaman Çizelgesi Undo, JSON Diff & Audit Günlüğü",
+  "web.exportJson": "JSON Yedek İndir",
+  "web.importDiffBtn": "JSON Diff Önizle",
+  "web.applyDiffRam": "Seçili Değişiklikleri RAM'e Uygula",
+  "web.sonarLockedBadge": "Sonar Korumalı (0x8D/0x49 Engelli)",
 } as const;
 
 export type MessageKey = keyof typeof TR_MESSAGES;
@@ -178,6 +222,50 @@ const EN_MESSAGES: Record<MessageKey, string> = {
   "storage.clearPackets": "Clear Live Stream",
   "storage.runbookHint":
     "If a flash write stops mid-way or times out, follow docs/07-HARDWARE-RECOVERY-RUNBOOK.md.",
+
+  "web.brandTitle": "webGG — Pure WebHID Hardware Studio",
+  "web.brandSubtitle": "Zero Background Service · Local-First · Chromium WebHID",
+  "web.navAllDevices": "All Devices",
+  "web.themeDark": "Dark",
+  "web.themeLight": "Light",
+  "web.accentLabel": "Accent",
+  "web.connectPrimary": "Connect Device",
+  "web.scanGranted": "Scan Granted Devices",
+  "web.syncAsync": "Open Async Events (0xFFC1)",
+  "web.syncNova": "Open Headset Sync (0xFF00)",
+  "web.onboardingTitle": "Direct SteelSeries Hardware Control From Your Browser",
+  "web.onboardingSubtitle":
+    "Configure Actuation, Rapid Trigger, OLED, CPI, Polling, and Nova Pro EQ directly via Chromium WebHID without installing background software.",
+  "web.pickerHintTitle": "Chrome Picker Tip (2 Steps)",
+  "web.pickerHintBody":
+    "1) Select your SteelSeries hardware in Chrome's dialog and click Connect. 2) Optionally enable 0xFFC1 or 0xFF00 live event sync with one click.",
+  "web.troubleshootSummary": "Connection Troubleshooting (Windows GG Conflict & Linux udev Rule)",
+  "web.troubleshootLinux":
+    'Linux udev (/etc/udev/rules.d/99-steelseries-webgg.rules): SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1038", MODE="0660", TAG+="uaccess"',
+  "web.bentoTitle": "Connected Hardware",
+  "web.bentoEmpty": "Connect a device to open Focus Mode.",
+  "web.openFocus": "Configure",
+  "web.lowBatteryAlert": "Low Battery Alert (< 15%) — Connecting USB-C cable is recommended.",
+  "web.sleepQueueBadge": "Sleeping / Queued ({count})",
+  "web.flushQueue": "Flush on Wake",
+  "web.ramDirtyBanner":
+    "Live RAM Preview Active: Changes are running on the keyboard but have not been committed to Flash.",
+  "web.ramRevert": "Revert",
+  "web.ramCommitFlash": "Commit to Slot {slot} Flash",
+  "web.undoStep": "Undo 1 Step",
+  "web.localShadowBadge": "Local record (IndexedDB)",
+  "web.needsConfirmBadge": "First-Write Approval Required",
+  "web.mouseConfirmTitle": "One-Time Mouse Write Confirmation (Write-Only Setting)",
+  "web.mouseConfirmBody":
+    "This mouse does not support reading existing CPI and RGB values back from hardware. After confirmation, settings are written to hardware and tracked locally in IndexedDB.",
+  "web.mouseConfirmApprove": "Approve & Apply",
+  "web.mouseConfirmCancel": "Cancel",
+  "web.drawerToggle": "Audit · Backup · Diff",
+  "web.drawerTitle": "Timeline Undo, JSON Diff & Audit Log",
+  "web.exportJson": "Download JSON Backup",
+  "web.importDiffBtn": "Preview JSON Diff",
+  "web.applyDiffRam": "Apply Selected Changes to RAM",
+  "web.sonarLockedBadge": "Sonar Protected (0x8D/0x49 Blocked)",
 };
 
 export const MESSAGES: Readonly<Record<Locale, Readonly<Record<MessageKey, string>>>> = {

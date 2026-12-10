@@ -1,0 +1,26 @@
+{
+  "name": "@webgg/drivers",
+  "version": "0.1.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@webgg/core": "workspace:*",
+    "@webgg/transport": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/w3c-web-hid": "^1.0.7",
+    "fake-indexeddb": "^6.2.9"
+  }
+}

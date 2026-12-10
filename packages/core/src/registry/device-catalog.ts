@@ -22,7 +22,17 @@ export interface DeviceCatalogEntry {
   readonly hasReceiverCacheWarning: boolean;
 }
 
-export const BOOTLOADER_PIDS: ReadonlySet<number> = new Set([0x12e1]);
+export const BOOTLOADER_PIDS: ReadonlySet<number> = new Set([
+  0x12e1, // Arctis Nova Pro Base Station Bootloader
+  0x150e, // QcK Prism Cloth XL Bootloader
+  0x1645, // Apex Pro TKL Gen 3 Dongle Bootloader
+  0x1647, // Apex Pro TKL Gen 3 Wired Bootloader
+  0x1853, // Aerox 5 Wireless Dongle Bootloader
+  0x1855, // Aerox 5 Wireless Wired Bootloader
+  0x1891, // Aerox 3 Wireless Gen 2 Dongle Bootloader
+  0x1893, // Aerox 3 Wireless Gen 2 Wired Bootloader
+  0x1a06, // Arena 9 Bootloader
+]);
 
 export const DEVICE_CATALOG: readonly DeviceCatalogEntry[] = [
   {

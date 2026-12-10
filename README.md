@@ -2,7 +2,7 @@
 
 **webGG**, SteelSeries donanımlarını ana işletim sistemine arka plan servisi veya sürücü kurmadan doğrudan Chromium tabanlı tarayıcılar (Chrome, Edge, Brave, Opera; öncelikli test Google Chrome) üzerinden **WebHID API** ile yönetmek için geliştirilen, sıfır sunuculu (statik + PWA) donanım kontrol platformudur.
 
-- **Durum (2026-12-10 — Faz 0 Kapanışı):** `Plan #1` (Faz 0 temel altyapı + `apps/lab` tanı tezgahı), **Faz 0 salt-okunur Windows Chrome donanım doğrulamaları** (Aerox 3 Wireless Gen 2 `0x1890`/`0x1892` %100 kablolu+kablosuz okuma eşliği, Apex Pro TKL Gen 3 ISO UK 100-tuş matrisi %100 doğrulaması + uyku NACK, Aerox 5 / Nova Pro / Arena 9 / QcK Prism doğrulamaları) ve **8/8 kalite kapısı** tamamlandı. `feat/phase0-foundation` dalı `main` birleştirmesine ve **Plan #2 Kapsamlı UI/UX & Tasarım Sistemi** mülakatına hazır _(kontrollü yazma testleri `A3-05..07`, `AP-04..06` ve deneysel salt-okunur `A3-04b` DPI okuma yoklaması Dalga 1 başlangıcına planlandı)_.
+- **Durum (2026-12-10 — Plan #2 Altyapı + UI/UX + PWA Hazır):** `Plan #1` (Faz 0 + `apps/lab` + salt-okunur donanım doğrulamaları) ve `Plan #2` (`@webgg/core` v2, `@webgg/drivers`, `@webgg/effects`, `@webgg/ui` + Storybook, `@webgg/web` + PWA, Playwright Chrome E2E, Lighthouse kalite kapıları) tamamlanmıştır. _Fiziksel donanım müdahalesi gerektiren son yazma doğrulamaları (`A3-04b`, `A3-05..07`, `AP-04..06`, `W0-05`) kullanıcı onayına/sırasına göre sona bırakılmıştır._
 - **Faz 0 Kayıtlı Mimari Kararlar (Özet):**
   - **Karar 1/8 (`0xFFC0` vs `0xFFC1`):** Geçici Tercih **Seçenek C** (`0xFFC0` + `0xFFC1` iki adımlı canlı senkron — kullanıcı nihai kararını daha sonra tekrar değerlendirecek).
   - **Karar 3/8 (Yazma-Yalnız Fare UX):** **Seçenek A (Kilitlendi)** — IndexedDB Gölge Durum + ilk yazmada tek seferlik eşitleme onayı + _"Yerel kayıt"_ rozeti _(ek araştırma: Dalga 1 başında `A3-04b` `0xAD`/`0xED` DPI okuma yoklaması ve GG kara-kutu analizi)_.
@@ -31,13 +31,14 @@
 webGG/
 ├── apps/
 │   ├── lab/                   # (@webgg/lab) Faz 0 WebHID keşif, canlı paket konsolu, test tezgahı ve çevrimdışı Schema 19 inceleyici
-│   └── web/                   # (Plan #2 — Dalga 1+) Ana kullanıcı uygulaması (React 19 + PWA + Playwright)
+│   └── web/                   # (@webgg/web) Ana kullanıcı uygulaması (React 19 + PWA + Playwright + Saf Stil B)
 ├── packages/
 │   ├── transport/             # (@webgg/transport) ITransport, WebHidTransport, MockTransport, dinamik descriptor çözücü (0xFFC0 / 0xFFC1 / 0xFF00)
-│   ├── core/                  # (@webgg/core) DEVICE_CATALOG, LogicalDeviceManager, ChannelGate, PacketDemuxer, SafetyFirewall, Schema 19/CRC-32, Aerox 3 codec'leri, WebGGLocalStore, Feature Flags, TR/EN messages.ts
-│   ├── drivers/               # (Plan #2 — Dalga 1+) Clean-room cihaz aile sürücüleri + ISO UK düzen şemaları
-│   ├── effects/               # (Plan #2 — Dalga 1+) Web Worker 60 FPS RGB & OLED motoru
-│   └── ui/                    # (Plan #2 — Dalga 1+) Radix/Base UI bileşenleri + izole Storybook
+│   ├── core/                  # (@webgg/core) DEVICE_CATALOG, LogicalDeviceManager, ChannelGate, PacketDemuxer, SafetyFirewall, Schema 19/Diff, LUT, Undo/Queue, WebGGLocalStore v2, TR/EN messages.ts
+│   ├── drivers/               # (@webgg/drivers) Clean-room cihaz aile sürücüleri (Aerox 3/5, Apex Pro Gen 3 ISO UK, Nova Pro)
+│   ├── effects/               # (@webgg/effects) OLED 128x40 LSB bitmap/dithering & wireless-sınırlı RGB efekt motoru
+│   └── ui/                    # (@webgg/ui) Saf Stil B tasarım sistemi + atomik bileşenler + izole Storybook vitrini
+├── e2e/                       # Playwright Chrome E2E testleri (CSP, Onboarding, Bento, Focus, Shadow & Sleep Queue)
 ├── config/
 │   └── security-headers.mjs   # Paylaşılan OWASP HTTP güvenlik başlıkları (Vite dev/preview + _headers)
 ├── scripts/
@@ -67,6 +68,11 @@ Komut boş dönmelidir (`SteelSeriesGG.exe`, `SteelSeriesEngine.exe`, `SteelSeri
 | Komut                    | Açıklama                                                                                                          |
 | :----------------------- | :---------------------------------------------------------------------------------------------------------------- |
 | `pnpm dev:lab`           | `apps/lab` geliştirme sunucusunu sabit `http://localhost:5173` adresinde başlatır (WebHID Secure Context)         |
+| `pnpm dev:web`           | `apps/web` ana uygulama sunucusunu sabit `http://localhost:5174` adresinde başlatır                               |
+| `pnpm dev:storybook`     | `packages/ui` Storybook parça vitrinini `http://localhost:6006` adresinde başlatır                                |
+| `pnpm build:storybook`   | İzole Storybook statik derlemesini (`packages/ui/storybook-static`) oluşturur                                     |
+| `pnpm test:e2e`          | Google Chrome üzerinde Playwright E2E + sıfır CSP ihlali testlerini çalıştırır                                    |
+| `pnpm audit:lighthouse`  | `apps/web` üretim önizlemesi üzerinde Lighthouse Performance/Accessibility (>= 90) denetimini çalıştırır          |
 | `pnpm verify`            | Tam kalite ve güvenlik kapısı: `typecheck && lint && test && build && security:licenses && security:secrets`      |
 | `pnpm typecheck`         | Tüm workspace paketlerinde `tsc --noEmit` tip kontrolü                                                            |
 | `pnpm lint`              | `biome check .` statik analiz ve biçim kontrolü                                                                   |
@@ -84,9 +90,11 @@ Komut boş dönmelidir (`SteelSeriesGG.exe`, `SteelSeriesEngine.exe`, `SteelSeri
 
 1. [Master Tasarım Dokümanı](docs/superpowers/specs/2026-12-09-webgg-design.md) — Amaç, kapsam, teknoloji yığını, monorepo sınırları, taşıma modeli ve güvenlik ilkeleri.
 2. [01 — PRD ve Teslimat Yol Haritası](docs/01-PRD-AND-ROADMAP.md) — Ürün gereksinimleri, MoSCoW dalga planı ve Definition of Done kapıları.
-3. [02 — Mimari Karar Kayıtları (ADR)](docs/02-ADR-DECISIONS.md) — ADR-001 .. ADR-009 teknik ve hukuki karar kayıtları.
+3. [02 — Mimari Karar Kayıtları (ADR)](docs/02-ADR-DECISIONS.md) — ADR-001 .. ADR-010 teknik ve hukuki karar kayıtları.
 4. [03 — Protokol ve İkili Bayt Spesifikasyonu](docs/03-PROTOCOL-BYTE-SPEC.md) — 6 cihaz için doğrulanmış HID kanalları, opcode tabloları ve Schema 19 bellek haritası.
 5. [04 — Tehdit Modeli ve Taşıma Spesifikasyonu](docs/04-THREAT-MODEL-AND-TRANSPORT-SPEC.md) — STRIDE tehdit modeli, `SafetyFirewall`, `ChannelGate`, `PacketDemuxer` ve çapraz platform Chromium kuralları.
 6. [05 — Faz 0 Donanım Doğrulama Planı](docs/05-PHASE0-WINDOWS-VERIFICATION-PLAN.md) — Windows Chrome canlı donanım kanıt tablosu ve Linux/macOS parity planı.
 7. [06 — BYOS ve Tarayıcı Depolama Araştırması](docs/06-BYOS-STORAGE-RESEARCH.md) — `IndexedDB`, `storage.persist()` ve gelecekteki sıfır-sunuculu senkron seçenekleri.
 8. [07 — Donanım Kurtarma ve Operasyon Runbook'u](docs/07-HARDWARE-RECOVERY-RUNBOOK.md) — Yarım kalan flash, GG çakışması, RAM dönüşü, Linux `udev` ve Blameless Post-Mortem şablonu.
+9. [08 — Plan #2 UI/UX ve Tasarım Sistemi](docs/08-UI-UX-DESIGN-SYSTEM.md) — Kilitlenen `Tasarım 1/8`–`8/8` kararları, Saf Stil B, Kabuk B, Onboarding C ve backlog notları.
+10. [09 — Plan #2 Uygulama Yol Haritası](docs/09-PLAN2-IMPLEMENTATION-ROADMAP.md) — Faz `1A` (ertelenmiş donanım testleri) → `1F` teslimat adımları ve DoD kapıları.

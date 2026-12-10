@@ -1,0 +1,195 @@
+import type {
+  Aerox3ButtonSlotBinding,
+  ChannelGate,
+  DeviceFamilyId,
+  DeviceShadowStateRecord,
+  DpiStageRecord,
+  RgbColorRecord,
+  SleepCommandQueue,
+  WebGGLocalStore,
+} from "@webgg/core";
+import type { ITransport } from "@webgg/transport";
+
+export class DeviceSleepError extends Error {
+  readonly family: DeviceFamilyId;
+
+  constructor(family: DeviceFamilyId, message: string) {
+    super(message);
+    this.name = "DeviceSleepError";
+    this.family = family;
+  }
+}
+
+export class ShadowConfirmationRequiredError extends Error {
+  readonly logicalId: string;
+
+  constructor(logicalId: string) {
+    super(`One-time first-write confirmation required for write-only device "${logicalId}".`);
+    this.name = "ShadowConfirmationRequiredError";
+    this.logicalId = logicalId;
+  }
+}
+
+export function isSleepNackError(err: unknown): boolean {
+  return err instanceof DeviceSleepError;
+}
+
+export type DriverConnectionState = "connected" | "connected_sleeping" | "disconnected";
+
+export interface BatteryState {
+  readonly connectionState: DriverConnectionState;
+  readonly percent: number | null;
+  readonly isCharging: boolean;
+  readonly rawStatus: number | null;
+  readonly dockBatteryBars: number | null;
+}
+
+export type DpiStage = DpiStageRecord;
+export type RgbColor = RgbColorRecord;
+
+export interface IsoKeyDescriptor {
+  readonly id: string;
+  readonly label: string;
+  readonly secondaryLabel?: string | undefined;
+  readonly row: number;
+  readonly xUnits: number;
+  readonly widthUnits: number;
+  readonly isoEnterTop?: boolean | undefined;
+  readonly isoEnterBottom?: boolean | undefined;
+  readonly physicalIndex: number;
+  readonly hidUsage: number | null;
+  readonly isAnalog: boolean;
+}
+
+export interface DecodedSchema19KeyState {
+  readonly physicalIndex: number;
+  readonly actuationTenthsMm: number;
+  readonly rtEnabled: boolean;
+  readonly rtTenthsMm: number;
+  readonly protectionEnabled: boolean;
+}
+
+export interface DecodedSchema19Profile {
+  readonly profileName: string;
+  readonly profileIndex: number;
+  readonly wasGlobalActuation: boolean;
+  readonly pollingByte: number;
+  readonly keys: readonly DecodedSchema19KeyState[];
+  readonly oledBitmap640: Uint8Array;
+  readonly rapidTapEnabled: boolean;
+  readonly rapidTapPairs: readonly {
+    readonly hidA: number;
+    readonly hidB: number;
+    readonly mode: number;
+  }[];
+  readonly rawBlob: Uint8Array;
+}
+
+export interface PollingReadbackState {
+  readonly wirelessHz: number;
+  readonly wiredHz: number;
+}
+
+export type NovaEqPreset = "flat" | "bass" | "focus" | "smiley";
+
+export interface NovaProStatus {
+  readonly connectionState: DriverConnectionState;
+  readonly headsetBatteryBars: number;
+  readonly headsetBatteryPercent: number;
+  readonly dockBatteryBars: number;
+  readonly powerByte: number;
+  readonly micMuted: boolean;
+  readonly ancMode: "off" | "anc" | "transparency";
+  readonly sidetoneLevel: 0 | 1 | 2 | 3;
+  readonly wheelVolumeByte: number | null;
+  readonly eqBandsDb: readonly number[];
+  readonly autoOffMinutes: number;
+  readonly micVolume: number;
+  readonly micLedBrightness: number;
+  readonly gainMode: "low" | "high";
+}
+
+export interface DriverContext {
+  readonly logicalId: string;
+  readonly transport: ITransport;
+  readonly gate: ChannelGate;
+  readonly localStore: WebGGLocalStore;
+  readonly sleepQueue: SleepCommandQueue;
+  readonly asyncTransport?: ITransport | undefined;
+}
+
+export interface MouseDriverCapabilities {
+  readonly family: "mouse-aerox3-gen2" | "mouse-aerox5-wireless";
+  readonly writeOnlyDpi: boolean;
+  readonly maxWiredPollingHz: number;
+  readonly supportedWirelessRatesHz: readonly number[];
+  readonly supportedWiredRatesHz: readonly number[];
+  readonly minDpi: number;
+  readonly maxDpi: number;
+  readFirmware(): Promise<string | null>;
+  readBattery(): Promise<BatteryState>;
+  readPollingRate(): Promise<PollingReadbackState | null>;
+  writePollingRate(wirelessHz: number, wiredHz: number): Promise<void>;
+  readButtonMap(): Promise<readonly Aerox3ButtonSlotBinding[] | null>;
+  probeDpiReadback?(): Promise<{ readonly supported: boolean; readonly summary: string }>;
+  writeDpiStages(
+    stages: readonly DpiStage[],
+    activeIndex: number,
+  ): Promise<DeviceShadowStateRecord>;
+  writeZoneRgb(zones: readonly [RgbColor, RgbColor, RgbColor]): Promise<DeviceShadowStateRecord>;
+  commitFlash(): Promise<void>;
+}
+
+export interface KeyboardDriverCapabilities {
+  readonly family: "keyboard-apex-pro-gen3";
+  readConnectionAndBattery(): Promise<BatteryState>;
+  readSlotProfile(slot: number): Promise<DecodedSchema19Profile>;
+  activateSlot(slot: number): Promise<void>;
+  applyLiveActuation(
+    updates: readonly { readonly hidUsage: number; readonly tenthsMm: number }[],
+  ): Promise<void>;
+  applyLiveRapidTrigger(
+    updates: readonly {
+      readonly hidUsage: number;
+      readonly enabled: boolean;
+      readonly tenthsMm: number;
+    }[],
+  ): Promise<void>;
+  applyLiveProtection(
+    updates: readonly { readonly hidUsage: number; readonly enabled: boolean }[],
+  ): Promise<void>;
+  applyLiveRapidTap(
+    enabled: boolean,
+    pairs: readonly { readonly hidA: number; readonly hidB: number; readonly mode: number }[],
+  ): Promise<void>;
+  applyTemporaryRgb(
+    updates: readonly { readonly hidUsage: number; readonly color: RgbColor }[],
+  ): Promise<void>;
+  releaseTemporaryRgb(): Promise<void>;
+  drawTemporaryOled(bitmap640: Uint8Array): Promise<void>;
+  restoreOled(): Promise<void>;
+  commitSlotFlash(
+    slot: number,
+    nextBlob: Uint8Array,
+    backupNote?: string,
+  ): Promise<{
+    readonly backupId: string;
+    readonly sha256Hex: string;
+  }>;
+}
+
+export interface HeadsetDriverCapabilities {
+  readonly family: "headset-nova-pro";
+  readStatus(): Promise<NovaProStatus>;
+  setSidetone(level: 0 | 1 | 2 | 3): Promise<void>;
+  setAncMode(mode: "off" | "anc" | "transparency", transparencyLevel?: number): Promise<void>;
+  setCustomEq(bandsDb: readonly number[]): Promise<void>;
+  setEqPreset(presetIndex: number): Promise<void>;
+  setAutoOffMinutes(minutes: number): Promise<void>;
+  setMicVolume(level: number): Promise<void>;
+  setMicLedBrightness(level: number): Promise<void>;
+  setGainMode(mode: "low" | "high"): Promise<void>;
+  subscribeSyncEvents(
+    listener: (event: { readonly kind: "battery" | "volume"; readonly value: number }) => void,
+  ): () => void;
+}

@@ -7,7 +7,10 @@ import {
   type AuditSeverity,
   CURRENT_SCHEMA_VERSION,
   DEFAULT_LOCAL_DB_NAME,
+  type DeviceShadowStateRecord,
+  type DpiStageRecord,
   type ProfileBackupRecord,
+  type RgbColorRecord,
   runLocalDbMigrations,
   type WebGGDbSchema,
 } from "./migrations.js";
@@ -24,6 +27,18 @@ export interface SaveProfileBackupInput {
   readonly slot: number;
   readonly blob: Uint8Array;
   readonly note?: string;
+}
+
+export interface SaveDeviceShadowInput {
+  readonly logicalId: string;
+  readonly deviceFamily: DeviceFamilyId;
+  readonly firstWriteConfirmed?: boolean;
+  readonly confirmedAtUtc?: string | null;
+  readonly dpiStages: readonly DpiStageRecord[];
+  readonly activeDpiIndex: number;
+  readonly pollingWirelessHz: number;
+  readonly pollingWiredHz: number;
+  readonly rgbZones: readonly RgbColorRecord[];
 }
 
 export interface AppendAuditInput {
@@ -216,6 +231,73 @@ export class WebGGLocalStore {
     });
 
     return { ...record, blob: blobBytes.slice() };
+  }
+
+  async getDeviceShadow(logicalId: string): Promise<DeviceShadowStateRecord | null> {
+    const db = await this.getDb();
+    if (!db.objectStoreNames.contains("deviceShadows")) {
+      return null;
+    }
+    return (await db.get("deviceShadows", logicalId)) ?? null;
+  }
+
+  async saveDeviceShadow(input: SaveDeviceShadowInput): Promise<DeviceShadowStateRecord> {
+    const db = await this.getDb();
+    const existing = db.objectStoreNames.contains("deviceShadows")
+      ? await db.get("deviceShadows", input.logicalId)
+      : undefined;
+    const nowUtc = new Date().toISOString();
+    const firstWriteConfirmed = input.firstWriteConfirmed ?? existing?.firstWriteConfirmed ?? false;
+    const confirmedAtUtc =
+      input.confirmedAtUtc !== undefined
+        ? input.confirmedAtUtc
+        : firstWriteConfirmed
+          ? (existing?.confirmedAtUtc ?? nowUtc)
+          : null;
+
+    const record: DeviceShadowStateRecord = {
+      logicalId: input.logicalId,
+      deviceFamily: input.deviceFamily,
+      firstWriteConfirmed,
+      confirmedAtUtc,
+      dpiStages: input.dpiStages.map((s) => ({ x: s.x, y: s.y, lod: s.lod })),
+      activeDpiIndex: input.activeDpiIndex,
+      pollingWirelessHz: input.pollingWirelessHz,
+      pollingWiredHz: input.pollingWiredHz,
+      rgbZones: input.rgbZones.map((z) => ({ r: z.r, g: z.g, b: z.b })),
+      updatedAtUtc: nowUtc,
+    };
+
+    await db.put("deviceShadows", record);
+    return record;
+  }
+
+  async confirmDeviceFirstWrite(
+    logicalId: string,
+    deviceFamily: DeviceFamilyId,
+    defaults: Omit<SaveDeviceShadowInput, "logicalId" | "deviceFamily" | "firstWriteConfirmed">,
+  ): Promise<DeviceShadowStateRecord> {
+    const existing = await this.getDeviceShadow(logicalId);
+    const nowUtc = new Date().toISOString();
+    const record = await this.saveDeviceShadow({
+      logicalId,
+      deviceFamily,
+      firstWriteConfirmed: true,
+      confirmedAtUtc: existing?.confirmedAtUtc ?? nowUtc,
+      dpiStages: existing?.dpiStages ?? defaults.dpiStages,
+      activeDpiIndex: existing?.activeDpiIndex ?? defaults.activeDpiIndex,
+      pollingWirelessHz: existing?.pollingWirelessHz ?? defaults.pollingWirelessHz,
+      pollingWiredHz: existing?.pollingWiredHz ?? defaults.pollingWiredHz,
+      rgbZones: existing?.rgbZones ?? defaults.rgbZones,
+    });
+    await this.appendAuditEntry({
+      category: "shadow_state",
+      severity: "info",
+      deviceFamily,
+      productId: null,
+      summary: `Confirmed one-time write-only shadow state tracking for ${logicalId}`,
+    });
+    return record;
   }
 
   async appendAuditEntry(input: AppendAuditInput): Promise<AuditLogRecord> {

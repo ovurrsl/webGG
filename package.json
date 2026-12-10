@@ -11,11 +11,16 @@
   },
   "scripts": {
     "dev:lab": "pnpm --filter @webgg/lab dev",
+    "dev:web": "pnpm --filter @webgg/web dev",
+    "dev:storybook": "pnpm --filter @webgg/ui storybook",
     "build": "turbo run build",
+    "build:storybook": "pnpm --filter @webgg/ui build:storybook",
     "typecheck": "turbo run typecheck",
     "lint": "biome check .",
     "format": "biome format --write .",
     "test": "turbo run test",
+    "test:e2e": "playwright test",
+    "audit:lighthouse": "node scripts/check-lighthouse.mjs",
     "security:licenses": "node scripts/check-licenses.mjs",
     "security:audit": "pnpm audit --audit-level=high",
     "security:secrets": "node scripts/check-secrets.mjs",
@@ -24,7 +29,9 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
+    "@playwright/test": "^1.65.2",
     "@types/node": "^22.14.0",
+    "lighthouse": "^13.8.0",
     "turbo": "^2.11.14",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"

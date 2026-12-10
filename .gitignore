@@ -13,6 +13,7 @@ node_modules/
 
 # Build & test artifacts
 dist/
+storybook-static/
 coverage/
 test-results/
 playwright-report/

@@ -7,6 +7,7 @@ import {
   SCHEMA19_PROFILE_SIZE,
 } from "../profile/crc32-ieee.js";
 import { computeSha256Hex, WebGGLocalStore } from "../storage/local-store.js";
+import { CURRENT_SCHEMA_VERSION } from "../storage/migrations.js";
 
 function makeValidBlob(tag: string): Uint8Array {
   const blob = new Uint8Array(SCHEMA19_PROFILE_SIZE);
@@ -35,7 +36,7 @@ describe("WebGGLocalStore IndexedDB backup restore drill and Audit Log (Karar 6/
     expect(saved.id).toMatch(/^[0-9a-f-]{36}$/i);
     expect(saved.createdAtUtc).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     expect(saved.sha256Hex).toMatch(/^[0-9a-f]{64}$/);
-    expect(saved.schemaVersion).toBe(1);
+    expect(saved.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
 
     const restored = await store.verifyAndRestoreBackup(saved.id);
     expect(restored.blob).toEqual(original);
@@ -56,7 +57,7 @@ describe("WebGGLocalStore IndexedDB backup restore drill and Audit Log (Karar 6/
     });
 
     // Tamper directly in raw IndexedDB (no test-only methods on production class)
-    const rawDb = await openDB(dbName, 1);
+    const rawDb = await openDB(dbName, CURRENT_SCHEMA_VERSION);
     const rec = await rawDb.get("profileBackups", saved.id);
     rec.blob[120] = (rec.blob[120] ?? 0) ^ 0xff;
     await rawDb.put("profileBackups", rec);
@@ -121,7 +122,7 @@ describe("WebGGLocalStore IndexedDB backup restore drill and Audit Log (Karar 6/
     });
 
     // 1. Tamper stored bytes -> SHA-256 mismatch must throw AND append error audit log
-    const rawDb1 = await openDB(dbName, 1);
+    const rawDb1 = await openDB(dbName, CURRENT_SCHEMA_VERSION);
     const rec1 = await rawDb1.get("profileBackups", saved.id);
     rec1.blob[100] = (rec1.blob[100] ?? 0) ^ 0xff;
     await rawDb1.put("profileBackups", rec1);
@@ -141,7 +142,7 @@ describe("WebGGLocalStore IndexedDB backup restore drill and Audit Log (Karar 6/
     const badSchemaBlob = original.slice();
     new DataView(badSchemaBlob.buffer).setUint32(4, 8, true); // wrong schema
     const badSha = await computeSha256Hex(badSchemaBlob);
-    const rawDb2 = await openDB(dbName, 1);
+    const rawDb2 = await openDB(dbName, CURRENT_SCHEMA_VERSION);
     const rec2 = await rawDb2.get("profileBackups", saved.id);
     rec2.blob = badSchemaBlob;
     rec2.sha256Hex = badSha;
@@ -180,7 +181,7 @@ describe("WebGGLocalStore IndexedDB backup restore drill and Audit Log (Karar 6/
     backing.set(original, 16);
     const slicedView = new Uint8Array(backing.buffer, 16, original.byteLength);
 
-    const rawDb1 = await openDB(dbName, 1);
+    const rawDb1 = await openDB(dbName, CURRENT_SCHEMA_VERSION);
     const rec1 = await rawDb1.get("profileBackups", saved.id);
     rec1.blob = slicedView;
     await rawDb1.put("profileBackups", rec1);
@@ -190,7 +191,7 @@ describe("WebGGLocalStore IndexedDB backup restore drill and Audit Log (Karar 6/
     expect(restoredFromView.blob).toEqual(original);
 
     // Store a DataView (non-Uint8Array ArrayBufferView with byteOffset > 0) into IDB
-    const rawDbView = await openDB(dbName, 1);
+    const rawDbView = await openDB(dbName, CURRENT_SCHEMA_VERSION);
     const recView = await rawDbView.get("profileBackups", saved.id);
     recView.blob = new DataView(backing.buffer, 16, original.byteLength);
     await rawDbView.put("profileBackups", recView);
@@ -200,7 +201,7 @@ describe("WebGGLocalStore IndexedDB backup restore drill and Audit Log (Karar 6/
     expect(restoredFromDataView.blob).toEqual(original);
 
     // Store a plain ArrayBuffer directly into IDB
-    const rawDb2 = await openDB(dbName, 1);
+    const rawDb2 = await openDB(dbName, CURRENT_SCHEMA_VERSION);
     const rec2 = await rawDb2.get("profileBackups", saved.id);
     rec2.blob = original.buffer.slice(0);
     await rawDb2.put("profileBackups", rec2);

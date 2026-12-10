@@ -2,7 +2,7 @@ import type { DBSchema, IDBPDatabase } from "idb";
 import type { DeviceFamilyId } from "../registry/device-catalog.js";
 
 export const DEFAULT_LOCAL_DB_NAME = "webgg-local-db";
-export const CURRENT_SCHEMA_VERSION = 1;
+export const CURRENT_SCHEMA_VERSION = 2;
 
 export type AuditCategory =
   | "device_connect"
@@ -12,10 +12,36 @@ export type AuditCategory =
   | "safety_block"
   | "profile_backup"
   | "profile_restore"
+  | "shadow_state"
   | "storage_persist"
   | "error";
 
 export type AuditSeverity = "info" | "warn" | "error";
+
+export interface DpiStageRecord {
+  readonly x: number;
+  readonly y: number;
+  readonly lod: number;
+}
+
+export interface RgbColorRecord {
+  readonly r: number;
+  readonly g: number;
+  readonly b: number;
+}
+
+export interface DeviceShadowStateRecord {
+  readonly logicalId: string;
+  readonly deviceFamily: DeviceFamilyId;
+  readonly firstWriteConfirmed: boolean;
+  readonly confirmedAtUtc: string | null;
+  readonly dpiStages: readonly DpiStageRecord[];
+  readonly activeDpiIndex: number;
+  readonly pollingWirelessHz: number;
+  readonly pollingWiredHz: number;
+  readonly rgbZones: readonly RgbColorRecord[];
+  readonly updatedAtUtc: string;
+}
 
 export interface ProfileBackupRecord {
   readonly id: string;
@@ -59,6 +85,11 @@ export interface WebGGDbSchema extends DBSchema {
     value: AuditLogRecord;
     indexes: { "by-timestamp": string };
   };
+  deviceShadows: {
+    key: string;
+    value: DeviceShadowStateRecord;
+    indexes: { "by-family": string };
+  };
   meta: {
     key: string;
     value: MetaRecord;
@@ -88,10 +119,14 @@ export function runLocalDbMigrations(
     db.createObjectStore("meta", { keyPath: "key" });
   }
 
-  // Forward-compatible v2 expansion (non-destructive; keeps v1 records 100% intact)
+  // Non-destructive v2 expansion: adds deviceShadows for Karar 3/8 Seçenek A
   if (oldVersion < 2 && newVersion >= 2) {
     if (!db.objectStoreNames.contains("meta")) {
       db.createObjectStore("meta", { keyPath: "key" });
+    }
+    if (!db.objectStoreNames.contains("deviceShadows")) {
+      const shadows = db.createObjectStore("deviceShadows", { keyPath: "logicalId" });
+      shadows.createIndex("by-family", "deviceFamily");
     }
   }
 }
