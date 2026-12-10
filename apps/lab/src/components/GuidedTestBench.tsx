@@ -254,7 +254,7 @@ export function GuidedTestBench() {
               disabled={!canRunAerox3Write || busy}
               onClick={() =>
                 void runAction(aerox3, "A3-06", (t, g) =>
-                  runAerox3PollingWriteTest(t, g, 1000, 1000),
+                  runAerox3PollingWriteTest(t, g, 1000, 1000, { verifyAndRestoreOriginal: true }),
                 )
               }
               className="text-left text-xs rounded border border-amber-500/40 bg-amber-950/20 px-3 py-2 text-[var(--color-lab-warn)] disabled:opacity-40"

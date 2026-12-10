@@ -78,6 +78,44 @@ describe("Review Fixes: Aerox 3 demuxing (#1), AP-06 & A3-06 runners (#8)", () =
     expect(mouse.sentOutputs[0]?.payload.slice(0, 3)).toEqual(new Uint8Array([0x6b, 0x02, 0x02]));
     mDemux.dispose();
 
+    // A3-06 Self-Restoring Polling Roundtrip (4000/1000 -> 1000/1000 -> 4000/1000) & Sleep Skip
+    const rtMouse = createHardwareFixtureTransport("aerox-3-gen2-dongle");
+    await rtMouse.open();
+    const rtDemux = new PacketDemuxer(rtMouse);
+    const rtGate = new ChannelGate(rtMouse, rtDemux, new SafetyFirewall(), { minIntervalMs: 0 });
+    let currentWirelessCode = 0x00; // 4000 Hz
+    let currentWiredCode = 0x02; // 1000 Hz
+    rtMouse.setAutoResponder((report, emit) => {
+      const op = report.payload[0] ?? 0;
+      if (op === 0x6b) {
+        currentWirelessCode = report.payload[1] ?? 0;
+        currentWiredCode = report.payload[2] ?? 0;
+      } else if (op === 0xeb) {
+        emit(0x00, new Uint8Array([0xeb, currentWirelessCode, currentWiredCode]));
+      }
+    });
+    const rtRes = await runAerox3PollingWriteTest(rtMouse, rtGate, 1000, 1000, {
+      verifyAndRestoreOriginal: true,
+    });
+    expect(rtRes.ok).toBe(true);
+    expect(rtRes.summary).toContain(
+      "4000/1000Hz -> 1000/1000Hz (300ms verified) -> restored 4000/1000Hz",
+    );
+    expect(currentWirelessCode).toBe(0x00);
+    expect(currentWiredCode).toBe(0x02);
+
+    rtMouse.setAutoResponder((report, emit) => {
+      if ((report.payload[0] ?? 0) === 0xeb) {
+        emit(0x00, new Uint8Array([0x40, 0xff]));
+      }
+    });
+    const sleepSkipRes = await runAerox3PollingWriteTest(rtMouse, rtGate, 1000, 1000, {
+      verifyAndRestoreOriginal: true,
+    });
+    expect(sleepSkipRes.ok).toBe(true);
+    expect(sleepSkipRes.summary).toContain("SLEEPING");
+    rtDemux.dispose();
+
     // AP-06 Slot 5 Dual-Namespace No-Op Flash on Wireless 0x1644
     const kb = createHardwareFixtureTransport("apex-pro-gen3-dongle");
     await kb.open();

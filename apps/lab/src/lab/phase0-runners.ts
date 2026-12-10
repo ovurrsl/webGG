@@ -335,26 +335,120 @@ export async function runAerox3PollingWriteTest(
   gate: ChannelGate,
   wirelessHz = 1000,
   wiredHz = 1000,
+  options?: { readonly verifyAndRestoreOriginal?: boolean },
 ): Promise<RunnerResult> {
-  const isWireless = transport.getSummary().productId === 0x1890;
+  const summary = transport.getSummary();
+  const isWireless = summary.productId === 0x1890;
   const cmd = isWireless ? 0x6b : 0x2b;
-  const wirelessByte = POLLING_RATE_MAP.get(wirelessHz);
-  const wiredByte = POLLING_RATE_MAP.get(Math.min(1000, wiredHz));
-  if (wirelessByte === undefined || wiredByte === undefined) {
-    throw new Error(`Unsupported polling rate (${wirelessHz}/${wiredHz} Hz).`);
+  const readCmd = isWireless ? 0xeb : 0xab;
+  const expectedInputReportId = summary.input?.reportId;
+  const cappedWiredHz = Math.min(1000, wiredHz);
+
+  const sendSingleWrite = async (wHz: number, wdHz: number): Promise<Uint8Array> => {
+    const wirelessByte = POLLING_RATE_MAP.get(wHz);
+    const wiredByte = POLLING_RATE_MAP.get(wdHz);
+    if (wirelessByte === undefined || wiredByte === undefined) {
+      throw new Error(`Unsupported polling rate (${wHz}/${wdHz} Hz).`);
+    }
+    const payload = new Uint8Array([cmd, wirelessByte, wiredByte]);
+    await gate.sendNoReply({
+      reportType: "output",
+      payload,
+      settleDelayMs: 300,
+    });
+    return payload;
+  };
+
+  if (!options?.verifyAndRestoreOriginal) {
+    const payload = await sendSingleWrite(wirelessHz, cappedWiredHz);
+    return {
+      ok: true,
+      summary: `A3-06 Polling rate written (wireless=${wirelessHz}Hz, wired=${cappedWiredHz}Hz, 300ms settle OK).`,
+      hex: toHex(payload, 4),
+    };
   }
 
-  const payload = new Uint8Array([cmd, wirelessByte, wiredByte]);
-  await gate.sendNoReply({
-    reportType: "output",
-    payload,
-    settleDelayMs: 300,
+  return gate.runExclusive(async (session) => {
+    const readPolling = async () =>
+      session.sendAndAwait({
+        reportType: "output",
+        payload: new Uint8Array([readCmd]),
+        expectedOpcode: readCmd,
+        timeoutMs: 1500,
+        matcher: (frame) => {
+          if (expectedInputReportId !== undefined && frame.reportId !== expectedInputReportId) {
+            return false;
+          }
+          if (isUnsolicitedRgbHeartbeat(frame.data)) return false;
+          if (isWireless && isWirelessSleepNackFrame(frame, expectedInputReportId)) return true;
+          return frame.data[0] === readCmd;
+        },
+      });
+
+    const origReply = await readPolling();
+    if (isWireless && isWirelessSleepNackFrame(origReply, expectedInputReportId)) {
+      return {
+        ok: true,
+        summary: "A3-06 Polling Write skipped: SLEEPING (0x40 0xFF)",
+        hex: toHex(origReply.data, 12),
+      };
+    }
+
+    const orig = parseAerox3PollingReply(origReply.data);
+    const targetWirelessHz =
+      orig.wirelessHz === wirelessHz ? (wirelessHz === 1000 ? 500 : 1000) : wirelessHz;
+    const targetWirelessByte = POLLING_RATE_MAP.get(targetWirelessHz);
+    const wiredByte = POLLING_RATE_MAP.get(cappedWiredHz);
+    if (targetWirelessByte === undefined || wiredByte === undefined) {
+      throw new Error(`Unsupported polling rate (${targetWirelessHz}/${cappedWiredHz} Hz).`);
+    }
+
+    const payload = new Uint8Array([cmd, targetWirelessByte, wiredByte]);
+    const restorePayload = new Uint8Array([cmd, orig.wirelessCode, orig.wiredCode]);
+    let midReply: Awaited<ReturnType<typeof readPolling>> | null = null;
+
+    try {
+      await session.sendNoReply({
+        reportType: "output",
+        payload,
+        settleDelayMs: 300,
+      });
+
+      midReply = await readPolling();
+      if (isWireless && isWirelessSleepNackFrame(midReply, expectedInputReportId)) {
+        throw new Error("Device entered wireless sleep during A3-06 readback verification.");
+      }
+      const mid = parseAerox3PollingReply(midReply.data);
+      if (mid.wirelessHz !== targetWirelessHz || mid.wiredHz !== cappedWiredHz) {
+        throw new Error(
+          `A3-06 readback mismatch: expected ${targetWirelessHz}/${cappedWiredHz}Hz, got ${mid.wirelessHz}/${mid.wiredHz}Hz.`,
+        );
+      }
+    } finally {
+      await session.sendNoReply({
+        reportType: "output",
+        payload: restorePayload,
+        settleDelayMs: 300,
+      });
+    }
+
+    const restoredReply = await readPolling();
+    if (isWireless && isWirelessSleepNackFrame(restoredReply, expectedInputReportId)) {
+      throw new Error("Device entered wireless sleep while verifying A3-06 original restore.");
+    }
+    const restored = parseAerox3PollingReply(restoredReply.data);
+    if (restored.wirelessHz !== orig.wirelessHz || restored.wiredHz !== orig.wiredHz) {
+      throw new Error(
+        `A3-06 restore verification failed: expected ${orig.wirelessHz}/${orig.wiredHz}Hz, got ${restored.wirelessHz}/${restored.wiredHz}Hz.`,
+      );
+    }
+
+    return {
+      ok: true,
+      summary: `A3-06 Polling roundtrip OK: ${orig.wirelessHz}/${orig.wiredHz}Hz -> ${targetWirelessHz}/${cappedWiredHz}Hz (300ms verified) -> restored ${restored.wirelessHz}/${restored.wiredHz}Hz.`,
+      hex: `${toHex(payload, 3)} | ${toHex(midReply.data, 4)} | ${toHex(restorePayload, 3)} | ${toHex(restoredReply.data, 4)}`,
+    };
   });
-  return {
-    ok: true,
-    summary: `A3-06 Polling rate written (wireless=${wirelessHz}Hz, wired=${Math.min(1000, wiredHz)}Hz, 300ms settle OK).`,
-    hex: toHex(payload, 4),
-  };
 }
 
 export async function runAerox3FlashSaveTest(
