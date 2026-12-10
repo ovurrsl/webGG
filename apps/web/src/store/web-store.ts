@@ -3,6 +3,7 @@ import {
   type AuditLogRecord,
   ChannelGate,
   type ConnectionMode,
+  DEFAULT_AEROX5_BUTTON_SLOTS,
   type DeviceFamilyId,
   type DeviceShadowStateRecord,
   diffSchema19Profiles,
@@ -34,6 +35,7 @@ import {
   createDeviceDriver,
   DEFAULT_AEROX3_RGB,
   DEFAULT_AEROX3_STAGES,
+  DEFAULT_AEROX5_STAGES,
   DEFAULT_QCK_PRISM_RGB,
   type DecodedSchema19KeyState,
   type DpiStage,
@@ -561,6 +563,21 @@ function defaultShadowFor(
       pollingWirelessHz: 1000,
       pollingWiredHz: 1000,
       rgbZones: DEFAULT_QCK_PRISM_RGB,
+      updatedAtUtc: new Date().toISOString(),
+    };
+  }
+  if (snapFamily === "mouse-aerox5-wireless") {
+    return {
+      logicalId,
+      deviceFamily: snapFamily,
+      firstWriteConfirmed: false,
+      confirmedAtUtc: null,
+      dpiStages: DEFAULT_AEROX5_STAGES,
+      activeDpiIndex: 1,
+      pollingWirelessHz: 1000,
+      pollingWiredHz: 1000,
+      rgbZones: DEFAULT_AEROX3_RGB,
+      buttonSlots: DEFAULT_AEROX5_BUTTON_SLOTS,
       updatedAtUtc: new Date().toISOString(),
     };
   }
@@ -1099,7 +1116,23 @@ export const useWebStore = create<WebAppState>((set, get) => {
     ) {
       const existingShadow = await localStore.getDeviceShadow(logicalId);
       if (!rt.mouseShadow) {
-        rt.mouseShadow = existingShadow ?? defaultShadowFor(logicalId, family);
+        const seeded = existingShadow ?? defaultShadowFor(logicalId, family);
+        if (family === "mouse-aerox5-wireless") {
+          const validRates = new Set([1000, 500, 250, 125]);
+          rt.mouseShadow = {
+            ...seeded,
+            pollingWirelessHz: validRates.has(seeded.pollingWirelessHz)
+              ? seeded.pollingWirelessHz
+              : 1000,
+            pollingWiredHz: validRates.has(seeded.pollingWiredHz) ? seeded.pollingWiredHz : 1000,
+            buttonSlots:
+              seeded.buttonSlots && seeded.buttonSlots.length === 11
+                ? seeded.buttonSlots
+                : DEFAULT_AEROX5_BUTTON_SLOTS,
+          };
+        } else {
+          rt.mouseShadow = seeded;
+        }
       }
       rt.battery = await driver.readBattery().catch(() => null);
       const isSleeping = rt.battery?.connectionState === "connected_sleeping";

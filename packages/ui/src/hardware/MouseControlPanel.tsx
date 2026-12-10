@@ -248,24 +248,29 @@ export function MouseControlPanel({
                     </label>
                   )}
 
-                  <label htmlFor={lodId} className="inline-flex items-center gap-1.5 font-semibold">
-                    <span>{translate(locale, "web.mouseLodLabel")}:</span>
-                    <select
-                      id={lodId}
-                      aria-label={translate(locale, "web.mouseLodLabel")}
-                      className="webgg-btn px-2 py-1"
-                      value={currentLod}
-                      onChange={(e) => {
-                        const nextLod = Number(e.target.value);
-                        const updated = dpiStages.map((s) => ({ ...s, lod: nextLod }));
-                        runWithGate(() => onWriteDpiStages(updated, activeDpiIndex));
-                      }}
+                  {allowVariableStages && (
+                    <label
+                      htmlFor={lodId}
+                      className="inline-flex items-center gap-1.5 font-semibold"
                     >
-                      <option value={0}>{translate(locale, "web.mouseLodLow")}</option>
-                      <option value={1}>{translate(locale, "web.mouseLodMedium")}</option>
-                      <option value={2}>{translate(locale, "web.mouseLodHigh")}</option>
-                    </select>
-                  </label>
+                      <span>{translate(locale, "web.mouseLodLabel")}:</span>
+                      <select
+                        id={lodId}
+                        aria-label={translate(locale, "web.mouseLodLabel")}
+                        className="webgg-btn px-2 py-1"
+                        value={currentLod}
+                        onChange={(e) => {
+                          const nextLod = Number(e.target.value);
+                          const updated = dpiStages.map((s) => ({ ...s, lod: nextLod }));
+                          runWithGate(() => onWriteDpiStages(updated, activeDpiIndex));
+                        }}
+                      >
+                        <option value={0}>{translate(locale, "web.mouseLodLow")}</option>
+                        <option value={1}>{translate(locale, "web.mouseLodMedium")}</option>
+                        <option value={2}>{translate(locale, "web.mouseLodHigh")}</option>
+                      </select>
+                    </label>
+                  )}
 
                   {allowVariableStages && dpiStages.length < 5 && (
                     <button

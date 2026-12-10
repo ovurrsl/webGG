@@ -30,6 +30,7 @@ import {
   DEFAULT_AEROX5_STAGES,
   DeviceSleepError,
   decodeSchema19Profile,
+  encodeTrueMoveAirCpiByte,
   ISO_UK_TKL_88_KEYS,
   isSleepNackError,
   NovaProDriver,
@@ -674,7 +675,29 @@ describe("Clean-Room @webgg/drivers contracts", () => {
     expect(a5Mock.sentOutputs[4]?.payload.slice(0, 6)).toEqual(
       new Uint8Array([0x66, 0x01, 0x00, 10, 20, 30]),
     );
-    expect(a5Mock.sentOutputs.map((o) => o.payload[0])).toEqual([
+    await a5.writeDpiStages(DEFAULT_AEROX5_STAGES, 1);
+    expect(encodeTrueMoveAirCpiByte(100)).toBe(0x00);
+    expect(encodeTrueMoveAirCpiByte(400)).toBe(0x04);
+    expect(encodeTrueMoveAirCpiByte(800)).toBe(0x09);
+    expect(encodeTrueMoveAirCpiByte(1600)).toBe(0x12);
+    expect(encodeTrueMoveAirCpiByte(3200)).toBe(0x26);
+    expect(encodeTrueMoveAirCpiByte(18000)).toBe(0xd6);
+    expect(a5Mock.sentOutputs[6]?.payload.slice(0, 8)).toEqual(
+      new Uint8Array([0x6d, 5, 1, 0x04, 0x09, 0x12, 0x1b, 0x26]),
+    );
+    a5Mock.setAutoResponder((report, emit) => {
+      if (report.kind === "output" && report.payload[0] === 0xd0) {
+        emit(0x00, new Uint8Array([0xd0, 0x32, 0x2e, 0x31, 0x2e, 0x30]));
+      }
+    });
+    expect(await a5.readFirmware()).toBe("2.1.0");
+    a5Mock.setAutoResponder((report, emit) => {
+      if (report.kind === "output" && report.payload[0] === 0xd0) {
+        emit(0x00, new Uint8Array([0x40, 0xff]));
+      }
+    });
+    expect(await a5.readFirmware()).toBeNull();
+    expect(a5Mock.sentOutputs.slice(0, 6).map((o) => o.payload[0])).toEqual([
       0x6a, 0x63, 0x69, 0x62, 0x66, 0x67,
     ]);
 

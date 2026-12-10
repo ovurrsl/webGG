@@ -808,4 +808,67 @@ describe("@webgg/ui WCAG AA accessibility & strict zero-inline-style CSP complia
     fireEvent.click(screen.getByRole("button", { name: /Bölge 1'i İki Tarafa Eşitle/i }));
     expect(onApplyStaticRgb).toHaveBeenCalledWith({ r: 255, g: 82, b: 0 });
   });
+
+  it("hides unsupported LOD selector on Aerox 5 Wireless while preserving it on Aerox 3 Gen 2", () => {
+    const a5 = render(
+      <WebGGStage theme="dark" accent="cyan">
+        <MouseControlPanel
+          locale="tr"
+          displayName="Aerox 5 Wireless"
+          firmware={null}
+          battery={null}
+          firstWriteConfirmed={true}
+          requiresFirstWriteConfirm={false}
+          allowVariableStages={false}
+          minDpi={100}
+          maxDpi={18000}
+          supportedWirelessRatesHz={[1000, 500, 250, 125]}
+          supportedWiredRatesHz={[1000, 500, 250, 125]}
+          dpiStages={DEFAULT_AEROX3_STAGES}
+          activeDpiIndex={1}
+          pollingWirelessHz={1000}
+          pollingWiredHz={1000}
+          rgbZones={DEFAULT_AEROX3_RGB}
+          buttonSlots={DEFAULT_AEROX5_BUTTON_SLOTS}
+          onConfirmFirstWrite={() => undefined}
+          onWriteDpiStages={() => undefined}
+          onWritePollingRate={() => undefined}
+          onWriteRgbZones={() => undefined}
+          onCommitFlash={() => undefined}
+        />
+      </WebGGStage>,
+    );
+    expect(screen.queryByLabelText(/Kalkış Mesafesi \(LOD\)/i)).toBeNull();
+    a5.unmount();
+
+    render(
+      <WebGGStage theme="dark" accent="cyan">
+        <MouseControlPanel
+          locale="tr"
+          displayName="Aerox 3 Wireless Gen 2"
+          firmware="1.0.0"
+          battery={null}
+          firstWriteConfirmed={true}
+          requiresFirstWriteConfirm={false}
+          allowVariableStages={true}
+          minDpi={100}
+          maxDpi={26000}
+          supportedWirelessRatesHz={[4000, 2000, 1000]}
+          supportedWiredRatesHz={[1000, 500]}
+          dpiStages={DEFAULT_AEROX3_STAGES}
+          activeDpiIndex={1}
+          pollingWirelessHz={4000}
+          pollingWiredHz={1000}
+          rgbZones={DEFAULT_AEROX3_RGB}
+          buttonSlots={[]}
+          onConfirmFirstWrite={() => undefined}
+          onWriteDpiStages={() => undefined}
+          onWritePollingRate={() => undefined}
+          onWriteRgbZones={() => undefined}
+          onCommitFlash={() => undefined}
+        />
+      </WebGGStage>,
+    );
+    expect(screen.getByLabelText(/Kalkış Mesafesi \(LOD\)/i)).toBeTruthy();
+  });
 });
