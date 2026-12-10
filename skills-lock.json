@@ -1,6 +1,12 @@
 {
   "version": 1,
   "skills": {
+    "frontend-design": {
+      "source": "anthropics/skills",
+      "sourceType": "github",
+      "skillPath": "skills/frontend-design/SKILL.md",
+      "computedHash": "106acf230014cbb43ca34e6410371321b56ca742f9ee0442e8ec05bf02eb0384"
+    },
     "heroui-migration": {
       "source": "heroui-inc/heroui",
       "sourceType": "github",
@@ -24,6 +30,12 @@
       "sourceType": "github",
       "skillPath": "skills/heroui-theming/SKILL.md",
       "computedHash": "fa654da8ff617420e6f84afea3a66ae20f2177303aa35fb97c0736cb2cba2ea8"
+    },
+    "ui-design-review": {
+      "source": "mastepanoski/claude-skills",
+      "sourceType": "github",
+      "skillPath": "skills/ui-design-review/SKILL.md",
+      "computedHash": "66f9d1fb205bb74b3d6742268f3ace5509ee00432e659cb87870caad4128e685"
     }
   }
 }

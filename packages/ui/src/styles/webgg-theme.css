@@ -1,3 +1,4 @@
+@import "@fontsource-variable/archivo/wdth.css";
 @import "tailwindcss";
 @import "@heroui/styles";
 
@@ -17,7 +18,7 @@
     --surface-tertiary-foreground: var(--foreground);
     --overlay: #ffffff;
     --overlay-foreground: var(--foreground);
-    --muted: oklch(0.43 0.025 275);
+    --muted: oklch(0.42 0.025 275);
     --default: oklch(0.92 0.015 275);
     --default-foreground: var(--foreground);
     --field-background: rgba(255, 255, 255, 0.88);
@@ -34,16 +35,16 @@
     --foreground: oklch(0.97 0.008 280);
     --surface: rgba(16, 16, 30, 0.72);
     --surface-foreground: var(--foreground);
-    --surface-secondary: rgba(9, 9, 20, 0.72);
+    --surface-secondary: rgba(9, 9, 20, 0.74);
     --surface-secondary-foreground: var(--foreground);
     --surface-tertiary: rgba(26, 26, 44, 0.82);
     --surface-tertiary-foreground: var(--foreground);
     --overlay: #161529;
     --overlay-foreground: var(--foreground);
-    --muted: oklch(0.77 0.02 280);
+    --muted: oklch(0.79 0.02 280);
     --default: rgba(255, 255, 255, 0.1);
     --default-foreground: var(--foreground);
-    --field-background: rgba(9, 9, 20, 0.74);
+    --field-background: rgba(9, 9, 20, 0.76);
     --field-foreground: var(--foreground);
     --border: rgba(255, 255, 255, 0.13);
     --separator: rgba(255, 255, 255, 0.1);
@@ -84,11 +85,13 @@
 }
 
 @layer components {
-  /* Cosmic indigo ambient stage inspired by v3 Cam */
+  /* Cosmic indigo ambient stage inspired by Claude v3 Cam 16:9 */
   .webgg-cam-stage {
     position: relative;
     overflow-x: clip;
+    font-family: "Archivo Variable", system-ui, -apple-system, sans-serif;
     font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
     background:
       radial-gradient(
         120% 90% at 55% 24%,
@@ -121,9 +124,9 @@
   .dark .webgg-cam-beams,
   [data-theme="dark"] .webgg-cam-beams {
     background:
-      radial-gradient(55% 50% at 80% 6%, rgba(94, 92, 230, 0.48), transparent 70%),
-      radial-gradient(45% 50% at 8% 95%, rgba(139, 92, 246, 0.36), transparent 70%),
-      radial-gradient(30% 30% at 96% 88%, rgba(224, 64, 251, 0.18), transparent 70%);
+      radial-gradient(55% 50% at 80% 6%, rgba(94, 92, 230, 0.56), transparent 70%),
+      radial-gradient(45% 50% at 8% 95%, rgba(139, 92, 246, 0.44), transparent 70%),
+      radial-gradient(30% 30% at 96% 88%, rgba(224, 64, 251, 0.2), transparent 70%);
   }
 
   .webgg-cam-arc {
@@ -131,30 +134,25 @@
     border-radius: 50%;
     pointer-events: none;
     z-index: 0;
-    border: 2px solid transparent;
-    filter: blur(1.5px);
+    border: 2.5px solid transparent;
+    filter: blur(1.8px);
   }
 
   .webgg-cam-arc--green {
-    border-top-color: rgba(52, 211, 153, 0.36);
-    border-left-color: rgba(52, 211, 153, 0.14);
+    border-top-color: rgba(52, 211, 153, 0.42);
+    border-left-color: rgba(52, 211, 153, 0.16);
   }
 
   .webgg-cam-arc--cyan {
-    border-right-color: rgba(34, 211, 238, 0.34);
+    border-right-color: rgba(34, 211, 238, 0.4);
     border-top-color: rgba(34, 211, 238, 0.14);
   }
 
-  .webgg-cam-arc--mag {
-    border-left-color: rgba(224, 64, 251, 0.28);
-    border-bottom-color: rgba(224, 64, 251, 0.1);
-  }
-
-  /* HeroUI Card v3 Cam frosted glass material */
+  /* HeroUI Card v3.1 frosted glass panel */
   .card {
     border-radius: 1.5rem;
-    -webkit-backdrop-filter: blur(22px) saturate(160%);
-    backdrop-filter: blur(22px) saturate(160%);
+    -webkit-backdrop-filter: blur(26px) saturate(165%);
+    backdrop-filter: blur(26px) saturate(165%);
     border: 1px solid var(--border);
   }
 
@@ -162,22 +160,22 @@
   [data-theme="dark"] .card {
     background: linear-gradient(
       160deg,
-      rgba(68, 64, 198, 0.28) 0px,
-      rgba(22, 20, 44, 0.76) 84px,
+      rgba(76, 72, 210, 0.44) 0px,
+      rgba(22, 20, 44, 0.76) 86px,
       rgba(14, 13, 28, 0.8) 100%
     );
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.14),
-      0 26px 64px -26px rgba(0, 0, 0, 0.72);
+      0 28px 70px -28px rgba(0, 0, 0, 0.76);
   }
 
   .light .card,
   [data-theme="light"] .card {
     background: linear-gradient(
       160deg,
-      rgba(255, 255, 255, 0.92) 0px,
-      rgba(246, 247, 254, 0.84) 90px,
-      rgba(238, 240, 252, 0.82) 100%
+      rgba(255, 255, 255, 0.94) 0px,
+      rgba(246, 247, 254, 0.86) 90px,
+      rgba(238, 240, 252, 0.84) 100%
     );
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.9),
@@ -192,17 +190,24 @@
     padding: 1px;
     pointer-events: none;
     background: linear-gradient(
-      195deg,
-      rgba(255, 255, 255, 0.32),
-      rgba(255, 255, 255, 0.07) 38%,
-      rgba(255, 255, 255, 0.04) 64%,
-      color-mix(in oklch, var(--accent) 55%, transparent) 100%
+      200deg,
+      rgba(255, 255, 255, 0.4),
+      rgba(255, 255, 255, 0.08) 38%,
+      rgba(255, 255, 255, 0.04) 60%,
+      rgba(124, 122, 250, 0.82) 100%
     );
     -webkit-mask:
       linear-gradient(#000 0 0) content-box,
       linear-gradient(#000 0 0);
     -webkit-mask-composite: xor;
     mask-composite: exclude;
+  }
+
+  .card.webgg-glass-hl {
+    box-shadow:
+      0 0 0 2px #a9a8ff,
+      0 0 44px -8px rgba(142, 140, 255, 0.72),
+      inset 0 1px 0 rgba(255, 255, 255, 0.18);
   }
 
   .card--secondary {
@@ -229,25 +234,25 @@
     display: none;
   }
 
-  /* Colored inset header band from v3 Cam */
+  /* Colored inset header band (`indigo`, `green`, `cyan`, `violet`, `mag`) */
   .webgg-glass-band {
     --band-hue: #5754dc;
     position: relative;
     overflow: hidden;
-    min-height: 3rem;
-    padding: 0.625rem 1rem;
+    min-height: 2.75rem;
+    padding: 0.5rem 0.9rem;
     border-radius: 1rem;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem;
+    gap: 0.625rem;
     color: #ffffff;
     background: linear-gradient(
       90deg,
       var(--band-hue) 0%,
-      color-mix(in oklab, var(--band-hue) 58%, transparent) 60%,
-      color-mix(in oklab, var(--band-hue) 22%, transparent) 100%
+      color-mix(in oklab, var(--band-hue) 56%, transparent) 58%,
+      color-mix(in oklab, var(--band-hue) 18%, transparent) 100%
     );
   }
 
@@ -256,9 +261,9 @@
     position: absolute;
     right: -28px;
     top: -60%;
-    width: 190px;
+    width: 210px;
     height: 220%;
-    background: radial-gradient(closest-side, rgba(255, 255, 255, 0.28), transparent);
+    background: radial-gradient(closest-side, rgba(255, 255, 255, 0.3), transparent);
     pointer-events: none;
   }
 
@@ -287,7 +292,150 @@
     --band-hue: #a42ec0;
   }
 
-  /* Backlit device hero stage */
+  /* 16:9 Bento Overview grid (4x2 backlit device scenes + right utility rail) */
+  .webgg-ov-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+    align-items: start;
+  }
+
+  @media (min-width: 1280px) {
+    .webgg-ov-grid {
+      grid-template-columns: minmax(0, 1fr) 360px;
+    }
+  }
+
+  .webgg-ov-card {
+    position: relative;
+    min-height: 368px;
+    border-radius: 1.5rem;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 0.625rem;
+    background:
+      radial-gradient(
+        85% 60% at 50% 28%,
+        color-mix(in oklch, var(--accent) 28%, transparent),
+        transparent 72%
+      ),
+      rgba(255, 255, 255, 0.03);
+  }
+
+  .light .webgg-ov-card,
+  [data-theme="light"] .webgg-ov-card {
+    background:
+      radial-gradient(
+        85% 60% at 50% 28%,
+        color-mix(in oklch, var(--accent) 18%, transparent),
+        transparent 72%
+      ),
+      rgba(255, 255, 255, 0.56);
+  }
+
+  .webgg-ov-media {
+    position: absolute;
+    left: 6%;
+    right: 6%;
+    top: 10px;
+    height: 196px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .webgg-ov-dock {
+    position: relative;
+    z-index: 2;
+    border-radius: 1.125rem;
+    padding: 0.75rem 0.875rem;
+    border: 1px solid var(--border);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    backdrop-filter: blur(22px) saturate(160%);
+  }
+
+  .dark .webgg-ov-dock,
+  [data-theme="dark"] .webgg-ov-dock {
+    background: linear-gradient(
+      165deg,
+      rgba(56, 52, 168, 0.34) 0px,
+      rgba(16, 15, 32, 0.84) 70px,
+      rgba(12, 11, 24, 0.9) 100%
+    );
+  }
+
+  .light .webgg-ov-dock,
+  [data-theme="light"] .webgg-ov-dock {
+    background: rgba(255, 255, 255, 0.86);
+  }
+
+  /* 3-column 16:9 Studio Center Stage (Fare, Kulaklik, Arena 9) */
+  .webgg-studio-stage {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.125rem;
+    align-items: start;
+  }
+
+  @media (min-width: 1280px) {
+    .webgg-studio-stage {
+      grid-template-columns: minmax(0, 360px) minmax(0, 1fr) minmax(0, 360px);
+    }
+  }
+
+  .webgg-stage-left,
+  .webgg-stage-right {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+  }
+
+  .webgg-stage-center {
+    position: relative;
+    z-index: 1;
+    min-height: 440px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem 0.5rem;
+  }
+
+  @media (min-width: 1536px) {
+    .webgg-stage-left {
+      margin-right: -1.75rem;
+    }
+    .webgg-stage-right {
+      margin-left: -1.75rem;
+    }
+    .webgg-stage-center {
+      min-height: 540px;
+    }
+  }
+
+  /* 3-column Keyboard 16:9 Grid matching Claude 20:36 Klavye */
+  .webgg-kb-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
+  }
+
+  @media (min-width: 1280px) {
+    .webgg-kb-grid {
+      grid-template-columns: minmax(0, 355px) minmax(0, 1fr) minmax(0, 325px);
+    }
+  }
+
+  /* Backlit radial core, conic arc, contour lines, and floating hero art */
   .webgg-hero-stage {
     position: relative;
     overflow: hidden;
@@ -319,15 +467,15 @@
   .webgg-hero-core {
     position: absolute;
     left: 50%;
-    top: 48%;
-    width: 420px;
-    height: 320px;
+    top: 46%;
+    width: 540px;
+    height: 420px;
     transform: translate(-50%, -50%);
     pointer-events: none;
     background: radial-gradient(
       closest-side,
-      rgba(94, 92, 230, 0.56),
-      rgba(139, 92, 246, 0.24) 48%,
+      rgba(94, 92, 230, 0.58),
+      rgba(139, 92, 246, 0.25) 48%,
       transparent 76%
     );
   }
@@ -335,41 +483,99 @@
   .webgg-hero-ring {
     position: absolute;
     left: 50%;
-    top: 50%;
-    width: 300px;
-    height: 300px;
+    top: 46%;
+    width: 420px;
+    height: 420px;
     transform: translate(-50%, -50%);
     border-radius: 50%;
     pointer-events: none;
     background: conic-gradient(
       from 110deg,
       transparent 0 8%,
-      rgba(34, 211, 238, 0.75) 18%,
-      rgba(94, 92, 230, 0.75) 30%,
+      rgba(34, 211, 238, 0.8) 18%,
+      rgba(94, 92, 230, 0.8) 30%,
       rgba(224, 64, 251, 0.75) 40%,
       transparent 54%,
       transparent 100%
     );
     -webkit-mask: radial-gradient(
       closest-side,
-      transparent 78%,
-      #000 84%,
+      transparent 79%,
+      #000 85%,
       #000 89%,
-      transparent 96%
+      transparent 95%
     );
-    mask: radial-gradient(closest-side, transparent 78%, #000 84%, #000 89%, transparent 96%);
-    filter: blur(5px);
-    opacity: 0.75;
+    mask: radial-gradient(closest-side, transparent 79%, #000 85%, #000 89%, transparent 95%);
+    filter: blur(6px);
+    opacity: 0.82;
+  }
+
+  .webgg-stage-contour {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: min(94%, 480px);
+    height: auto;
+    pointer-events: none;
+    opacity: 0.72;
+  }
+
+  .webgg-stage-contour path {
+    fill: none;
+    stroke: rgba(200, 200, 255, 0.12);
+    stroke-width: 1.2;
+  }
+
+  .light .webgg-stage-contour path,
+  [data-theme="light"] .webgg-stage-contour path {
+    stroke: rgba(87, 84, 220, 0.16);
   }
 
   .webgg-hero-prod {
     position: relative;
     z-index: 1;
-    filter: drop-shadow(0 20px 34px rgba(0, 0, 0, 0.52))
-      drop-shadow(0 0 28px rgba(94, 92, 230, 0.34));
+    filter: drop-shadow(0 30px 44px rgba(0, 0, 0, 0.62))
+      drop-shadow(0 0 34px rgba(94, 92, 230, 0.34));
   }
 
-  /* Two-part compatibility pill */
+  /* Spatial HUD callout tags (CPI, TUŞLAR, RAPORLAMA, RAPID TRIGGER, ANC, EQ...) */
+  .webgg-callout-btn {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    min-height: 2.25rem;
+    padding: 0 0.75rem;
+    border-radius: 0.5rem;
+    border: 2px solid #7472f5;
+    background: rgba(10, 10, 20, 0.84);
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    cursor: pointer;
+    transition:
+      background-color 150ms,
+      border-color 150ms;
+  }
+
+  .light .webgg-callout-btn,
+  [data-theme="light"] .webgg-callout-btn {
+    background: rgba(255, 255, 255, 0.92);
+    color: #1c1a3a;
+  }
+
+  .webgg-callout-btn:hover,
+  .webgg-callout-btn[data-active="true"],
+  .webgg-callout-btn[aria-pressed="true"] {
+    background: #5e5ce6;
+    border-color: #b9b8ff;
+    color: #ffffff;
+  }
+
+  /* Two-part compatibility pill (`✓ UYUMLU | Tüm Apex Pro cihazları`) */
   .webgg-compat-pill {
     display: inline-flex;
     align-items: center;
@@ -402,7 +608,6 @@
     border: 1px solid var(--border);
   }
 
-  /* Bento device card visual header */
   .webgg-device-showcase {
     position: relative;
     border-radius: 1.125rem;
@@ -417,12 +622,47 @@
       var(--surface-secondary);
   }
 
-  /* Orange polling oscilloscope & switch depth travel meter */
   .webgg-osc-box {
     border-radius: 0.875rem;
     background: rgba(6, 6, 14, 0.78);
     border: 1px solid rgba(255, 255, 255, 0.12);
     overflow: hidden;
+  }
+
+  /* Bottom CANLI PROFİL dock (non-overlapping in normal page flow) */
+  .webgg-dock-bar {
+    border-radius: 1.375rem;
+    padding: 0.5rem 0.75rem 0.5rem 1rem;
+    border: 1px solid var(--border);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    backdrop-filter: blur(22px) saturate(160%);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .dark .webgg-dock-bar,
+  [data-theme="dark"] .webgg-dock-bar {
+    background: linear-gradient(160deg, rgba(76, 72, 210, 0.34) 0px, rgba(18, 17, 34, 0.84) 75px);
+  }
+
+  .light .webgg-dock-bar,
+  [data-theme="light"] .webgg-dock-bar {
+    background: rgba(255, 255, 255, 0.88);
+  }
+
+  .webgg-cover-fps {
+    background: conic-gradient(from 210deg at 30% 70%, #5e5ce6, #e040fb, #22d3ee, #5e5ce6);
+  }
+
+  .webgg-cover-work {
+    background: repeating-linear-gradient(45deg, #22d3ee 0 6px, #0d3c48 6px 14px);
+  }
+
+  .webgg-cover-silent {
+    background: linear-gradient(160deg, #8b5cf6, #1f1240);
   }
 }
 
@@ -503,37 +743,37 @@
 .key-u-1 {
   flex: 1 1 0%;
   min-width: 36px;
-  height: 42px;
+  height: 40px;
 }
 .key-u-125 {
   flex: 1.25 1 0%;
   min-width: 45px;
-  height: 42px;
+  height: 40px;
 }
 .key-u-15 {
   flex: 1.5 1 0%;
   min-width: 54px;
-  height: 42px;
+  height: 40px;
 }
 .key-u-175 {
   flex: 1.75 1 0%;
   min-width: 63px;
-  height: 42px;
+  height: 40px;
 }
 .key-u-2 {
   flex: 2 1 0%;
   min-width: 72px;
-  height: 42px;
+  height: 40px;
 }
 .key-u-275 {
   flex: 2.75 1 0%;
   min-width: 99px;
-  height: 42px;
+  height: 40px;
 }
 .key-u-625 {
   flex: 6.25 1 0%;
   min-width: 225px;
-  height: 42px;
+  height: 40px;
 }
 
 .gap-u-05 {
@@ -552,7 +792,9 @@
 @media (prefers-reduced-transparency: reduce) {
   .card,
   .webgg-hero-stage,
-  .webgg-compat-pill {
+  .webgg-compat-pill,
+  .webgg-ov-dock,
+  .webgg-dock-bar {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
@@ -560,14 +802,22 @@
   .dark .card,
   [data-theme="dark"] .card,
   .dark .webgg-hero-stage,
-  [data-theme="dark"] .webgg-hero-stage {
+  [data-theme="dark"] .webgg-hero-stage,
+  .dark .webgg-ov-dock,
+  [data-theme="dark"] .webgg-ov-dock,
+  .dark .webgg-dock-bar,
+  [data-theme="dark"] .webgg-dock-bar {
     background: #17162a;
   }
 
   .light .card,
   [data-theme="light"] .card,
   .light .webgg-hero-stage,
-  [data-theme="light"] .webgg-hero-stage {
+  [data-theme="light"] .webgg-hero-stage,
+  .light .webgg-ov-dock,
+  [data-theme="light"] .webgg-ov-dock,
+  .light .webgg-dock-bar,
+  [data-theme="light"] .webgg-dock-bar {
     background: #ffffff;
   }
 }

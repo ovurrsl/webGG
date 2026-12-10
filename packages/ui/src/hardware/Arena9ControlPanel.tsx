@@ -1,11 +1,11 @@
-import { Button, Card, Chip, Label, Slider, Surface } from "@heroui/react";
+import { Button, Card, Chip, Label, Separator, Slider, Surface } from "@heroui/react";
 import type { Locale } from "@webgg/core";
 import type { Arena9Status, RgbColor } from "@webgg/drivers";
 import { AudioWaveform, Monitor, Palette, Speaker } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
+  DeviceProductImage,
   GlassBandHeader,
-  HardwareHeroBanner,
   HeroSlider,
   StatusPill,
   StudioTabBar,
@@ -115,6 +115,7 @@ export function Arena9ControlPanel({
   onSaveOnboard,
 }: Arena9ControlPanelProps) {
   const [activeTab, setActiveTab] = useState<Arena9StudioTabId>("audio");
+  const [focusZone, setFocusZone] = useState<"surround" | "eq">("surround");
   const [localOledBright, setLocalOledBright] = useState(status.oledBrightness);
   const [localOledDim, setLocalOledDim] = useState(status.oledDimTimeout);
   const [localLightingIdle, setLocalLightingIdle] = useState(status.lightingIdleTimeout);
@@ -147,31 +148,43 @@ export function Arena9ControlPanel({
       aria-label={locale === "tr" ? "Arena 9 Ses & RGB Stüdyosu" : "Arena 9 Audio & RGB Studio"}
       className="space-y-4"
     >
-      <HardwareHeroBanner
-        family="audio-arena-9"
-        category="speaker"
-        displayName="Arena 9"
-        subtitle={`${locale === "tr" ? "Sürüm" : "FW"}: ${status.firmware ?? "2.7.11"} · Surround: ${
-          status.surroundUpmix ? "5.1 Upmix" : "2.0"
-        }`}
-        badges={
-          <>
-            <Chip size="sm" variant="secondary" color="default">
-              <Speaker className="h-3 w-3" aria-hidden="true" />
-              <Chip.Label>{locale === "tr" ? "Hoparlör 5.1" : "5.1 Speaker"}</Chip.Label>
-            </Chip>
-            <StatusPill tone="ok">Stage 3 · Live HID (0x1A05)</StatusPill>
-          </>
-        }
-        actions={
-          <Button size="sm" variant="primary" onPress={onSaveOnboard}>
-            {locale === "tr" ? "Donanıma Kaydet (0x09)" : "Save Onboard (0x09)"}
-          </Button>
-        }
-      />
+      <Card className="card--secondary p-1">
+        <Card.Content className="px-3 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-3 w-full">
+            <div className="flex flex-wrap items-center gap-3 min-w-0">
+              <DeviceProductImage
+                family="audio-arena-9"
+                category="speaker"
+                displayName="Arena 9"
+                sizeClass="h-10 w-10 shrink-0"
+                variant="framed"
+              />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-base sm:text-lg font-bold tracking-tight truncate">
+                    Arena 9
+                  </h2>
+                  <Chip size="sm" variant="secondary" color="default">
+                    <Speaker className="h-3 w-3" aria-hidden="true" />
+                    <Chip.Label>{locale === "tr" ? "Hoparlör 5.1" : "5.1 Speaker"}</Chip.Label>
+                  </Chip>
+                  <StatusPill tone="ok">Stage 3 · Live HID (0x1A05)</StatusPill>
+                </div>
+                <p className="text-xs text-muted truncate">
+                  {`${locale === "tr" ? "Sürüm" : "FW"}: ${status.firmware ?? "2.7.11"} · Surround: ${
+                    status.surroundUpmix ? "5.1 Upmix" : "2.0"
+                  }`}
+                </p>
+              </div>
+            </div>
 
-      <Card className="p-1">
-        <Card.Content>
+            <Button size="sm" variant="primary" onPress={onSaveOnboard}>
+              {locale === "tr" ? "Donanıma Kaydet (0x09)" : "Save Onboard (0x09)"}
+            </Button>
+          </div>
+        </Card.Content>
+        <Separator />
+        <Card.Content className="px-3 py-1.5">
           <StudioTabBar
             ariaLabel={locale === "tr" ? "Arena 9 Stüdyo Sekmeleri" : "Arena 9 Studio Tabs"}
             tabs={tabs}
@@ -182,125 +195,207 @@ export function Arena9ControlPanel({
       </Card>
 
       {activeTab === "audio" && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <Card className="lg:col-span-2 p-1">
-            <GlassBandHeader
-              tone="cyan"
-              icon={<AudioWaveform className="h-4 w-4 text-white" aria-hidden="true" />}
-              title={
-                locale === "tr"
-                  ? "10-Bant Arena 9 EQ (-10..+10 dB)"
-                  : "10-Band Arena 9 EQ (-10..+10 dB)"
-              }
-              actions={
+        <div className="webgg-studio-stage">
+          <div className="webgg-stage-left">
+            <Card
+              className={focusZone === "surround" ? "p-1 text-xs webgg-glass-hl" : "p-1 text-xs"}
+            >
+              <GlassBandHeader
+                tone="indigo"
+                icon={<Speaker className="h-4 w-4 text-white" aria-hidden="true" />}
+                title={
+                  locale === "tr"
+                    ? "Surround 5.1 & Kanal Seviyeleri"
+                    : "Surround 5.1 & Channel Trim"
+                }
+              />
+              <Card.Content className="space-y-3 pt-3">
                 <div className="flex flex-wrap gap-1.5">
-                  {ARENA9_EQ_PRESETS.map((name, idx) => (
-                    <Button
-                      key={name}
-                      size="sm"
-                      variant={status.eqPreset === idx ? "primary" : "secondary"}
-                      onPress={() => onSetEqPreset(idx)}
-                    >
-                      {name}
-                    </Button>
-                  ))}
+                  <Button
+                    size="sm"
+                    variant={!status.surroundUpmix ? "primary" : "secondary"}
+                    onPress={() => onSetSurroundUpmix(false)}
+                  >
+                    2.0 Stereo (0x51 0x00)
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={status.surroundUpmix ? "primary" : "secondary"}
+                    onPress={() => onSetSurroundUpmix(true)}
+                  >
+                    5.1 Upmix (0x51 0x01)
+                  </Button>
                 </div>
-              }
-            />
-
-            <Card.Content className="pt-3">
-              <div className="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-2 text-center text-xs">
-                {EQ_LABELS.map((freq, idx) => {
-                  const db = status.eqBandsDb[idx] ?? 0;
-                  return (
-                    <Surface
-                      key={freq}
-                      variant="secondary"
-                      className="p-2.5 rounded-2xl border border-border space-y-2"
-                    >
-                      <Slider
-                        value={db}
-                        minValue={-10}
-                        maxValue={10}
-                        step={1}
-                        aria-label={`Arena EQ ${freq} Hz`}
-                        onChange={(nextVal) => {
-                          const numeric = typeof nextVal === "number" ? nextVal : (nextVal[0] ?? 0);
-                          const next = [...status.eqBandsDb];
-                          next[idx] = numeric;
-                          onChangeEqBands(next);
-                        }}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {SURROUND_CHANNEL_LABELS.map((ch, idx) => {
+                    const val = status.surroundChannels[idx] ?? 100;
+                    return (
+                      <Surface
+                        key={ch.en}
+                        variant="secondary"
+                        className="p-2.5 rounded-2xl border border-border"
                       >
-                        <Label className="font-mono text-[11px] font-bold tabular-nums">
-                          {db > 0 ? `+${db}` : db}
-                        </Label>
-                        <Slider.Track>
-                          <Slider.Fill />
-                          <Slider.Thumb />
-                        </Slider.Track>
-                      </Slider>
-                      <div className="font-mono text-[11px] text-muted">{freq}</div>
-                    </Surface>
-                  );
-                })}
-              </div>
-            </Card.Content>
-          </Card>
+                        <HeroSlider
+                          label={locale === "tr" ? ch.tr : ch.en}
+                          min={0}
+                          max={100}
+                          step={5}
+                          value={val}
+                          displayValue={`${val}%`}
+                          onChange={(nextVal) => {
+                            const next = [...status.surroundChannels];
+                            next[idx] = nextVal;
+                            onChangeSurroundChannels(next);
+                          }}
+                        />
+                      </Surface>
+                    );
+                  })}
+                </div>
+              </Card.Content>
+            </Card>
+          </div>
 
-          <Card className="lg:col-span-2 p-1 text-xs">
-            <Card.Header className="flex flex-wrap items-center justify-between gap-2">
-              <Card.Title className="inline-flex items-center gap-2 text-sm">
-                <Speaker className="h-4 w-4 text-accent" aria-hidden="true" />
-                {locale === "tr"
-                  ? "Surround 5.1 & Kanal Seviyeleri"
-                  : "Surround 5.1 & Channel Trim"}
-              </Card.Title>
-              <div className="flex gap-1.5">
-                <Button
-                  size="sm"
-                  variant={!status.surroundUpmix ? "primary" : "secondary"}
-                  onPress={() => onSetSurroundUpmix(false)}
-                >
-                  2.0 Stereo (0x51 0x00)
-                </Button>
-                <Button
-                  size="sm"
-                  variant={status.surroundUpmix ? "primary" : "secondary"}
-                  onPress={() => onSetSurroundUpmix(true)}
-                >
-                  5.1 Upmix (0x51 0x01)
-                </Button>
-              </div>
-            </Card.Header>
-            <Card.Content>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                {SURROUND_CHANNEL_LABELS.map((ch, idx) => {
-                  const val = status.surroundChannels[idx] ?? 100;
-                  return (
-                    <Surface
-                      key={ch.en}
-                      variant="secondary"
-                      className="p-3 rounded-2xl border border-border"
-                    >
-                      <HeroSlider
-                        label={locale === "tr" ? ch.tr : ch.en}
-                        min={0}
-                        max={100}
-                        step={5}
-                        value={val}
-                        displayValue={`${val}%`}
-                        onChange={(nextVal) => {
-                          const next = [...status.surroundChannels];
-                          next[idx] = nextVal;
-                          onChangeSurroundChannels(next);
-                        }}
-                      />
-                    </Surface>
-                  );
-                })}
-              </div>
-            </Card.Content>
-          </Card>
+          <div className="webgg-stage-center py-4 lg:py-8">
+            <div className="relative flex flex-col items-center justify-center w-full py-6 sm:py-10">
+              <div className="webgg-hero-core" aria-hidden="true" />
+              <div className="webgg-hero-ring" aria-hidden="true" />
+              <svg
+                className="webgg-stage-contour"
+                viewBox="0 0 420 260"
+                fill="none"
+                aria-hidden="true"
+              >
+                <ellipse
+                  cx="210"
+                  cy="148"
+                  rx="178"
+                  ry="68"
+                  stroke="rgba(125,211,252,0.18)"
+                  strokeWidth="1"
+                  strokeDasharray="4 6"
+                />
+                <ellipse
+                  cx="210"
+                  cy="148"
+                  rx="126"
+                  ry="44"
+                  stroke="rgba(124,140,255,0.22)"
+                  strokeWidth="1"
+                />
+              </svg>
+
+              <DeviceProductImage
+                family="audio-arena-9"
+                category="speaker"
+                displayName="Arena 9"
+                sizeClass="h-64 w-64 sm:h-80 sm:w-80 webgg-hero-prod relative z-10"
+                variant="floating"
+              />
+            </div>
+
+            <div className="relative z-10 flex flex-wrap items-center justify-center gap-2 mt-2">
+              <button
+                type="button"
+                className="webgg-callout-btn"
+                data-active={focusZone === "surround" ? "true" : "false"}
+                onClick={() => setFocusZone("surround")}
+              >
+                {status.surroundUpmix ? "5.1 SURROUND" : "2.0 STEREO"}
+              </button>
+              <button
+                type="button"
+                className="webgg-callout-btn"
+                data-active={focusZone === "eq" ? "true" : "false"}
+                onClick={() => setFocusZone("eq")}
+              >
+                EQ · {ARENA9_EQ_PRESETS[status.eqPreset] ?? "Flat"}
+              </button>
+              <button
+                type="button"
+                className="webgg-callout-btn"
+                data-active="false"
+                onClick={() => setActiveTab("rgb")}
+              >
+                4-BÖLGE PRISM RGB
+              </button>
+              <button
+                type="button"
+                className="webgg-callout-btn"
+                data-active="false"
+                onClick={() => setActiveTab("oled")}
+              >
+                OLED & KAYIT
+              </button>
+            </div>
+          </div>
+
+          <div className="webgg-stage-right">
+            <Card className={focusZone === "eq" ? "p-1 webgg-glass-hl" : "p-1"}>
+              <GlassBandHeader
+                tone="cyan"
+                icon={<AudioWaveform className="h-4 w-4 text-white" aria-hidden="true" />}
+                title={
+                  locale === "tr"
+                    ? "10-Bant Arena 9 EQ (-10..+10 dB)"
+                    : "10-Band Arena 9 EQ (-10..+10 dB)"
+                }
+                actions={
+                  <div className="flex flex-wrap gap-1">
+                    {ARENA9_EQ_PRESETS.map((name, idx) => (
+                      <Button
+                        key={name}
+                        size="sm"
+                        variant={status.eqPreset === idx ? "primary" : "secondary"}
+                        onPress={() => onSetEqPreset(idx)}
+                      >
+                        {name}
+                      </Button>
+                    ))}
+                  </div>
+                }
+              />
+
+              <Card.Content className="pt-3">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center text-xs">
+                  {EQ_LABELS.map((freq, idx) => {
+                    const db = status.eqBandsDb[idx] ?? 0;
+                    return (
+                      <Surface
+                        key={freq}
+                        variant="secondary"
+                        className="p-2 rounded-2xl border border-border space-y-1.5"
+                      >
+                        <Slider
+                          value={db}
+                          minValue={-10}
+                          maxValue={10}
+                          step={1}
+                          aria-label={`Arena EQ ${freq} Hz`}
+                          onChange={(nextVal) => {
+                            const numeric =
+                              typeof nextVal === "number" ? nextVal : (nextVal[0] ?? 0);
+                            const next = [...status.eqBandsDb];
+                            next[idx] = numeric;
+                            onChangeEqBands(next);
+                          }}
+                        >
+                          <Label className="font-mono text-[11px] font-bold tabular-nums">
+                            {db > 0 ? `+${db}` : db}
+                          </Label>
+                          <Slider.Track>
+                            <Slider.Fill />
+                            <Slider.Thumb />
+                          </Slider.Track>
+                        </Slider>
+                        <div className="font-mono text-[10px] text-muted">{freq}</div>
+                      </Surface>
+                    );
+                  })}
+                </div>
+              </Card.Content>
+            </Card>
+          </div>
         </div>
       )}
 

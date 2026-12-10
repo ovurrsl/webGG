@@ -24,7 +24,6 @@ import { useState } from "react";
 import {
   DeviceProductImage,
   GlassBandHeader,
-  HardwareHeroBanner,
   HeroSlider,
   HeroSwitch,
   NativeConfirmDialog,
@@ -175,6 +174,7 @@ export function MouseControlPanel({
   onToggleStreaming,
 }: MouseControlPanelProps) {
   const [activeTab, setActiveTab] = useState<MouseStudioTabId>("dpi");
+  const [focusZone, setFocusZone] = useState<"cpi" | "buttons" | "polling" | "lod">("cpi");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<(() => Promise<void> | void) | null>(null);
   const [linkXy, setLinkXy] = useState(true);
@@ -249,50 +249,67 @@ export function MouseControlPanel({
         }}
       />
 
-      <HardwareHeroBanner
-        family={familyId}
-        category="mouse"
-        displayName={displayName}
-        subtitle={
-          isAerox5
-            ? locale === "tr"
-              ? "TrueMove Air (100–18.000 CPI LUT) · 11 Tuş"
-              : "TrueMove Air (100–18,000 CPI LUT) · 11 Buttons"
-            : locale === "tr"
-              ? "TrueMove Air 4K (100–26.000 DPI) · 4000 Hz"
-              : "TrueMove Air 4K (100–26,000 DPI) · 4000 Hz"
-        }
-        compatBadge={locale === "tr" ? "SENSÖR" : "SENSOR"}
-        compatLabel={isAerox5 ? "TrueMove Air" : "TrueMove Air 4K"}
-        badges={
-          <>
-            {firmware && firmware !== "—" && (
-              <Chip size="sm" variant="tertiary" color="default">
-                <Chip.Label className="font-mono tabular-nums">FW {firmware}</Chip.Label>
-              </Chip>
-            )}
-            {battery && (battery.percent !== null || battery.isCharging) && (
-              <StatusPill tone={battery.isCharging ? "ok" : "neutral"}>
-                {battery.percent !== null
-                  ? `${locale === "tr" ? `%${battery.percent}` : `${battery.percent}%`}${battery.isCharging ? " ⚡" : ""}`
-                  : `${translate(locale, "web.chargingLabel")} ⚡`}
-              </StatusPill>
-            )}
-            {!requiresFirstWriteConfirm ? (
-              <StatusPill tone="ok">{translate(locale, "web.hardwareReadBadge")}</StatusPill>
-            ) : (
-              <StatusPill tone={firstWriteConfirmed ? "local" : "warn"}>
-                {firstWriteConfirmed
-                  ? translate(locale, "web.localShadowBadge")
-                  : translate(locale, "web.needsConfirmBadge")}
-              </StatusPill>
-            )}
-          </>
-        }
-      />
+      <Card className="card--secondary p-1">
+        <Card.Content className="px-3 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-3 w-full">
+            <div className="flex flex-wrap items-center gap-3 min-w-0">
+              <DeviceProductImage
+                family={familyId}
+                category="mouse"
+                displayName={displayName}
+                sizeClass="h-10 w-10 shrink-0"
+                variant="framed"
+              />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-base sm:text-lg font-bold tracking-tight truncate">
+                    {displayName}
+                  </h2>
+                  <Chip size="sm" variant="soft" color="accent">
+                    <Chip.Label className="font-mono text-[10px] font-semibold">
+                      {isAerox5 ? "TrueMove Air" : "TrueMove Air 4K"}
+                    </Chip.Label>
+                  </Chip>
+                </div>
+                <p className="text-xs text-muted truncate">
+                  {isAerox5
+                    ? locale === "tr"
+                      ? "TrueMove Air (100–18.000 CPI LUT) · 11 Tuş"
+                      : "TrueMove Air (100–18,000 CPI LUT) · 11 Buttons"
+                    : locale === "tr"
+                      ? "TrueMove Air 4K (100–26.000 DPI) · 4000 Hz"
+                      : "TrueMove Air 4K (100–26,000 DPI) · 4000 Hz"}
+                </p>
+              </div>
+            </div>
 
-      <Card className="p-1">
-        <Card.Content>
+            <div className="flex flex-wrap items-center gap-2">
+              {firmware && firmware !== "—" && (
+                <Chip size="sm" variant="tertiary" color="default">
+                  <Chip.Label className="font-mono tabular-nums">FW {firmware}</Chip.Label>
+                </Chip>
+              )}
+              {battery && (battery.percent !== null || battery.isCharging) && (
+                <StatusPill tone={battery.isCharging ? "ok" : "neutral"}>
+                  {battery.percent !== null
+                    ? `${locale === "tr" ? `%${battery.percent}` : `${battery.percent}%`}${battery.isCharging ? " ⚡" : ""}`
+                    : `${translate(locale, "web.chargingLabel")} ⚡`}
+                </StatusPill>
+              )}
+              {!requiresFirstWriteConfirm ? (
+                <StatusPill tone="ok">{translate(locale, "web.hardwareReadBadge")}</StatusPill>
+              ) : (
+                <StatusPill tone={firstWriteConfirmed ? "local" : "warn"}>
+                  {firstWriteConfirmed
+                    ? translate(locale, "web.localShadowBadge")
+                    : translate(locale, "web.needsConfirmBadge")}
+                </StatusPill>
+              )}
+            </div>
+          </div>
+        </Card.Content>
+        <Separator />
+        <Card.Content className="px-3 py-1.5">
           <StudioTabBar
             ariaLabel={locale === "tr" ? "Fare Stüdyo Sekmeleri" : "Mouse Studio Tabs"}
             tabs={tabs}
@@ -303,9 +320,11 @@ export function MouseControlPanel({
       </Card>
 
       {activeTab === "dpi" && (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-          <div className="xl:col-span-4 space-y-4">
-            <Card className="p-1">
+        <div className="webgg-studio-stage">
+          <div className="webgg-stage-left">
+            <Card
+              className={focusZone === "cpi" || focusZone === "lod" ? "p-1 webgg-glass-hl" : "p-1"}
+            >
               <GlassBandHeader
                 tone="indigo"
                 icon={<SlidersHorizontal className="h-4 w-4 text-white" aria-hidden="true" />}
@@ -509,7 +528,9 @@ export function MouseControlPanel({
               </Card.Content>
             </Card>
 
-            <Card className="p-1 text-xs">
+            <Card
+              className={focusZone === "buttons" ? "p-1 text-xs webgg-glass-hl" : "p-1 text-xs"}
+            >
               <GlassBandHeader
                 tone="cyan"
                 icon={<MousePointerClick className="h-4 w-4 text-white" aria-hidden="true" />}
@@ -537,66 +558,113 @@ export function MouseControlPanel({
             </Card>
           </div>
 
-          <div className="xl:col-span-4">
-            <Card className="p-1">
-              <Card.Header className="flex flex-row items-center justify-between gap-2">
-                <div>
-                  <Card.Title className="text-base">{displayName}</Card.Title>
-                  <Card.Description className="text-xs">
-                    {isAerox5
-                      ? locale === "tr"
-                        ? "TrueMove Air (100–18.000 CPI LUT)"
-                        : "TrueMove Air (100–18,000 CPI LUT)"
-                      : locale === "tr"
-                        ? "TrueMove Air 4K (100–26.000 DPI)"
-                        : "TrueMove Air 4K (100–26,000 DPI)"}
-                  </Card.Description>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  <Chip size="sm" variant="soft" color="accent">
-                    <Chip.Label className="font-mono">{activeStage?.x ?? 800} CPI</Chip.Label>
-                  </Chip>
-                  <Chip size="sm" variant="soft" color="default">
-                    <Chip.Label className="font-mono">{pollingWirelessHz} Hz</Chip.Label>
-                  </Chip>
-                </div>
-              </Card.Header>
+          <div className="webgg-stage-center py-4 lg:py-8">
+            <div className="relative flex flex-col items-center justify-center w-full py-6 sm:py-10">
+              <div className="webgg-hero-core" aria-hidden="true" />
+              <div className="webgg-hero-ring" aria-hidden="true" />
+              <svg
+                className="webgg-stage-contour"
+                viewBox="0 0 420 260"
+                fill="none"
+                aria-hidden="true"
+              >
+                <ellipse
+                  cx="210"
+                  cy="148"
+                  rx="178"
+                  ry="68"
+                  stroke="rgba(125,211,252,0.18)"
+                  strokeWidth="1"
+                  strokeDasharray="4 6"
+                />
+                <ellipse
+                  cx="210"
+                  cy="148"
+                  rx="126"
+                  ry="44"
+                  stroke="rgba(124,140,255,0.22)"
+                  strokeWidth="1"
+                />
+              </svg>
 
-              <Card.Content className="flex flex-col items-center gap-4">
-                <div className="webgg-device-showcase w-full p-4 flex justify-center">
-                  <DeviceProductImage
-                    family={familyId}
-                    category="mouse"
-                    displayName={displayName}
-                    sizeClass="h-56 w-56 sm:h-64 sm:w-64"
-                    variant="floating"
-                  />
-                </div>
+              <DeviceProductImage
+                family={familyId}
+                category="mouse"
+                displayName={displayName}
+                sizeClass="h-64 w-64 sm:h-80 sm:w-80 webgg-hero-prod relative z-10"
+                variant="floating"
+              />
+            </div>
 
-                <div className="w-full grid grid-cols-3 gap-2 text-center text-xs">
-                  <Surface variant="secondary" className="rounded-xl p-2">
-                    <div className="text-[10px] text-muted">DPI</div>
-                    <div className="font-mono font-bold tabular-nums">
-                      {activeStage ? `${activeStage.x}×${activeStage.y}` : "800×800"}
-                    </div>
-                  </Surface>
-                  <Surface variant="secondary" className="rounded-xl p-2">
-                    <div className="text-[10px] text-muted">
-                      {locale === "tr" ? "Tuş" : "Buttons"}
-                    </div>
-                    <div className="font-mono font-bold">{effectiveSlots.length}</div>
-                  </Surface>
-                  <Surface variant="secondary" className="rounded-xl p-2">
-                    <div className="text-[10px] text-muted">RGB</div>
-                    <div className="font-mono font-bold">3-Zone</div>
-                  </Surface>
+            <div className="relative z-10 flex flex-wrap items-center justify-center gap-2 mt-2">
+              <button
+                type="button"
+                className="webgg-callout-btn"
+                data-active={focusZone === "cpi" ? "true" : "false"}
+                onClick={() => setFocusZone("cpi")}
+              >
+                CPI · {activeStage?.x ?? 800}
+              </button>
+              <button
+                type="button"
+                className="webgg-callout-btn"
+                data-active={focusZone === "buttons" ? "true" : "false"}
+                onClick={() => setFocusZone("buttons")}
+              >
+                {locale === "tr"
+                  ? `TUŞLAR (${effectiveSlots.length})`
+                  : `BUTTONS (${effectiveSlots.length})`}
+              </button>
+              <button
+                type="button"
+                className="webgg-callout-btn"
+                data-active={focusZone === "polling" ? "true" : "false"}
+                onClick={() => setFocusZone("polling")}
+              >
+                {locale === "tr" ? "YOKLAMA HIZI" : "POLLING RATE"}
+              </button>
+              {allowVariableStages && (
+                <button
+                  type="button"
+                  className="webgg-callout-btn"
+                  data-active={focusZone === "lod" ? "true" : "false"}
+                  onClick={() => setFocusZone("lod")}
+                >
+                  LOD · {lodOptions[currentLod]?.label ?? currentLod}
+                </button>
+              )}
+              <button
+                type="button"
+                className="webgg-callout-btn"
+                data-active="false"
+                onClick={() => setActiveTab("rgbPower")}
+              >
+                {locale === "tr" ? "AYDINLATMA · 3 BÖLGE" : "RGB · 3-ZONE"}
+              </button>
+            </div>
+
+            <div className="relative z-10 w-full max-w-sm grid grid-cols-3 gap-2 text-center text-xs mt-4">
+              <Surface variant="secondary" className="rounded-xl p-2">
+                <div className="text-[10px] text-muted">DPI</div>
+                <div className="font-mono font-bold tabular-nums">
+                  {activeStage ? `${activeStage.x}×${activeStage.y}` : "800×800"}
                 </div>
-              </Card.Content>
-            </Card>
+              </Surface>
+              <Surface variant="secondary" className="rounded-xl p-2">
+                <div className="text-[10px] text-muted">{locale === "tr" ? "Tuş" : "Buttons"}</div>
+                <div className="font-mono font-bold">{effectiveSlots.length}</div>
+              </Surface>
+              <Surface variant="secondary" className="rounded-xl p-2">
+                <div className="text-[10px] text-muted">RGB</div>
+                <div className="font-mono font-bold">3-Zone</div>
+              </Surface>
+            </div>
           </div>
 
-          <div className="xl:col-span-4 space-y-4">
-            <Card className="p-1 text-xs">
+          <div className="webgg-stage-right">
+            <Card
+              className={focusZone === "polling" ? "p-1 text-xs webgg-glass-hl" : "p-1 text-xs"}
+            >
               <GlassBandHeader
                 tone="violet"
                 icon={<Activity className="h-4 w-4 text-white" aria-hidden="true" />}

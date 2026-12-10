@@ -189,7 +189,7 @@ export function GlassBandHeader({
     <div className={`webgg-glass-band webgg-glass-band--${tone}`}>
       <div className="flex items-center gap-2 min-w-0">
         {icon && <span className="shrink-0">{icon}</span>}
-        <HeadingTag className="text-sm sm:text-base font-bold tracking-tight text-white truncate">
+        <HeadingTag className="text-sm font-bold tracking-tight leading-snug text-white">
           {title}
         </HeadingTag>
         {subtitle && (
