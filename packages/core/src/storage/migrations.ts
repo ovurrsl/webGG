@@ -1,4 +1,5 @@
 import type { DBSchema, IDBPDatabase } from "idb";
+import type { Aerox3ButtonSlotBinding } from "../profile/aerox3-codecs.js";
 import type { DeviceFamilyId } from "../registry/device-catalog.js";
 
 export const DEFAULT_LOCAL_DB_NAME = "webgg-local-db";
@@ -40,6 +41,13 @@ export interface DeviceShadowStateRecord {
   readonly pollingWirelessHz: number;
   readonly pollingWiredHz: number;
   readonly rgbZones: readonly RgbColorRecord[];
+  readonly buttonSlots?: readonly Aerox3ButtonSlotBinding[] | undefined;
+  readonly sleepMinutes?: number | undefined;
+  readonly dimSeconds?: number | undefined;
+  readonly highEfficiencyMode?: boolean | undefined;
+  readonly reactiveColor?: RgbColorRecord | null | undefined;
+  readonly startupLighting?: number | undefined;
+  readonly rainbowEnabled?: boolean | undefined;
   readonly updatedAtUtc: string;
 }
 

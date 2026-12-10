@@ -3,6 +3,8 @@ import {
   type AsyncHardwareEvent,
   ChannelGate,
   computeCrc32Ieee,
+  DEFAULT_AEROX3_BUTTON_SLOTS,
+  DEFAULT_AEROX5_BUTTON_SLOTS,
   encodeTenthsMmToActuationPair,
   PacketDemuxer,
   SafetyFirewall,
@@ -488,6 +490,257 @@ describe("Clean-Room @webgg/drivers contracts", () => {
 
     wiredDemuxer.dispose();
     demuxer.dispose();
+    await store.close();
+  });
+
+  it("ApexProGen3Driver & Schema 19 codec handle Dual Actuation (<=8 keys), keybindings (0x71 preserved), polling, protection & 10-pair Rapid Tap", async () => {
+    const base = makeMockBlob("Wave25");
+    // Place an existing 0x71 macro at primary physicalIndex 5 and fnMeta physicalIndex 7
+    base.set([0x71, 0x09, 0x01, 0x02, 0x03], 48 + 5 * 5);
+    base.set([0x71, 0x0a, 0x04, 0x05, 0x06], 548 + 7 * 5);
+    new DataView(base.buffer).setUint32(
+      0,
+      computeCrc32Ieee(base.subarray(SCHEMA19_BODY_START, SCHEMA19_BODY_END)),
+      true,
+    );
+
+    const rapidPairs = Array.from({ length: 10 }, (_, idx) => ({
+      hidA: 0x04 + idx * 2,
+      hidB: 0x05 + idx * 2,
+      mode: idx % 4,
+    }));
+
+    const patched = patchSchema19Profile(base, {
+      pollingByte: 0x02,
+      protectionDurationMs: 750,
+      primaryBindings: [
+        { physicalIndex: 5, fnCode: 0x51, param0: 0x04 }, // MUST be preserved (0x71 macro)
+        { physicalIndex: 16, fnCode: 0x51, param0: 0x1a },
+      ],
+      fnMetaBindings: [
+        { physicalIndex: 7, fnCode: 0x51, param0: 0x04 }, // MUST be preserved (0x71 macro)
+        { physicalIndex: 16, fnCode: 0x61, param0: 0xe9 },
+      ],
+      keyUpdates: [
+        {
+          physicalIndex: 16,
+          protectionEnabled: true,
+          protectionSensitivity: 42,
+          dualActuationEnabled: true,
+          secondaryActuationTenthsMm: 36,
+          dualConsumeFirst: true,
+          secondaryAction: { fnCode: 0x51, param0: 0x2c },
+        },
+      ],
+      rapidTap: { enabled: true, pairs: rapidPairs },
+    });
+
+    // Macro container 1398..10997 and 0x71 macro bindings MUST remain untouched
+    expect(patched.subarray(1398, 10998)).toEqual(base.subarray(1398, 10998));
+    expect(Array.from(patched.subarray(48 + 5 * 5, 48 + 5 * 5 + 5))).toEqual([
+      0x71, 0x09, 0x01, 0x02, 0x03,
+    ]);
+    expect(Array.from(patched.subarray(548 + 7 * 5, 548 + 7 * 5 + 5))).toEqual([
+      0x71, 0x0a, 0x04, 0x05, 0x06,
+    ]);
+    expect(patched[11_293]).toBe(16);
+    expect(patched[11_294]).toBe(0xff);
+
+    const decoded = decodeSchema19Profile(patched);
+    expect(decoded.pollingByte).toBe(0x02);
+    expect(decoded.protectionDurationMs).toBe(750);
+    expect(decoded.dualActuationIndices).toEqual([16]);
+    expect(decoded.keys[16]?.protectionSensitivity).toBe(42);
+    expect(decoded.keys[16]?.dualActuationEnabled).toBe(true);
+    expect(decoded.keys[16]?.secondaryActuationTenthsMm).toBe(36);
+    expect(decoded.keys[16]?.dualConsumeFirst).toBe(true);
+    expect(decoded.keys[16]?.secondaryAction).toMatchObject({ fnCode: 0x51, param0: 0x2c });
+    expect(decoded.primaryBindings?.[16]).toMatchObject({ fnCode: 0x51, param0: 0x1a });
+    expect(decoded.fnMetaBindings?.[16]).toMatchObject({ fnCode: 0x61, param0: 0xe9 });
+    expect(decoded.rapidTapEnabled).toBe(true);
+    expect(decoded.rapidTapPairs).toEqual(rapidPairs);
+
+    // Enforcing <= 8 active Dual Actuation keys MUST reject a 9th key
+    expect(() =>
+      patchSchema19Profile(patched, {
+        keyUpdates: [0, 1, 2, 3, 4, 6, 8, 9].map((physicalIndex) => ({
+          physicalIndex,
+          dualActuationEnabled: true,
+        })),
+      }),
+    ).toThrow(/8 Dual Actuation/i);
+
+    const wirelessMock = createHardwareFixtureTransport("apex-pro-gen3-dongle");
+    await wirelessMock.open();
+    wirelessMock.setAutoResponder((report, emit) => {
+      const op = report.payload[0] ?? 0;
+      if (report.kind === "feature" && op === 0x6f) {
+        emit(0x00, new Uint8Array([0x6f, 0x00]));
+      } else if (report.kind === "output" && (op === 0x57 || op === 0x58)) {
+        emit(0x00, new Uint8Array([op, 0x00]));
+      }
+    });
+    const demuxer = new PacketDemuxer(wirelessMock);
+    const store = new WebGGLocalStore({ dbName: `drv-ap-w25-${crypto.randomUUID()}` });
+    const driver = new ApexProGen3Driver({
+      logicalId: "keyboard-apex-pro-gen3",
+      transport: wirelessMock,
+      gate: new ChannelGate(wirelessMock, demuxer, new SafetyFirewall(), { minIntervalMs: 0 }),
+      localStore: store,
+      sleepQueue: new SleepCommandQueue(isSleepNackError),
+    });
+
+    await driver.applyLiveSecondaryActuation([{ hidUsage: 0x1a, tenthsMm: 36 }]);
+    const layer1Frame = wirelessMock.sentFeatures.find((f) => f.payload[0] === 0x6f);
+    expect(layer1Frame?.payload[1]).toBe(0x01);
+    expect(layer1Frame?.payload[2]).toBe(0x01);
+
+    await driver.applyLiveRapidTap(true, rapidPairs);
+    const rt58 = wirelessMock.sentOutputs.find((f) => f.payload[0] === 0x58);
+    expect(rt58?.payload[1]).toBe(10);
+    expect(rt58?.payload.byteLength).toBe(64);
+    expect(rt58?.payload[2 + 9 * 6 + 1]).toBe(0x04 + 18);
+    expect(rt58?.payload[2 + 9 * 6 + 3]).toBe(9 % 4);
+
+    demuxer.dispose();
+    await store.close();
+  });
+
+  it("Aerox3Gen2Driver, Aerox5Driver, and NovaProDriver support Wave 2.5 button map, power, lighting, and 128x64 OLED APIs", async () => {
+    const store = new WebGGLocalStore({ dbName: `drv-w25-${crypto.randomUUID()}` });
+
+    // Aerox 3 Gen 2
+    const a3Mock = createHardwareFixtureTransport("aerox-3-gen2-dongle");
+    await a3Mock.open();
+    const d3 = new PacketDemuxer(a3Mock);
+    const a3 = new Aerox3Gen2Driver({
+      logicalId: "mouse-aerox3-gen2",
+      transport: a3Mock,
+      gate: new ChannelGate(a3Mock, d3, new SafetyFirewall(), { minIntervalMs: 0 }),
+      localStore: store,
+      sleepQueue: new SleepCommandQueue(isSleepNackError),
+    });
+    const a3Shadow = await a3.writeButtonMap(DEFAULT_AEROX3_BUTTON_SLOTS);
+    expect(a3Shadow.buttonSlots).toHaveLength(8);
+    const a3Dim = await a3.writeDimTimerSeconds(120);
+    expect(a3Dim.dimSeconds).toBe(120);
+    const a3Eco = await a3.writeHighEfficiencyMode(true);
+    expect(a3Eco.highEfficiencyMode).toBe(true);
+    expect(a3Mock.sentOutputs.map((o) => o.payload[0])).toEqual([0x6a, 0x63, 0x68]);
+
+    // Aerox 5 Wireless
+    const a5Mock = new MockTransport({
+      vendorId: STEELSERIES_VENDOR_ID,
+      productId: 0x1852,
+      productName: "Aerox 5 Wireless",
+      channel: "control",
+      usagePage: HID_USAGE_PAGE.CONTROL,
+      usage: HID_USAGE_VENDOR_DEFAULT,
+      input: { reportId: 0x00, byteLength: 64 },
+      output: { reportId: 0x00, byteLength: 64 },
+      feature: { reportId: 0x00, byteLength: 512 },
+    });
+    await a5Mock.open();
+    const d5 = new PacketDemuxer(a5Mock);
+    const a5 = new Aerox5Driver({
+      logicalId: "mouse-aerox5-wireless",
+      transport: a5Mock,
+      gate: new ChannelGate(a5Mock, d5, new SafetyFirewall(), { minIntervalMs: 0 }),
+      localStore: store,
+      sleepQueue: new SleepCommandQueue(isSleepNackError),
+    });
+    await store.confirmDeviceFirstWrite("mouse-aerox5-wireless", "mouse-aerox5-wireless", {
+      dpiStages: DEFAULT_AEROX5_STAGES,
+      activeDpiIndex: 0,
+      pollingWirelessHz: 1000,
+      pollingWiredHz: 1000,
+      rgbZones: [
+        { r: 255, g: 0, b: 0 },
+        { r: 0, g: 255, b: 0 },
+        { r: 0, g: 0, b: 255 },
+      ],
+    });
+    const a5Map = await a5.writeButtonMap(DEFAULT_AEROX5_BUTTON_SLOTS);
+    expect(a5Map.buttonSlots).toHaveLength(11);
+    expect((await a5.writeDimTimerSeconds(90)).dimSeconds).toBe(90);
+    expect((await a5.writeSleepTimerMinutes(10)).sleepMinutes).toBe(10);
+    expect((await a5.writeRainbowEffect()).rainbowEnabled).toBe(true);
+    expect((await a5.writeReactiveColor({ r: 10, g: 20, b: 30 })).reactiveColor).toEqual({
+      r: 10,
+      g: 20,
+      b: 30,
+    });
+    expect((await a5.writeStartupLighting(3)).startupLighting).toBe(3);
+    expect(a5Mock.sentOutputs.map((o) => o.payload[0])).toEqual([
+      0x6a, 0x63, 0x69, 0x62, 0x66, 0x67,
+    ]);
+
+    // Nova Pro Base Station
+    const npMock = new MockTransport({
+      vendorId: STEELSERIES_VENDOR_ID,
+      productId: 0x12e0,
+      productName: "Arctis Nova Pro",
+      channel: "control",
+      usagePage: HID_USAGE_PAGE.CONTROL,
+      usage: HID_USAGE_VENDOR_DEFAULT,
+      input: { reportId: 0x06, byteLength: 63 },
+      output: { reportId: 0x06, byteLength: 63 },
+      feature: { reportId: 0x06, byteLength: 1023 },
+    });
+    await npMock.open();
+    npMock.setAutoResponder((report, emit) => {
+      if (report.kind !== "output") return;
+      if (report.payload[0] === 0xb0) {
+        const rep = new Uint8Array(63);
+        rep[0] = 0xb0;
+        rep[5] = 7;
+        rep[6] = 8;
+        rep[7] = 7; // transparency level 7
+        rep[14] = 0x08;
+        emit(0x06, rep);
+      } else if (report.payload[0] === 0x20) {
+        const rep = new Uint8Array(63);
+        rep[0] = 0x20;
+        rep[2] = 36;
+        emit(0x06, rep);
+      }
+    });
+    const dNp = new PacketDemuxer(npMock);
+    const np = new NovaProDriver({
+      logicalId: "headset-nova-pro",
+      transport: npMock,
+      gate: new ChannelGate(npMock, dNp, new SafetyFirewall(), { minIntervalMs: 0 }),
+      localStore: store,
+      sleepQueue: new SleepCommandQueue(isSleepNackError),
+    });
+
+    const status = await np.readStatus();
+    expect(status.ancMode).toBe("transparency");
+    expect(status.transparencyLevel).toBe(7);
+
+    await np.setWirelessSpeedMode("range");
+    await np.setLineOutMode("stream");
+    await np.setOledBrightness(8);
+    const fakeStrip0 = new Uint8Array(517);
+    fakeStrip0.set([0x93, 0, 0, 64, 64], 0);
+    const fakeStrip1 = new Uint8Array(517);
+    fakeStrip1.set([0x93, 64, 0, 64, 64], 0);
+    await np.drawBaseStationOled({
+      packNovaProFeatureStrips: () => [fakeStrip0, fakeStrip1] as const,
+    });
+    await np.restoreBaseStationOled();
+
+    expect(npMock.sentFeatures.map((f) => f.payload[0])).toEqual([0x93, 0x93]);
+    expect(npMock.sentOutputs.slice(2).map((o) => [o.payload[0], o.payload[1]])).toEqual([
+      [0xc3, 0x01],
+      [0x43, 0x01],
+      [0x85, 0x08],
+      [0x95, 0x00],
+    ]);
+
+    d3.dispose();
+    d5.dispose();
+    dNp.dispose();
     await store.close();
   });
 });

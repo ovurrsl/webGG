@@ -1,9 +1,15 @@
 import {
+  AEROX3_BUTTON_SLOT_COUNT,
+  AEROX3_SLOT_NAMES,
   type Aerox3ButtonSlotBinding,
   type AsyncHardwareEvent,
+  buildMouseButtonSlotBindings,
   classifyBatteryReply,
   type DeviceShadowStateRecord,
+  encodeLittleEndian24,
+  encodeMouseButtonMapPayload,
   isWirelessSleepNackFrame,
+  type MouseButtonSlotWriteInput,
   parseAerox3ButtonMapReply,
   parseAerox3DpiReply,
   parseAerox3PollingReply,
@@ -387,6 +393,62 @@ export class Aerox3Gen2Driver implements MouseDriverCapabilities {
       ...shadow,
       firstWriteConfirmed: true,
       rgbZones: zones,
+    });
+  }
+
+  async writeButtonMap(
+    slots: readonly MouseButtonSlotWriteInput[],
+  ): Promise<DeviceShadowStateRecord> {
+    if (slots.length !== AEROX3_BUTTON_SLOT_COUNT) {
+      throw new Error(
+        `Aerox 3 Gen 2 requires ${AEROX3_BUTTON_SLOT_COUNT} button slots (got ${slots.length}).`,
+      );
+    }
+    const shadow = await this.getOrCreateConfirmedShadow();
+    const cmd = this.isWireless() ? 0x6a : 0x2a;
+    const payload = encodeMouseButtonMapPayload(cmd, slots);
+    await this.ctx.gate.sendNoReply({
+      reportType: "output",
+      payload,
+      settleDelayMs: 50,
+    });
+    const buttonSlots = buildMouseButtonSlotBindings(AEROX3_SLOT_NAMES, slots);
+    return this.ctx.localStore.saveDeviceShadow({
+      ...shadow,
+      firstWriteConfirmed: true,
+      buttonSlots,
+    });
+  }
+
+  async writeDimTimerSeconds(seconds: number): Promise<DeviceShadowStateRecord> {
+    const shadow = await this.getOrCreateConfirmedShadow();
+    const clampedSec = Math.max(0, Math.min(1200, Math.round(seconds)));
+    const [b0, b1, b2] = encodeLittleEndian24(clampedSec * 1000);
+    const cmd = this.isWireless() ? 0x63 : 0x23;
+    await this.ctx.gate.sendNoReply({
+      reportType: "output",
+      payload: new Uint8Array([cmd, 0x0f, 0x01, 0x00, 0x00, b0, b1, b2]),
+      settleDelayMs: 50,
+    });
+    return this.ctx.localStore.saveDeviceShadow({
+      ...shadow,
+      firstWriteConfirmed: true,
+      dimSeconds: clampedSec,
+    });
+  }
+
+  async writeHighEfficiencyMode(enabled: boolean): Promise<DeviceShadowStateRecord> {
+    const shadow = await this.getOrCreateConfirmedShadow();
+    const cmd = this.isWireless() ? 0x68 : 0x28;
+    await this.ctx.gate.sendNoReply({
+      reportType: "output",
+      payload: new Uint8Array([cmd, enabled ? 0x01 : 0x00]),
+      settleDelayMs: 50,
+    });
+    return this.ctx.localStore.saveDeviceShadow({
+      ...shadow,
+      firstWriteConfirmed: true,
+      highEfficiencyMode: enabled,
     });
   }
 

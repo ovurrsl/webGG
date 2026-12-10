@@ -90,6 +90,35 @@ describe("TR/EN lightweight i18n and Feature Flags", () => {
     );
     expect(translate("tr", "web.troubleshootUsbHubCode10")).toContain("0xC000009A");
     expect(translate("en", "web.troubleshootUsbHubCode10")).toContain("0xC000009A");
+
+    // Wave 2.5 tabs, dual actuation, rapid tap, streaming policy, scenes, OLED, mouse & Nova Pro keys
+    for (const key of [
+      "web.tabApexActuation",
+      "web.tabApexDual",
+      "web.tabApexBindings",
+      "web.tabApexRgb",
+      "web.tabApexOled",
+      "web.tabMouseDpi",
+      "web.tabMouseButtons",
+      "web.tabMouseRgbPower",
+      "web.tabNovaAudio",
+      "web.tabNovaMicPower",
+      "web.tabNovaOled",
+      "web.streamPolicySmartBattery",
+      "web.streamPolicyContinuous",
+      "web.streamPolicySingleFrame",
+      "web.sceneFpsCompetitive",
+      "web.sceneProductivity",
+      "web.sceneSilentNight",
+      "web.mouseLeftClickGuard",
+      "web.novaOledBrightness",
+      "web.novaLineOutMode",
+    ] as const) {
+      expect(translate("tr", key).trim().length).toBeGreaterThan(0);
+      expect(translate("en", key).trim().length).toBeGreaterThan(0);
+    }
+    expect(translate("tr", "web.dualActuationLimit", { count: 3 })).toContain("3/8");
+    expect(translate("en", "web.dualActuationLimit", { count: 3 })).toContain("3/8");
   });
 
   it("keeps all unverified hardware write flags disabled by default and requires explicit unlock", () => {

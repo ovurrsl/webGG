@@ -5,6 +5,7 @@ import type {
   DeviceFamilyId,
   DeviceShadowStateRecord,
   DpiStageRecord,
+  MouseButtonSlotWriteInput,
   RgbColorRecord,
   SleepCommandQueue,
   WebGGLocalStore,
@@ -62,12 +63,24 @@ export interface IsoKeyDescriptor {
   readonly isAnalog: boolean;
 }
 
+export interface Schema19KeyBindingEntry {
+  readonly physicalIndex: number;
+  readonly fnCode: number;
+  readonly param0: number;
+  readonly extraBytes: readonly [number, number, number];
+}
+
 export interface DecodedSchema19KeyState {
   readonly physicalIndex: number;
   readonly actuationTenthsMm: number;
   readonly rtEnabled: boolean;
   readonly rtTenthsMm: number;
   readonly protectionEnabled: boolean;
+  readonly protectionSensitivity?: number | undefined;
+  readonly dualActuationEnabled?: boolean | undefined;
+  readonly secondaryActuationTenthsMm?: number | undefined;
+  readonly dualConsumeFirst?: boolean | undefined;
+  readonly secondaryAction?: Schema19KeyBindingEntry | undefined;
 }
 
 export interface DecodedSchema19Profile {
@@ -75,7 +88,11 @@ export interface DecodedSchema19Profile {
   readonly profileIndex: number;
   readonly wasGlobalActuation: boolean;
   readonly pollingByte: number;
+  readonly protectionDurationMs?: number | undefined;
   readonly keys: readonly DecodedSchema19KeyState[];
+  readonly primaryBindings?: readonly Schema19KeyBindingEntry[] | undefined;
+  readonly fnMetaBindings?: readonly Schema19KeyBindingEntry[] | undefined;
+  readonly dualActuationIndices?: readonly number[] | undefined;
   readonly oledBitmap640: Uint8Array;
   readonly rapidTapEnabled: boolean;
   readonly rapidTapPairs: readonly {
@@ -106,6 +123,7 @@ export interface NovaProStatus {
   readonly powerByte: number;
   readonly micMuted: boolean;
   readonly ancMode: "off" | "anc" | "transparency";
+  readonly transparencyLevel?: number | undefined;
   readonly sidetoneLevel: 0 | 1 | 2 | 3;
   readonly wheelVolumeByte: number | null;
   readonly eqBandsDb: readonly number[];
@@ -145,6 +163,13 @@ export interface MouseDriverCapabilities {
     activeIndex: number,
   ): Promise<DeviceShadowStateRecord>;
   writeZoneRgb(zones: readonly [RgbColor, RgbColor, RgbColor]): Promise<DeviceShadowStateRecord>;
+  writeButtonMap?(slots: readonly MouseButtonSlotWriteInput[]): Promise<DeviceShadowStateRecord>;
+  writeDimTimerSeconds?(seconds: number): Promise<DeviceShadowStateRecord>;
+  writeHighEfficiencyMode?(enabled: boolean): Promise<DeviceShadowStateRecord>;
+  writeSleepTimerMinutes?(minutes: number): Promise<DeviceShadowStateRecord>;
+  writeRainbowEffect?(): Promise<DeviceShadowStateRecord>;
+  writeReactiveColor?(color: RgbColor | null): Promise<DeviceShadowStateRecord>;
+  writeStartupLighting?(mode: number): Promise<DeviceShadowStateRecord>;
   commitFlash(): Promise<void>;
 }
 
@@ -155,6 +180,9 @@ export interface KeyboardDriverCapabilities {
   readSlotProfile(slot: number): Promise<DecodedSchema19Profile>;
   activateSlot(slot: number): Promise<void>;
   applyLiveActuation(
+    updates: readonly { readonly hidUsage: number; readonly tenthsMm: number }[],
+  ): Promise<void>;
+  applyLiveSecondaryActuation?(
     updates: readonly { readonly hidUsage: number; readonly tenthsMm: number }[],
   ): Promise<void>;
   applyLiveRapidTrigger(
@@ -187,6 +215,10 @@ export interface KeyboardDriverCapabilities {
   }>;
 }
 
+export interface NovaProOledPackable {
+  packNovaProFeatureStrips(): readonly [Uint8Array, Uint8Array];
+}
+
 export interface HeadsetDriverCapabilities {
   readonly family: "headset-nova-pro";
   readStatus(): Promise<NovaProStatus>;
@@ -198,6 +230,11 @@ export interface HeadsetDriverCapabilities {
   setMicVolume(level: number): Promise<void>;
   setMicLedBrightness(level: number): Promise<void>;
   setGainMode(mode: "low" | "high"): Promise<void>;
+  setWirelessSpeedMode?(mode: "speed" | "range"): Promise<void>;
+  setLineOutMode?(mode: "speakers" | "stream"): Promise<void>;
+  setOledBrightness?(level: number): Promise<void>;
+  drawBaseStationOled?(oled: NovaProOledPackable): Promise<void>;
+  restoreBaseStationOled?(): Promise<void>;
   subscribeSyncEvents(
     listener: (event: { readonly kind: "battery" | "volume"; readonly value: number }) => void,
   ): () => void;

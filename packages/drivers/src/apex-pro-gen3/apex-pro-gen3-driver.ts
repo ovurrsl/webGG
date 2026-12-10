@@ -208,14 +208,15 @@ export class ApexProGen3Driver implements KeyboardDriverCapabilities {
     });
   }
 
-  async applyLiveActuation(
+  private async sendLiveActuationLayer(
+    layer: 0 | 1,
     updates: readonly { readonly hidUsage: number; readonly tenthsMm: number }[],
   ): Promise<void> {
     if (updates.length === 0) return;
     const op = this.isWireless() ? 0x6f : 0x2f;
     const payload = new Uint8Array(3 + updates.length * 3);
     payload[0] = op;
-    payload[1] = 0x00;
+    payload[1] = layer;
     payload[2] = updates.length;
     for (let i = 0; i < updates.length; i++) {
       const u = updates[i];
@@ -243,6 +244,18 @@ export class ApexProGen3Driver implements KeyboardDriverCapabilities {
     if (reply.data[1] !== 0x00) {
       throw new Error(`Live actuation failed (status 0x${(reply.data[1] ?? 0).toString(16)}).`);
     }
+  }
+
+  async applyLiveActuation(
+    updates: readonly { readonly hidUsage: number; readonly tenthsMm: number }[],
+  ): Promise<void> {
+    await this.sendLiveActuationLayer(0, updates);
+  }
+
+  async applyLiveSecondaryActuation(
+    updates: readonly { readonly hidUsage: number; readonly tenthsMm: number }[],
+  ): Promise<void> {
+    await this.sendLiveActuationLayer(1, updates);
   }
 
   async applyLiveRapidTrigger(

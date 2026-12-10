@@ -140,6 +140,26 @@ describe("Plan #2 @webgg/core v2 extensions", () => {
     const loaded = await v2.getDeviceShadow("mouse-aerox3-gen2");
     expect(loaded?.pollingWirelessHz).toBe(4000);
 
+    const extended = await v2.saveDeviceShadow({
+      ...confirmed,
+      sleepMinutes: 10,
+      dimSeconds: 180,
+      highEfficiencyMode: true,
+      reactiveColor: { r: 10, g: 200, b: 255 },
+      startupLighting: 3,
+      rainbowEnabled: true,
+    });
+    expect(extended.sleepMinutes).toBe(10);
+    expect(extended.dimSeconds).toBe(180);
+    expect(extended.highEfficiencyMode).toBe(true);
+    expect(extended.reactiveColor).toEqual({ r: 10, g: 200, b: 255 });
+    expect(extended.startupLighting).toBe(3);
+    expect(extended.rainbowEnabled).toBe(true);
+
+    const reloaded = await v2.getDeviceShadow("mouse-aerox3-gen2");
+    expect(reloaded?.sleepMinutes).toBe(10);
+    expect(reloaded?.highEfficiencyMode).toBe(true);
+
     const audits = await v2.listAuditEntries();
     expect(audits.some((a) => a.category === "shadow_state")).toBe(true);
     await v2.close();

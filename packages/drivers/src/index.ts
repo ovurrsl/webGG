@@ -30,6 +30,7 @@ export {
   decodeSchema19Profile,
   patchSchema19Profile,
   resolvePhysicalIndexForUsage,
+  type Schema19KeyBindingPatch,
   type Schema19PatchInput,
 } from "./apex-pro-gen3/schema19-codec.js";
 export {
@@ -47,9 +48,11 @@ export {
   type KeyboardDriverCapabilities,
   type MouseDriverCapabilities,
   type NovaEqPreset,
+  type NovaProOledPackable,
   type NovaProStatus,
   type PollingReadbackState,
   type RgbColor,
+  type Schema19KeyBindingEntry,
   ShadowConfirmationRequiredError,
 } from "./capabilities.js";
 export { NovaProDriver } from "./nova-pro/nova-pro-driver.js";

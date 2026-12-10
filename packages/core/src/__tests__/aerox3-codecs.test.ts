@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   AEROX3_BUTTON_SLOT_COUNT,
+  AEROX5_BUTTON_MAP_MIN_BYTES,
+  AEROX5_BUTTON_SLOT_COUNT,
+  AEROX5_SLOT_NAMES,
+  COMMON_HID_KEY_BINDINGS,
+  DEFAULT_AEROX3_BUTTON_SLOTS,
+  DEFAULT_AEROX5_BUTTON_SLOTS,
+  encodeLittleEndian24,
+  encodeMouseButtonMapPayload,
   parseAerox3ButtonMapReply,
   parseAerox3DpiReply,
   parseAerox3PollingReply,
@@ -177,5 +185,40 @@ describe("Aerox 3 Gen 2 verified readback codecs (0xAB/0xEB polling, 0xAA/0xEA b
     });
     expect(parseAsyncHardwareEvent(new Uint8Array([0x99, 0x00]))).toBeNull();
     expect(parseAsyncHardwareEvent(new Uint8Array([0x12]))).toBeNull();
+  });
+
+  it("provides Aerox 3/5 button defaults, Left-Click guard encoder, LE24 helper, and HID key binding catalog", () => {
+    expect(AEROX5_BUTTON_SLOT_COUNT).toBe(11);
+    expect(AEROX5_BUTTON_MAP_MIN_BYTES).toBe(56);
+    expect(AEROX5_SLOT_NAMES).toHaveLength(11);
+    expect(AEROX5_SLOT_NAMES[6]).toMatch(/Flick Up/i);
+    expect(AEROX5_SLOT_NAMES[7]).toMatch(/Flick Down/i);
+    expect(AEROX5_SLOT_NAMES[8]).toMatch(/Sniper/i);
+    expect(DEFAULT_AEROX3_BUTTON_SLOTS).toHaveLength(8);
+    expect(DEFAULT_AEROX5_BUTTON_SLOTS).toHaveLength(11);
+
+    const encodedA3 = encodeMouseButtonMapPayload(0x6a, DEFAULT_AEROX3_BUTTON_SLOTS);
+    expect(encodedA3.byteLength).toBe(41);
+    expect(encodedA3[0]).toBe(0x6a);
+    expect(encodedA3[1]).toBe(0x01);
+
+    const encodedA5 = encodeMouseButtonMapPayload(0x2a, DEFAULT_AEROX5_BUTTON_SLOTS);
+    expect(encodedA5.byteLength).toBe(56);
+    expect(encodedA5[0]).toBe(0x2a);
+
+    const noLeftClick = DEFAULT_AEROX3_BUTTON_SLOTS.map((s) => ({
+      ...s,
+      actionCode: s.actionCode === 0x01 ? 0x02 : s.actionCode,
+    }));
+    expect(() => encodeMouseButtonMapPayload(0x2a, noLeftClick)).toThrow(/Left Click/i);
+
+    expect(encodeLittleEndian24(300_000)).toEqual([0xe0, 0x93, 0x04]);
+    expect(encodeLittleEndian24(0)).toEqual([0x00, 0x00, 0x00]);
+    expect(COMMON_HID_KEY_BINDINGS.some((b) => b.actionCode === 0x51 && b.hidCode === 0x28)).toBe(
+      true,
+    );
+    expect(COMMON_HID_KEY_BINDINGS.some((b) => b.actionCode === 0x61 && b.hidCode === 0xe9)).toBe(
+      true,
+    );
   });
 });

@@ -1,7 +1,13 @@
 import {
+  AEROX5_BUTTON_SLOT_COUNT,
+  AEROX5_SLOT_NAMES,
+  buildMouseButtonSlotBindings,
   classifyBatteryReply,
   type DeviceShadowStateRecord,
+  encodeLittleEndian24,
+  encodeMouseButtonMapPayload,
   isWirelessSleepNackFrame,
+  type MouseButtonSlotWriteInput,
 } from "@webgg/core";
 import {
   type BatteryState,
@@ -193,6 +199,110 @@ export class Aerox5Driver implements MouseDriverCapabilities {
     return this.ctx.localStore.saveDeviceShadow({
       ...shadow,
       rgbZones: zones,
+      rainbowEnabled: false,
+    });
+  }
+
+  async writeButtonMap(
+    slots: readonly MouseButtonSlotWriteInput[],
+  ): Promise<DeviceShadowStateRecord> {
+    if (slots.length !== AEROX5_BUTTON_SLOT_COUNT) {
+      throw new Error(
+        `Aerox 5 Wireless requires ${AEROX5_BUTTON_SLOT_COUNT} button slots (got ${slots.length}).`,
+      );
+    }
+    const shadow = await this.ensureConfirmedShadow();
+    const cmd = this.isWireless() ? 0x6a : 0x2a;
+    const payload = encodeMouseButtonMapPayload(cmd, slots);
+    await this.ctx.gate.sendNoReply({
+      reportType: "output",
+      payload,
+      settleDelayMs: 50,
+    });
+    const buttonSlots = buildMouseButtonSlotBindings(AEROX5_SLOT_NAMES, slots);
+    return this.ctx.localStore.saveDeviceShadow({
+      ...shadow,
+      buttonSlots,
+    });
+  }
+
+  async writeDimTimerSeconds(seconds: number): Promise<DeviceShadowStateRecord> {
+    const shadow = await this.ensureConfirmedShadow();
+    const clampedSec = Math.max(0, Math.min(1200, Math.round(seconds)));
+    const [b0, b1, b2] = encodeLittleEndian24(clampedSec * 1000);
+    const cmd = this.isWireless() ? 0x63 : 0x23;
+    await this.ctx.gate.sendNoReply({
+      reportType: "output",
+      payload: new Uint8Array([cmd, 0x0f, 0x01, 0x00, 0x00, b0, b1, b2]),
+      settleDelayMs: 50,
+    });
+    return this.ctx.localStore.saveDeviceShadow({
+      ...shadow,
+      dimSeconds: clampedSec,
+    });
+  }
+
+  async writeSleepTimerMinutes(minutes: number): Promise<DeviceShadowStateRecord> {
+    const shadow = await this.ensureConfirmedShadow();
+    const clampedMin = Math.max(0, Math.min(20, Math.round(minutes)));
+    const [b0, b1, b2] = encodeLittleEndian24(clampedMin * 60_000);
+    const cmd = this.isWireless() ? 0x69 : 0x29;
+    await this.ctx.gate.sendNoReply({
+      reportType: "output",
+      payload: new Uint8Array([cmd, b0, b1, b2]),
+      settleDelayMs: 50,
+    });
+    return this.ctx.localStore.saveDeviceShadow({
+      ...shadow,
+      sleepMinutes: clampedMin,
+    });
+  }
+
+  async writeRainbowEffect(): Promise<DeviceShadowStateRecord> {
+    const shadow = await this.ensureConfirmedShadow();
+    const cmd = this.isWireless() ? 0x62 : 0x22;
+    await this.ctx.gate.sendNoReply({
+      reportType: "output",
+      payload: new Uint8Array([cmd, 0xff]),
+      settleDelayMs: 50,
+    });
+    return this.ctx.localStore.saveDeviceShadow({
+      ...shadow,
+      rainbowEnabled: true,
+    });
+  }
+
+  async writeReactiveColor(color: RgbColor | null): Promise<DeviceShadowStateRecord> {
+    const shadow = await this.ensureConfirmedShadow();
+    const cmd = this.isWireless() ? 0x66 : 0x26;
+    const payload = color
+      ? new Uint8Array([cmd, color.r & 0xff, color.g & 0xff, color.b & 0xff])
+      : new Uint8Array([cmd, 0x00, 0x00, 0x00]);
+    await this.ctx.gate.sendNoReply({
+      reportType: "output",
+      payload,
+      settleDelayMs: 50,
+    });
+    return this.ctx.localStore.saveDeviceShadow({
+      ...shadow,
+      reactiveColor: color,
+    });
+  }
+
+  async writeStartupLighting(mode: number): Promise<DeviceShadowStateRecord> {
+    const shadow = await this.ensureConfirmedShadow();
+    const clamped = Math.max(0, Math.min(3, Math.round(mode)));
+    const rainbowByte = (clamped & 0x02) !== 0 ? 0x01 : 0x00;
+    const reactiveByte = (clamped & 0x01) !== 0 ? 0x01 : 0x00;
+    const cmd = this.isWireless() ? 0x67 : 0x27;
+    await this.ctx.gate.sendNoReply({
+      reportType: "output",
+      payload: new Uint8Array([cmd, rainbowByte, reactiveByte]),
+      settleDelayMs: 50,
+    });
+    return this.ctx.localStore.saveDeviceShadow({
+      ...shadow,
+      startupLighting: clamped,
     });
   }
 

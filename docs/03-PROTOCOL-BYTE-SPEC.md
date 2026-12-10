@@ -73,7 +73,7 @@ Bu doküman, kullanıcının gerçek Windows PC'sinden okunan HID tanımlayıcı
 | :--- | :---: | :---: | :--- | :--- |
 | **Kablosuz Bağlantı Sorgusu** | `BC` | *(yok)* | Output (64 B) | **`0x1644` PASS:** Yanıt `[0xBC, 0x01, ...]` klavye alıcıya bağlı; **`[0xBC, 0x00, ...]` klavye uykuda/kapalı** (canlı `0x1644` doğrulandı — Byte 1 veridir; `0x00` geldiğinde `0xD2` gönderilmeden `connected_sleeping` / disconnected olarak kısa devre yapılır) |
 | **Pil Sorgusu** | `D2` | `92` | Output (64 B) | Dongle'da `BC=0x01` sonrası sorgulanır. **`0x1644` uyanık kanıt (`AP-01` — Fiziksel OLED doğrulandı!):** `d2 05 32 34 2e 31 ...` → `payload[1] = 0x05` değerinin **fiziksel OLED ekranında `%20` karşılığı** olduğu doğrulanmıştır. Çözümleme (`classifyBatteryReply("keyboard-apex-pro-gen3", data)`): `rawByte = (b0 === 0xD2 \|\| b0 === 0x92) ? b1 : b0`, `isCharging = Boolean(rawByte & 0x80)`, `step = rawByte & 0x7F` (`1..21` arası), **`percent = Math.min(100, (step - 1) * 5)`** (örn. `0x01` = `%0`, `0x05` = `%20`, `0x85` = `%20 şarjda`, `0x15` = `%100`; `step === 0` ise `percent: null`). Bayt `2..5` (`32 34 2e 31` = ASCII `"24.1"`) önceki firmware tamponunun **eski artık kuyruğudur** (veri olarak okunmaz). **`0x1644` uykuda/kapalı NACK kanıtı (2026-12-10):** Klavye uykudayken/kapalıyken `0xD2` isteğine **`[0x40, 0x0F, ...]` (`40 0f ...`)** Gen 3 kablosuz taşıma/uyku NACK'ı döner (Aerox 5'in `40 ff ...` NACK'ından ayrık alt bayt; `isApexWirelessSleepNackFrame` hem `0x40 0x0F` hem `0x40 0xFF` çerçevelerini ve `0xFF` baytını sıfır timeout ile `connected_sleeping` olarak yakalar) |
-| **Canlı Actuation** | `6F` | `2F` | Feature (641 B) + ACK | `[CMD, layer(0=ana,1=ikincil), count(68), {usage, A, B} × 68]` — tam 68 tuş tek pakette! |
+| **Canlı Actuation (Ana & İkincil)** | `6F` | `2F` | Feature (641 B) + ACK | `[CMD, layer(0=ana,1=ikincil / 2-in-1 Dual), count(1..68), {usage, A, B} × count]` — tam 68 tuş tek pakette (`layer = 1` canlı ikincil eşik için `applyLiveSecondaryActuation`) |
 | **Canlı Rapid Trigger Aç/Kapa** | `76` | `36` | Feature (641 B) + ACK | `[CMD, count, {usage, enabled} ...]` |
 | **Canlı RT Hassasiyet** | `77` | `37` | Feature (641 B) + ACK | `[CMD, count, {usage, tenths_of_mm} ...]` (RT kapalıyken gönderilmez) |
 | **Protection Seçimi** | `54` | *(profil)* | Feature (641 B) + ACK | `[0x54, count, {usage, enabled} ...]` (hassasiyet sadece profil kaydıyla) |
@@ -177,7 +177,10 @@ Doğrusal enterpolasyon **YAPILMAZ**; her 0.1 mm adım donanımın kesin `(actua
     - `2E <presetIdx>`: EQ ön ayarı | `33 <10 × byte>`: 10-bant Özel EQ (her bant `0..40`, formül `2 × (10 + dB)`, `20 = 0 dB`)
     - `C1 <val>`: Otomatik kapanma süresi | `37 <0x01..0xA0>`: Mikrofon ses seviyesi | `BF <0..10>`: Mikrofon susturma LED parlaklığı | `27 <0x01|0x02>`: Gain (Low/High) | `C3 <0x00|0x01>`: 2.4G hız/menzil modu | `43 <val>`: Line-Out modu
   - **Sonar Kilidi Koruması:** `0x49 0x01` / `0x8D 0x01` (Sonar/ChatMix yazılım modu) webGG tarafından **HİÇ GÖNDERİLMEZ** (`SafetyFirewall` varsayılan engelli); böylece baz istasyonu tekerleği kesintisiz olarak yerel donanım ses modunda kalır. (Yalnızca gelecekte bilinçli test edilirse çıkışta `0x49 0x00` ve `0x8D 0x00` gönderilmesi zorunludur.)
-  - **Base Station 128×64 OLED (Should-Have):** Dalga 2 genişleme aşamasında `ggoled` referansından clean-room olarak dokümante edilip eklenecektir.
+  - **Base Station 128×64 OLED (`ReportID 0x06`):**
+    - `0x93 <dstX> <dstY> <w> <paddedH> <...data>` (Feature raporu, `w ∈ 1..64`, `paddedH ∈ 8..64` ve 8'in katı, `dstX + w <= 128`, `dstY + paddedH <= 64`): Sütun-öncelikli LSB-first piksel paketleme; tam ekran için iki adet 517 B şerit gönderilir (`[0x93, 0, 0, 64, 64, ...512B]` ve `[0x93, 64, 0, 64, 64, ...512B]`).
+    - `0x85 <level>` (Output raporu): OLED parlaklığı (`1..10`).
+    - `0x95` (Output raporu): Baz istasyonu dahili OLED arayüzünü geri yükler.
 
 ---
 

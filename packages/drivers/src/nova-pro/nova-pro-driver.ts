@@ -1,4 +1,9 @@
-import type { DriverContext, HeadsetDriverCapabilities, NovaProStatus } from "../capabilities.js";
+import type {
+  DriverContext,
+  HeadsetDriverCapabilities,
+  NovaProOledPackable,
+  NovaProStatus,
+} from "../capabilities.js";
 
 /**
  * Clean-room driver for Arctis Nova Pro Wireless PC/PS Base Station (`0x12E0`).
@@ -65,6 +70,7 @@ export class NovaProDriver implements HeadsetDriverCapabilities {
         powerByte,
         micMuted,
         ancMode,
+        transparencyLevel: transparencyRaw,
         sidetoneLevel: 0,
         wheelVolumeByte,
         eqBandsDb,
@@ -176,6 +182,55 @@ export class NovaProDriver implements HeadsetDriverCapabilities {
     await this.ctx.gate.sendNoReply({
       reportType: "output",
       payload: new Uint8Array([0x27, mode === "low" ? 0x01 : 0x02]),
+      settleDelayMs: 50,
+    });
+  }
+
+  async setWirelessSpeedMode(mode: "speed" | "range"): Promise<void> {
+    await this.ctx.gate.sendNoReply({
+      reportType: "output",
+      payload: new Uint8Array([0xc3, mode === "speed" ? 0x00 : 0x01]),
+      settleDelayMs: 50,
+    });
+  }
+
+  async setLineOutMode(mode: "speakers" | "stream"): Promise<void> {
+    await this.ctx.gate.sendNoReply({
+      reportType: "output",
+      payload: new Uint8Array([0x43, mode === "speakers" ? 0x00 : 0x01]),
+      settleDelayMs: 50,
+    });
+  }
+
+  async setOledBrightness(level: number): Promise<void> {
+    const clamped = Math.max(1, Math.min(10, Math.round(level)));
+    await this.ctx.gate.sendNoReply({
+      reportType: "output",
+      payload: new Uint8Array([0x85, clamped]),
+      settleDelayMs: 50,
+    });
+  }
+
+  async drawBaseStationOled(oled: NovaProOledPackable): Promise<void> {
+    const [leftStrip, rightStrip] = oled.packNovaProFeatureStrips();
+    await this.ctx.gate.runExclusive(async (session) => {
+      await session.sendNoReply({
+        reportType: "feature",
+        payload: leftStrip,
+        settleDelayMs: 50,
+      });
+      await session.sendNoReply({
+        reportType: "feature",
+        payload: rightStrip,
+        settleDelayMs: 50,
+      });
+    });
+  }
+
+  async restoreBaseStationOled(): Promise<void> {
+    await this.ctx.gate.sendNoReply({
+      reportType: "output",
+      payload: new Uint8Array([0x95]),
       settleDelayMs: 50,
     });
   }

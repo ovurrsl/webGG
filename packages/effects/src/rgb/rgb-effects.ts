@@ -12,11 +12,11 @@ export interface RgbEffectSpec {
   readonly periodMs?: number;
 }
 
-function clampByte(n: number): number {
+export function clampByte(n: number): number {
   return Math.max(0, Math.min(255, Math.round(n)));
 }
 
-function hslToRgb(hueDeg: number, sat = 1, light = 0.5): RgbTriplet {
+export function hslToRgb(hueDeg: number, sat = 1, light = 0.5): RgbTriplet {
   const h = (((hueDeg % 360) + 360) % 360) / 60;
   const c = (1 - Math.abs(2 * light - 1)) * sat;
   const x = c * (1 - Math.abs((h % 2) - 1));

@@ -90,9 +90,11 @@ const APEX_GEN3_WIRELESS_OUTPUT_OPCODES = new Set([
 ]);
 const APEX_GEN3_MAX_FEATURE_PAYLOAD_BYTES = 641;
 
-const NOVA_PRO_ALLOW = new Set([
-  0xb0, 0x20, 0x39, 0xbd, 0xb9, 0x2e, 0x33, 0xc1, 0x37, 0xbf, 0x27, 0xc3, 0x43, 0x49, 0x8d,
+const NOVA_PRO_OUTPUT_ALLOW = new Set([
+  0xb0, 0x20, 0x39, 0xbd, 0xb9, 0x2e, 0x33, 0xc1, 0x37, 0xbf, 0x27, 0xc3, 0x43, 0x49, 0x8d, 0x85,
+  0x95,
 ]);
+const NOVA_PRO_FEATURE_ALLOW = new Set([0x93]);
 
 function hex(n: number): string {
   return `0x${n.toString(16).toUpperCase().padStart(2, "0")}`;
@@ -126,7 +128,7 @@ export class SafetyFirewall {
         this.checkAerox3Gen2(match.mode, ctx.reportId, ctx.reportType, opcode, ctx.payload);
         return;
       case "mouse-aerox5-wireless":
-        this.checkAerox5(match.mode, ctx.reportId, ctx.reportType, opcode);
+        this.checkAerox5(match.mode, ctx.reportId, ctx.reportType, opcode, ctx.payload);
         return;
       case "keyboard-apex-pro-gen3":
         this.checkApexProGen3(match.mode, ctx.reportId, ctx.reportType, opcode, ctx.payload);
@@ -221,6 +223,37 @@ export class SafetyFirewall {
         );
       }
     }
+
+    if (opcode === 0x2a || opcode === 0x6a) {
+      this.assertValidMouseButtonMapPayload("mouse-aerox3-gen2", payload, 8);
+    }
+  }
+
+  private assertValidMouseButtonMapPayload(
+    family: "mouse-aerox3-gen2" | "mouse-aerox5-wireless",
+    payload: Uint8Array,
+    slotCount: number,
+  ): void {
+    const minBytes = 1 + slotCount * 5;
+    if (payload.byteLength < minBytes) {
+      throw new SafetyViolationError(
+        "INVALID_PAYLOAD_BOUNDS",
+        `${family} button map write requires at least ${minBytes} bytes (${slotCount}x5B), received ${payload.byteLength}.`,
+      );
+    }
+    let hasLeftClick = false;
+    for (let i = 0; i < slotCount; i++) {
+      if (payload[1 + i * 5] === 0x01) {
+        hasLeftClick = true;
+        break;
+      }
+    }
+    if (!hasLeftClick) {
+      throw new SafetyViolationError(
+        "INVALID_PAYLOAD_BOUNDS",
+        `Refusing ${family} button map write without at least one Left Click (0x01) binding.`,
+      );
+    }
   }
 
   private checkAerox5(
@@ -228,6 +261,7 @@ export class SafetyFirewall {
     reportId: number,
     reportType: ReportKind,
     opcode: number,
+    payload: Uint8Array,
   ): void {
     if (reportId !== 0x00) {
       throw new SafetyViolationError(
@@ -247,6 +281,9 @@ export class SafetyFirewall {
         "OPCODE_NOT_ALLOWLISTED",
         `Opcode ${hex(opcode)} is not in mouse-aerox5-wireless (${mode}) allowlist.`,
       );
+    }
+    if (opcode === 0x2a || opcode === 0x6a) {
+      this.assertValidMouseButtonMapPayload("mouse-aerox5-wireless", payload, 11);
     }
   }
 
@@ -370,6 +407,29 @@ export class SafetyFirewall {
         );
       }
     }
+
+    if (opcode === 0x6f || opcode === 0x2f) {
+      if (payload.byteLength < 6 || payload.byteLength > APEX_GEN3_MAX_FEATURE_PAYLOAD_BYTES) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `Live actuation opcode ${hex(opcode)} requires 6..${APEX_GEN3_MAX_FEATURE_PAYLOAD_BYTES} bytes, received ${payload.byteLength}.`,
+        );
+      }
+      const layer = payload[1] ?? -1;
+      const count = payload[2] ?? 0;
+      if (layer !== 0 && layer !== 1) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `Live actuation opcode ${hex(opcode)} only allows layer 0 (primary) or 1 (secondary), received ${layer}.`,
+        );
+      }
+      if (count < 1 || count > 68 || payload.byteLength < 3 + count * 3) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `Live actuation opcode ${hex(opcode)} invalid key count ${count} for ${payload.byteLength} B payload.`,
+        );
+      }
+    }
   }
 
   private checkNovaPro(
@@ -384,17 +444,62 @@ export class SafetyFirewall {
         `Arctis Nova Pro commands must use ReportID 0x06, received ${hex(reportId)}.`,
       );
     }
-    if (reportType !== "output") {
-      throw new SafetyViolationError(
-        "INVALID_REPORT_TYPE",
-        `Arctis Nova Pro commands must use output reports, received "${reportType}".`,
-      );
-    }
-    if (!NOVA_PRO_ALLOW.has(opcode)) {
+    const isFeatureOp = NOVA_PRO_FEATURE_ALLOW.has(opcode);
+    const isOutputOp = NOVA_PRO_OUTPUT_ALLOW.has(opcode);
+    if (!isFeatureOp && !isOutputOp) {
       throw new SafetyViolationError(
         "OPCODE_NOT_ALLOWLISTED",
         `Opcode ${hex(opcode)} is not in headset-nova-pro allowlist.`,
       );
+    }
+    if (isFeatureOp && reportType !== "feature") {
+      throw new SafetyViolationError(
+        "INVALID_REPORT_TYPE",
+        `Arctis Nova Pro opcode ${hex(opcode)} MUST use feature reports, received "${reportType}".`,
+      );
+    }
+    if (isOutputOp && reportType !== "output") {
+      throw new SafetyViolationError(
+        "INVALID_REPORT_TYPE",
+        `Arctis Nova Pro opcode ${hex(opcode)} MUST use output reports, received "${reportType}".`,
+      );
+    }
+    if (opcode === 0x93) {
+      if (payload.byteLength < 6) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `Nova Pro OLED feature command 0x93 requires at least 6 bytes, received ${payload.byteLength}.`,
+        );
+      }
+      const dstX = payload[1] ?? 255;
+      const dstY = payload[2] ?? 255;
+      const w = payload[3] ?? 0;
+      const paddedH = payload[4] ?? 0;
+      const minBytes = 5 + Math.ceil((w * paddedH) / 8);
+      if (
+        w < 1 ||
+        w > 64 ||
+        paddedH < 8 ||
+        paddedH > 64 ||
+        paddedH % 8 !== 0 ||
+        dstX + w > 128 ||
+        dstY + paddedH > 64 ||
+        payload.byteLength < minBytes
+      ) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `Nova Pro OLED 0x93 geometry out of bounds (dstX=${dstX}, dstY=${dstY}, w=${w}, paddedH=${paddedH}, len=${payload.byteLength}, need=${minBytes}).`,
+        );
+      }
+    }
+    if (opcode === 0x85) {
+      const brightness = payload[1] ?? 0;
+      if (payload.byteLength < 2 || brightness < 1 || brightness > 10) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `Nova Pro OLED brightness 0x85 requires level in 1..10, received ${brightness}.`,
+        );
+      }
     }
     if ((opcode === 0x8d || opcode === 0x49) && payload[1] !== 0x00) {
       throw new SafetyViolationError(

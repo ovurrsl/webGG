@@ -1,4 +1,5 @@
 import { type IDBPDatabase, openDB } from "idb";
+import type { Aerox3ButtonSlotBinding } from "../profile/aerox3-codecs.js";
 import { validateSchema19Profile } from "../profile/crc32-ieee.js";
 import type { DeviceFamilyId } from "../registry/device-catalog.js";
 import {
@@ -39,6 +40,13 @@ export interface SaveDeviceShadowInput {
   readonly pollingWirelessHz: number;
   readonly pollingWiredHz: number;
   readonly rgbZones: readonly RgbColorRecord[];
+  readonly buttonSlots?: readonly Aerox3ButtonSlotBinding[] | undefined;
+  readonly sleepMinutes?: number | undefined;
+  readonly dimSeconds?: number | undefined;
+  readonly highEfficiencyMode?: boolean | undefined;
+  readonly reactiveColor?: RgbColorRecord | null | undefined;
+  readonly startupLighting?: number | undefined;
+  readonly rainbowEnabled?: boolean | undefined;
 }
 
 export interface AppendAuditInput {
@@ -255,6 +263,15 @@ export class WebGGLocalStore {
           ? (existing?.confirmedAtUtc ?? nowUtc)
           : null;
 
+    const buttonSlots = input.buttonSlots ?? existing?.buttonSlots;
+    const sleepMinutes = input.sleepMinutes ?? existing?.sleepMinutes;
+    const dimSeconds = input.dimSeconds ?? existing?.dimSeconds;
+    const highEfficiencyMode = input.highEfficiencyMode ?? existing?.highEfficiencyMode;
+    const reactiveColor =
+      input.reactiveColor !== undefined ? input.reactiveColor : existing?.reactiveColor;
+    const startupLighting = input.startupLighting ?? existing?.startupLighting;
+    const rainbowEnabled = input.rainbowEnabled ?? existing?.rainbowEnabled;
+
     const record: DeviceShadowStateRecord = {
       logicalId: input.logicalId,
       deviceFamily: input.deviceFamily,
@@ -265,6 +282,20 @@ export class WebGGLocalStore {
       pollingWirelessHz: input.pollingWirelessHz,
       pollingWiredHz: input.pollingWiredHz,
       rgbZones: input.rgbZones.map((z) => ({ r: z.r, g: z.g, b: z.b })),
+      ...(buttonSlots !== undefined ? { buttonSlots: buttonSlots.map((b) => ({ ...b })) } : {}),
+      ...(sleepMinutes !== undefined ? { sleepMinutes } : {}),
+      ...(dimSeconds !== undefined ? { dimSeconds } : {}),
+      ...(highEfficiencyMode !== undefined ? { highEfficiencyMode } : {}),
+      ...(reactiveColor !== undefined
+        ? {
+            reactiveColor:
+              reactiveColor === null
+                ? null
+                : { r: reactiveColor.r, g: reactiveColor.g, b: reactiveColor.b },
+          }
+        : {}),
+      ...(startupLighting !== undefined ? { startupLighting } : {}),
+      ...(rainbowEnabled !== undefined ? { rainbowEnabled } : {}),
       updatedAtUtc: nowUtc,
     };
 

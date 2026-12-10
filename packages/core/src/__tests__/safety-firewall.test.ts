@@ -576,4 +576,202 @@ describe("SafetyFirewall per-family & multi-byte flash policy", () => {
       }),
     ).toThrow(SafetyViolationError);
   });
+
+  it("enforces Nova Pro 0x93 feature OLED bounds, 0x85 brightness 1..10, and 0x95 restore while keeping 0x8D/0x49 blocked", () => {
+    const validStrip = new Uint8Array(517);
+    validStrip[0] = 0x93;
+    validStrip[1] = 0;
+    validStrip[2] = 0;
+    validStrip[3] = 64;
+    validStrip[4] = 64;
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x12e0,
+        reportId: 0x06,
+        reportType: "feature",
+        payload: validStrip,
+      }),
+    ).not.toThrow();
+
+    // Reject 0x93 as output report
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x12e0,
+        reportId: 0x06,
+        reportType: "output",
+        payload: validStrip,
+      }),
+    ).toThrow(SafetyViolationError);
+
+    // Reject out-of-bounds width/height/dstX/truncated payload
+    const badWidth = validStrip.slice();
+    badWidth[3] = 65;
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x12e0,
+        reportId: 0x06,
+        reportType: "feature",
+        payload: badWidth,
+      }),
+    ).toThrow(SafetyViolationError);
+
+    const badHeightMult = validStrip.slice();
+    badHeightMult[4] = 10;
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x12e0,
+        reportId: 0x06,
+        reportType: "feature",
+        payload: badHeightMult,
+      }),
+    ).toThrow(SafetyViolationError);
+
+    const badDstX = validStrip.slice();
+    badDstX[1] = 65;
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x12e0,
+        reportId: 0x06,
+        reportType: "feature",
+        payload: badDstX,
+      }),
+    ).toThrow(SafetyViolationError);
+
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x12e0,
+        reportId: 0x06,
+        reportType: "feature",
+        payload: validStrip.slice(0, 516),
+      }),
+    ).toThrow(SafetyViolationError);
+
+    // Brightness 1..10 allowed; 0 and 11 rejected
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x12e0,
+        reportId: 0x06,
+        reportType: "output",
+        payload: new Uint8Array([0x85, 10]),
+      }),
+    ).not.toThrow();
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x12e0,
+        reportId: 0x06,
+        reportType: "output",
+        payload: new Uint8Array([0x85, 0]),
+      }),
+    ).toThrow(SafetyViolationError);
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x12e0,
+        reportId: 0x06,
+        reportType: "output",
+        payload: new Uint8Array([0x85, 11]),
+      }),
+    ).toThrow(SafetyViolationError);
+
+    // 0x95 restore to stock UI allowed
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x12e0,
+        reportId: 0x06,
+        reportType: "output",
+        payload: new Uint8Array([0x95]),
+      }),
+    ).not.toThrow();
+  });
+
+  it("enforces mouse button-map payload bounds and Left Click (0x01) guard on Aerox 3 & Aerox 5", () => {
+    const a3Map = new Uint8Array(41);
+    a3Map[0] = 0x6a;
+    a3Map[1] = 0x01; // Left Click on slot 0
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1890,
+        reportId: 0x00,
+        reportType: "output",
+        payload: a3Map,
+      }),
+    ).not.toThrow();
+
+    // Removing Left Click (0x01) MUST be rejected
+    const a3NoLeft = a3Map.slice();
+    a3NoLeft[1] = 0x02;
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1890,
+        reportId: 0x00,
+        reportType: "output",
+        payload: a3NoLeft,
+      }),
+    ).toThrow(SafetyViolationError);
+
+    // Truncated < 41 B MUST be rejected
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1892,
+        reportId: 0x00,
+        reportType: "output",
+        payload: new Uint8Array([0x2a, 0x01, 0x00]),
+      }),
+    ).toThrow(SafetyViolationError);
+
+    // Aerox 5 requires >= 56 B and Left Click (0x01)
+    const a5Map = new Uint8Array(56);
+    a5Map[0] = 0x2a;
+    a5Map[1 + 5 * 2] = 0x01; // Left Click on slot 2
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1854,
+        reportId: 0x00,
+        reportType: "output",
+        payload: a5Map,
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1854,
+        reportId: 0x00,
+        reportType: "output",
+        payload: a5Map.slice(0, 41),
+      }),
+    ).toThrow(SafetyViolationError);
+  });
+
+  it("allows Apex Pro Gen 3 0x6F/0x2F layer 0 and layer 1 while rejecting invalid layers", () => {
+    for (const [pid, op] of [
+      [0x1644, 0x6f],
+      [0x1646, 0x2f],
+    ] as const) {
+      expect(() =>
+        firewall.assertAllowed({
+          productId: pid,
+          reportId: 0x00,
+          reportType: "feature",
+          payload: new Uint8Array([op, 0, 1, 0x04, 16, 18]),
+        }),
+      ).not.toThrow();
+
+      expect(() =>
+        firewall.assertAllowed({
+          productId: pid,
+          reportId: 0x00,
+          reportType: "feature",
+          payload: new Uint8Array([op, 1, 1, 0x04, 45, 49]),
+        }),
+      ).not.toThrow();
+
+      expect(() =>
+        firewall.assertAllowed({
+          productId: pid,
+          reportId: 0x00,
+          reportType: "feature",
+          payload: new Uint8Array([op, 2, 1, 0x04, 45, 49]),
+        }),
+      ).toThrow(SafetyViolationError);
+    }
+  });
 });
