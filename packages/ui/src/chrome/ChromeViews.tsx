@@ -14,6 +14,7 @@ import { Button } from "../components/ui/button.js";
 import {
   type CockpitNavSection,
   CockpitSidebar,
+  DeviceHeroThumb,
   LockedModulePreviewCard,
 } from "../components/ui/dfux-primitives.js";
 import { Separator } from "../components/ui/separator.js";
@@ -180,7 +181,7 @@ export function OnboardingHero({
   readonly onConnectNovaSync?: (() => void) | undefined;
 }) {
   return (
-    <div className="space-y-6">
+    <div className="p-4 sm:p-8 max-w-5xl mx-auto space-y-6">
       <header className="webgg-glass-card px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="font-bold text-sm">{translate(locale, "web.brandTitle")}</div>
@@ -840,8 +841,8 @@ export function BentoOverviewGrid({
     activeNav === "sonar" || activeNav === "moments" || activeNav === "aimTools";
 
   const mainContent = (
-    <div className="space-y-4 min-w-0">
-      <header className="webgg-glass-card dfux-liquid-card px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+    <div className="min-w-0 flex flex-col">
+      <header className="webgg-glass-card dfux-topbar px-5 py-3 flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="font-bold text-sm">{translate(locale, "web.brandTitle")}</div>
           <div className="text-xs webgg-muted">
@@ -879,76 +880,83 @@ export function BentoOverviewGrid({
         </div>
       </header>
 
-      {pendingSiblingPrompt && (
-        <SiblingCablePromptBanner
-          locale={locale}
-          deviceName={pendingSiblingPrompt.displayName}
-          siblingMode={pendingSiblingPrompt.siblingMode}
-          siblingPid={pendingSiblingPrompt.siblingPid}
-          onAuthorize={onAuthorizeSibling ?? (() => undefined)}
-          onDismiss={onDismissSibling ?? (() => undefined)}
-        />
-      )}
+      <div className="p-4 sm:p-6 space-y-5 flex-1">
+        {pendingSiblingPrompt && (
+          <SiblingCablePromptBanner
+            locale={locale}
+            deviceName={pendingSiblingPrompt.displayName}
+            siblingMode={pendingSiblingPrompt.siblingMode}
+            siblingPid={pendingSiblingPrompt.siblingPid}
+            onAuthorize={onAuthorizeSibling ?? (() => undefined)}
+            onDismiss={onDismissSibling ?? (() => undefined)}
+          />
+        )}
 
-      {isLockedModule && onSelectNav ? (
-        <LockedModulePreviewCard
-          locale={locale}
-          moduleId={activeNav}
-          onBackToDevices={() => onSelectNav("overview")}
-        />
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {devices.map((dev) => (
-            <GlassCard
-              key={dev.logicalId}
-              className="dfux-liquid-card flex flex-col justify-between space-y-4"
-            >
-              <DeviceStatusAndBatteryBlock locale={locale} dev={dev} />
+        {isLockedModule && onSelectNav ? (
+          <LockedModulePreviewCard
+            locale={locale}
+            moduleId={activeNav}
+            onBackToDevices={() => onSelectNav("overview")}
+          />
+        ) : (
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+            {devices.map((dev) => (
+              <GlassCard
+                key={dev.logicalId}
+                className="dfux-liquid-card flex flex-col justify-between gap-4"
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex-1 min-w-0">
+                    <DeviceStatusAndBatteryBlock locale={locale} dev={dev} />
+                  </div>
+                  <DeviceHeroThumb family={dev.family} displayName={dev.displayName} />
+                </div>
 
-              <Separator className="my-1" />
-              <div className="space-y-3 pt-1">
-                <TransportSwitchPill
-                  locale={locale}
-                  activeMode={dev.activeMode}
-                  availableModes={dev.availableModes}
-                  ungrantedSiblingMode={dev.ungrantedSiblingMode}
-                  siblingAriaLabel={buildSiblingAriaLabel(locale, dev)}
-                  onSelectMode={(mode) => onSelectTransportMode(dev.logicalId, mode)}
-                  onPairSibling={onPairSibling ? () => onPairSibling(dev.logicalId) : undefined}
-                />
+                <Separator />
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <TransportSwitchPill
+                    locale={locale}
+                    activeMode={dev.activeMode}
+                    availableModes={dev.availableModes}
+                    ungrantedSiblingMode={dev.ungrantedSiblingMode}
+                    siblingAriaLabel={buildSiblingAriaLabel(locale, dev)}
+                    onSelectMode={(mode) => onSelectTransportMode(dev.logicalId, mode)}
+                    onPairSibling={onPairSibling ? () => onPairSibling(dev.logicalId) : undefined}
+                  />
 
-                <div className="flex gap-2">
-                  <Button
-                    size="default"
-                    className="flex-1 py-2"
-                    data-variant="primary"
-                    onClick={() => onOpenFocus(dev.logicalId)}
-                  >
-                    {translate(locale, "web.openFocus")}
-                  </Button>
-                  {dev.queuedCount > 0 && (
+                  <div className="flex gap-2">
                     <Button
                       size="default"
-                      className="px-3 py-2"
-                      onClick={() => onFlushQueue(dev.logicalId)}
+                      className="px-4 py-1.5"
+                      data-variant="primary"
+                      onClick={() => onOpenFocus(dev.logicalId)}
                     >
-                      {translate(locale, "web.flushQueue")}
+                      {translate(locale, "web.openFocus")}
                     </Button>
-                  )}
+                    {dev.queuedCount > 0 && (
+                      <Button
+                        size="default"
+                        className="px-3 py-1.5"
+                        onClick={() => onFlushQueue(dev.logicalId)}
+                      >
+                        {translate(locale, "web.flushQueue")}
+                      </Button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </GlassCard>
-          ))}
-        </div>
-      )}
+              </GlassCard>
+            ))}
+          </div>
+        )}
 
-      <ScenePresetsBar
-        locale={locale}
-        activePreset={resolvedPreset}
-        streamingPolicy={streamingPolicy}
-        onApplyScenePreset={handleApplyPreset}
-        onStreamingPolicyChange={onStreamingPolicyChange}
-      />
+        <ScenePresetsBar
+          locale={locale}
+          activePreset={resolvedPreset}
+          streamingPolicy={streamingPolicy}
+          onApplyScenePreset={handleApplyPreset}
+          onStreamingPolicyChange={onStreamingPolicyChange}
+        />
+      </div>
     </div>
   );
 
@@ -1061,8 +1069,8 @@ export function DeviceFocusLayout({
     activeNav === "sonar" || activeNav === "moments" || activeNav === "aimTools";
 
   const focusWorkspace = (
-    <div className="space-y-4 min-w-0">
-      <header className="webgg-glass-card dfux-liquid-card px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+    <div className="min-w-0 flex flex-col">
+      <header className="webgg-glass-card dfux-topbar px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex flex-wrap items-center gap-2.5">
           <Button size="default" className="px-3 py-1.5" onClick={onBackToBento}>
             ← {translate(locale, "web.navAllDevices")}
@@ -1122,100 +1130,102 @@ export function DeviceFocusLayout({
         </div>
       </header>
 
-      {pendingSiblingPrompt && (
-        <SiblingCablePromptBanner
-          locale={locale}
-          deviceName={pendingSiblingPrompt.displayName}
-          siblingMode={pendingSiblingPrompt.siblingMode}
-          siblingPid={pendingSiblingPrompt.siblingPid}
-          onAuthorize={onAuthorizeSibling ?? (() => undefined)}
-          onDismiss={onDismissSibling ?? (() => undefined)}
-        />
-      )}
-
-      <RamDirtyBanner
-        locale={locale}
-        dirty={dirtyRam}
-        activeSlot={activeSlot}
-        canUndo={canUndo}
-        onUndo={onUndo}
-        onRevert={onRevertRam}
-        onCommitFlash={onCommitFlash}
-      />
-
-      {showStudio3D && (
-        <div className="relative">
-          <HardwareStudio3DCanvas
+      <div className="p-4 sm:p-5 space-y-4 flex-1">
+        {pendingSiblingPrompt && (
+          <SiblingCablePromptBanner
             locale={locale}
-            theme={theme}
-            accent={accent}
-            mode="focus"
-            quality={activeQuality}
-            cameraPreset={activePreset}
-            focusedDevice={toStudioDeskDevice(device)}
-            apexState={apexState}
-            mouseState={mouseState}
-            novaProState={novaProState}
-            qckPrismState={qckPrismState}
-            glbOverrideUrls={glbOverrideUrls}
-            onCameraPresetChange={handlePresetChange}
-            className="webgg-3d-studio-hero"
+            deviceName={pendingSiblingPrompt.displayName}
+            siblingMode={pendingSiblingPrompt.siblingMode}
+            siblingPid={pendingSiblingPrompt.siblingPid}
+            onAuthorize={onAuthorizeSibling ?? (() => undefined)}
+            onDismiss={onDismissSibling ?? (() => undefined)}
           />
+        )}
 
-          <div className="webgg-3d-hud-top text-xs">
-            <fieldset
-              className="inline-flex flex-wrap items-center gap-1 border-0 p-0 m-0"
-              aria-label={locale === "tr" ? "Kamera Açıları" : "Camera Presets"}
-            >
-              {availablePresets.map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  className="webgg-btn px-2.5 py-1"
-                  data-active={activePreset === preset ? "true" : "false"}
-                  onClick={() => handlePresetChange(preset)}
-                >
-                  {presetLabel(locale, preset)}
-                </button>
-              ))}
-            </fieldset>
-
-            <StudioQualityPills
-              locale={locale}
-              quality={activeQuality}
-              onChange={handleQualityChange}
-            />
-          </div>
-
-          <div className="webgg-3d-hud-bottom text-xs">
-            <div className="flex flex-wrap items-center gap-2">
-              {wave3 ? (
-                <StatusPill tone="warn">{translate(locale, "web.wave3PreviewBadge")}</StatusPill>
-              ) : (
-                <StatusPill tone="local">{presetLabel(locale, activePreset)}</StatusPill>
-              )}
-              {device.firmware && (
-                <span className="webgg-muted font-mono">FW {device.firmware}</span>
-              )}
-            </div>
-            <span className="webgg-muted">
-              {locale === "tr"
-                ? "Sürükle: Döndür · Tekerlek: Yakınlaştır · Klavye: Ok Tuşları / 0"
-                : "Drag: Orbit · Wheel: Zoom · Keys: Arrows / 0"}
-            </span>
-          </div>
-        </div>
-      )}
-
-      {isLockedModule && onSelectNav ? (
-        <LockedModulePreviewCard
+        <RamDirtyBanner
           locale={locale}
-          moduleId={activeNav}
-          onBackToDevices={() => onSelectNav("devices")}
+          dirty={dirtyRam}
+          activeSlot={activeSlot}
+          canUndo={canUndo}
+          onUndo={onUndo}
+          onRevert={onRevertRam}
+          onCommitFlash={onCommitFlash}
         />
-      ) : (
-        children
-      )}
+
+        {showStudio3D && (
+          <div className="relative">
+            <HardwareStudio3DCanvas
+              locale={locale}
+              theme={theme}
+              accent={accent}
+              mode="focus"
+              quality={activeQuality}
+              cameraPreset={activePreset}
+              focusedDevice={toStudioDeskDevice(device)}
+              apexState={apexState}
+              mouseState={mouseState}
+              novaProState={novaProState}
+              qckPrismState={qckPrismState}
+              glbOverrideUrls={glbOverrideUrls}
+              onCameraPresetChange={handlePresetChange}
+              className="webgg-3d-studio-hero"
+            />
+
+            <div className="webgg-3d-hud-top text-xs">
+              <fieldset
+                className="inline-flex flex-wrap items-center gap-1 border-0 p-0 m-0"
+                aria-label={locale === "tr" ? "Kamera Açıları" : "Camera Presets"}
+              >
+                {availablePresets.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    className="webgg-btn px-2.5 py-1"
+                    data-active={activePreset === preset ? "true" : "false"}
+                    onClick={() => handlePresetChange(preset)}
+                  >
+                    {presetLabel(locale, preset)}
+                  </button>
+                ))}
+              </fieldset>
+
+              <StudioQualityPills
+                locale={locale}
+                quality={activeQuality}
+                onChange={handleQualityChange}
+              />
+            </div>
+
+            <div className="webgg-3d-hud-bottom text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                {wave3 ? (
+                  <StatusPill tone="warn">{translate(locale, "web.wave3PreviewBadge")}</StatusPill>
+                ) : (
+                  <StatusPill tone="local">{presetLabel(locale, activePreset)}</StatusPill>
+                )}
+                {device.firmware && (
+                  <span className="webgg-muted font-mono">FW {device.firmware}</span>
+                )}
+              </div>
+              <span className="webgg-muted">
+                {locale === "tr"
+                  ? "Sürükle: Döndür · Tekerlek: Yakınlaştır · Klavye: Ok Tuşları / 0"
+                  : "Drag: Orbit · Wheel: Zoom · Keys: Arrows / 0"}
+              </span>
+            </div>
+          </div>
+        )}
+
+        {isLockedModule && onSelectNav ? (
+          <LockedModulePreviewCard
+            locale={locale}
+            moduleId={activeNav}
+            onBackToDevices={() => onSelectNav("devices")}
+          />
+        ) : (
+          children
+        )}
+      </div>
     </div>
   );
 

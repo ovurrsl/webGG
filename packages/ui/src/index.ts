@@ -36,6 +36,7 @@ export {
   type CockpitNavSection,
   CockpitSidebar,
   type CockpitSidebarProps,
+  DeviceHeroThumb,
   InsetPillCard,
   type InsetPillCardProps,
   LockedModulePreviewCard,

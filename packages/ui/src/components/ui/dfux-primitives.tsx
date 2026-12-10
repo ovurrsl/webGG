@@ -146,7 +146,7 @@ export function StudioSlider({
           className="pointer-events-none absolute inset-x-0 h-2.5 w-full rounded-full overflow-hidden"
         >
           <rect x={0} y={2} width={100} height={6} rx={3} fill="currentColor" fillOpacity={0.16} />
-          <rect x={0} y={2} width={pct} height={6} rx={3} fill="var(--webgg-accent)" />
+          <rect x={0} y={2} width={pct} height={6} rx={3} fill="var(--dfux-indigo)" />
           {ticks.map((xPos) => (
             <line
               key={xPos}
@@ -224,10 +224,7 @@ export function PollingWaveVisualizer({
   }, [cycles, stepW]);
 
   return (
-    <div
-      data-slot="polling-wave"
-      className={cn("rounded-xl border border-current/15 bg-black/20 p-3 space-y-2", className)}
-    >
+    <div data-slot="polling-wave" className={cn("dfux-osc-well p-3 space-y-2", className)}>
       <div className="flex items-center justify-between gap-2 text-xs">
         <span className="inline-flex items-center gap-1.5 font-semibold webgg-muted">
           <Activity className="h-3.5 w-3.5" aria-hidden="true" />
@@ -280,8 +277,8 @@ export interface MouseSilhouetteStageProps {
 }
 
 /**
- * Interactive 2D DFUX blueprint mouse stage showing live 3-zone RGB lighting,
- * clean orthogonal hardware leader callouts, and telemetry without WebGL 3D.
+ * Borderless dark-studio hardware stage floating an unbranded product render over subtle
+ * gridlines, ambient RGB wave ribbons, and crisp orthogonal indigo callouts (zero canvas, zero inline styles).
  */
 export function MouseSilhouetteStage({
   locale,
@@ -302,6 +299,9 @@ export function MouseSilhouetteStage({
   const z2 = rgbZones[2];
   const activeStage = dpiStages[activeDpiIndex] ?? dpiStages[0];
   const cpiLabel = activeStage ? `${activeStage.x} CPI` : "800 CPI";
+  const imageSrc = isAerox5
+    ? "/assets/devices/aerox5-studio.jpg"
+    : "/assets/devices/aerox3-studio.jpg";
 
   return (
     <section
@@ -309,14 +309,11 @@ export function MouseSilhouetteStage({
       aria-label={
         locale === "tr" ? `${displayName} 2B Donanım Sahnesi` : `${displayName} 2D Hardware Stage`
       }
-      className={cn(
-        "dfux-liquid-card dfux-hardware-stage p-4 flex flex-col justify-between gap-3",
-        className,
-      )}
+      className={cn("dfux-center-void p-4 flex flex-col justify-between gap-3", className)}
     >
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-2 font-bold">
-          <Mouse className="h-4 w-4 text-primary" aria-hidden="true" />
+          <Mouse className="h-4 w-4 text-[color:var(--dfux-indigo)]" aria-hidden="true" />
           <span>{displayName}</span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -325,195 +322,256 @@ export function MouseSilhouetteStage({
           <Badge variant="neutral">
             {buttonCount} {locale === "tr" ? "Tuş" : "Btns"}
           </Badge>
-          {sleeping && <Badge variant="warn">{locale === "tr" ? "ZZZ" : "ZZZ"}</Badge>}
+          {sleeping && <Badge variant="warn">ZZZ</Badge>}
           {batteryPercent !== null && isCharging && (
             <Badge variant="ok">{locale === "tr" ? "Şarjda" : "Charging"}</Badge>
           )}
         </div>
       </div>
 
-      <svg
-        viewBox="0 0 360 270"
-        role="img"
-        aria-label={
-          locale === "tr"
-            ? `${displayName} canlı 3 bölgeli RGB ve buton yerleşimi`
-            : `${displayName} live 3-zone RGB and button blueprint`
-        }
-        className="w-full max-w-md mx-auto h-auto block"
-      >
-        {/* Subtle blueprint crosshairs */}
-        <circle
-          cx={180}
-          cy={138}
-          r={92}
-          fill="none"
-          stroke="var(--dfux-indigo)"
-          strokeOpacity={0.18}
-          strokeDasharray="4 4"
-        />
-        <circle cx={180} cy={138} r={62} fill="none" stroke="currentColor" strokeOpacity={0.1} />
+      <div className="relative flex items-center justify-center py-2">
+        <img src={imageSrc} alt={displayName} className="dfux-hero-device-img" />
 
-        {/* Mouse shell silhouette */}
-        <path
-          d="M142 54 C142 36, 218 36, 218 54 L228 112 C234 152, 224 226, 180 228 C136 226, 126 152, 132 112 Z"
-          fill="#151923"
-          stroke="currentColor"
-          strokeOpacity={0.35}
-          strokeWidth={2}
-        />
+        <svg
+          viewBox="0 0 420 280"
+          role="img"
+          aria-label={
+            locale === "tr"
+              ? `${displayName} canlı 3 bölgeli RGB ve buton yerleşimi`
+              : `${displayName} live 3-zone RGB and button blueprint`
+          }
+          className="pointer-events-none absolute inset-0 w-full h-full"
+        >
+          {/* Ambient RGB studio wave trails */}
+          <path
+            d="M 10 218 Q 110 176, 210 214 T 410 198"
+            fill="none"
+            stroke={`rgb(${z0.r}, ${z0.g}, ${z0.b})`}
+            strokeOpacity={0.55}
+            strokeWidth={2}
+          />
+          <path
+            d="M 10 230 Q 115 262, 215 224 T 410 232"
+            fill="none"
+            stroke={`rgb(${z2.r}, ${z2.g}, ${z2.b})`}
+            strokeOpacity={0.45}
+            strokeWidth={1.75}
+          />
 
-        {/* Left & Right click split seams */}
-        <line x1={180} y1={42} x2={180} y2={112} stroke="currentColor" strokeOpacity={0.28} />
-        <path
-          d="M134 112 Q180 120 226 112"
-          fill="none"
-          stroke="currentColor"
-          strokeOpacity={0.22}
-        />
+          {/* Orthogonal Blueprint Callout Leaders */}
+          <polyline
+            points="210,74 238,24 294,24"
+            fill="none"
+            stroke="var(--dfux-indigo)"
+            strokeWidth={1.25}
+          />
+          <rect
+            x={294}
+            y={12}
+            width={116}
+            height={22}
+            rx={5}
+            fill="var(--dfux-callout-bg)"
+            stroke="var(--dfux-indigo)"
+            strokeWidth={1.25}
+          />
+          <text
+            x={352}
+            y={26}
+            textAnchor="middle"
+            fill="var(--dfux-callout-fg)"
+            fontSize={9.5}
+            fontWeight="700"
+          >
+            {locale === "tr" ? "CPI DÜĞMESİ" : "DPI / CPI SWITCH"}
+          </text>
 
-        {/* Scroll wheel & Zone 1 Front Underglow */}
-        <rect
-          x={173}
-          y={58}
-          width={14}
-          height={28}
-          rx={6}
-          fill={`rgb(${z0.r}, ${z0.g}, ${z0.b})`}
-          stroke="#ffffff"
-          strokeOpacity={0.5}
-          strokeWidth={1}
-        />
+          <polyline
+            points="164,136 122,136 122,126 106,126"
+            fill="none"
+            stroke="var(--dfux-indigo)"
+            strokeWidth={1.25}
+          />
+          <rect
+            x={6}
+            y={114}
+            width={106}
+            height={22}
+            rx={5}
+            fill="var(--dfux-callout-bg)"
+            stroke="var(--dfux-indigo)"
+            strokeWidth={1.25}
+          />
+          <text
+            x={59}
+            y={128}
+            textAnchor="middle"
+            fill="var(--dfux-callout-fg)"
+            fontSize={9.5}
+            fontWeight="700"
+          >
+            {buttonCount} {locale === "tr" ? "TUŞ YUVASI" : "BUTTON SLOTS"}
+          </text>
 
-        {/* CPI cycle button */}
-        <rect
-          x={176}
-          y={94}
-          width={8}
-          height={12}
-          rx={3}
-          fill="var(--dfux-indigo)"
-          fillOpacity={0.9}
-        />
+          <polyline
+            points="248,166 286,166 286,124 296,124"
+            fill="none"
+            stroke="var(--dfux-indigo)"
+            strokeWidth={1.25}
+          />
+          <rect
+            x={296}
+            y={112}
+            width={116}
+            height={22}
+            rx={5}
+            fill="var(--dfux-callout-bg)"
+            stroke="var(--dfux-indigo)"
+            strokeWidth={1.25}
+          />
+          <circle cx={310} cy={123} r={4} fill={`rgb(${z1.r}, ${z1.g}, ${z1.b})`} />
+          <text
+            x={360}
+            y={127}
+            textAnchor="middle"
+            fill="var(--dfux-callout-fg)"
+            fontSize={9.5}
+            fontWeight="700"
+          >
+            {locale === "tr" ? "3 BÖLGE RGB" : "3-ZONE RGB"}
+          </text>
 
-        {/* Side buttons (3 side + sniper on Aerox 5, 2 on Aerox 3) */}
-        <rect x={129} y={96} width={5} height={18} rx={2} fill="var(--webgg-accent)" />
-        <rect x={129} y={118} width={5} height={18} rx={2} fill="var(--webgg-accent)" />
-        {isAerox5 && (
-          <rect x={127} y={142} width={6} height={14} rx={2} fill="var(--dfux-indigo)" />
-        )}
-
-        {/* Honeycomb shell cutouts & Zone 2 Middle Glow */}
-        <ellipse
-          cx={180}
-          cy={158}
-          rx={34}
-          ry={38}
-          fill={`rgb(${z1.r}, ${z1.g}, ${z1.b})`}
-          fillOpacity={0.35}
-        />
-        {[145, 162, 179].map((rowY) => (
-          <g key={rowY}>
-            <polygon
-              points={`166,${rowY - 4} 171,${rowY} 166,${rowY + 4} 161,${rowY}`}
-              fill="#0b0e14"
-              fillOpacity={0.75}
-            />
-            <polygon
-              points={`180,${rowY - 4} 185,${rowY} 180,${rowY + 4} 175,${rowY}`}
-              fill="#0b0e14"
-              fillOpacity={0.75}
-            />
-            <polygon
-              points={`194,${rowY - 4} 199,${rowY} 194,${rowY + 4} 189,${rowY}`}
-              fill="#0b0e14"
-              fillOpacity={0.75}
-            />
-          </g>
-        ))}
-
-        {/* Zone 3 Rear Underglow Arc */}
-        <path
-          d="M140 198 C154 224, 206 224, 220 198"
-          fill="none"
-          stroke={`rgb(${z2.r}, ${z2.g}, ${z2.b})`}
-          strokeWidth={5}
-          strokeLinecap="round"
-        />
-
-        {/* Blueprint 90° Callout Leaders */}
-        <polyline
-          points="176,100 112,100 96,62 22,62"
-          fill="none"
-          stroke="var(--dfux-indigo)"
-          strokeWidth={1.25}
-        />
-        <text x={22} y={56} fill="currentColor" fontSize={10} fontWeight="700">
-          {locale === "tr" ? "CPI DÜĞMESİ" : "CPI SWITCH"}
-        </text>
-
-        <polyline
-          points="129,124 88,124 88,154 22,154"
-          fill="none"
-          stroke="var(--dfux-indigo)"
-          strokeWidth={1.25}
-        />
-        <text x={22} y={148} fill="currentColor" fontSize={10} fontWeight="700">
-          {buttonCount} {locale === "tr" ? "TUŞ YUVASI" : "BUTTON SLOTS"}
-        </text>
-
-        <polyline
-          points="212,162 260,162 272,118 338,118"
-          fill="none"
-          stroke="var(--dfux-indigo)"
-          strokeWidth={1.25}
-        />
-        <text x={260} y={112} fill="currentColor" fontSize={10} fontWeight="700">
-          {locale === "tr" ? "3 BÖLGE RGB" : "3-ZONE RGB"}
-        </text>
-
-        {isAerox5 ? (
-          <>
-            <polyline
-              points="132,149 98,188 22,188"
-              fill="none"
-              stroke="var(--webgg-accent)"
-              strokeWidth={1.25}
-            />
-            <text x={22} y={202} fill="currentColor" fontSize={10} fontWeight="700">
-              {locale === "tr" ? "SNİPER / YAN TUŞ" : "SNIPER / ROCKER"}
-            </text>
-          </>
-        ) : (
-          <>
-            <polyline
-              points="214,204 264,204 276,226 338,226"
-              fill="none"
-              stroke="var(--webgg-accent)"
-              strokeWidth={1.25}
-            />
-            <text x={252} y={220} fill="currentColor" fontSize={10} fontWeight="700">
-              {locale === "tr" ? "LOD + 4K SENSÖR" : "LOD + 4K SENSOR"}
-            </text>
-          </>
-        )}
-      </svg>
+          {isAerox5 ? (
+            <>
+              <polyline
+                points="166,168 124,188 110,188"
+                fill="none"
+                stroke="var(--webgg-accent)"
+                strokeWidth={1.25}
+              />
+              <rect
+                x={6}
+                y={176}
+                width={106}
+                height={22}
+                rx={5}
+                fill="var(--dfux-callout-bg)"
+                stroke="var(--webgg-accent)"
+                strokeWidth={1.25}
+              />
+              <text
+                x={59}
+                y={190}
+                textAnchor="middle"
+                fill="var(--dfux-callout-fg)"
+                fontSize={9.5}
+                fontWeight="700"
+              >
+                {locale === "tr" ? "SNİPER / YAN TUŞ" : "SNIPER / ROCKER"}
+              </text>
+            </>
+          ) : (
+            <>
+              <polyline
+                points="232,206 276,206 288,236 298,236"
+                fill="none"
+                stroke="var(--webgg-accent)"
+                strokeWidth={1.25}
+              />
+              <rect
+                x={298}
+                y={224}
+                width={114}
+                height={22}
+                rx={5}
+                fill="var(--dfux-callout-bg)"
+                stroke="var(--webgg-accent)"
+                strokeWidth={1.25}
+              />
+              <text
+                x={355}
+                y={238}
+                textAnchor="middle"
+                fill="var(--dfux-callout-fg)"
+                fontSize={9.5}
+                fontWeight="700"
+              >
+                {locale === "tr" ? "LOD + 4K SENSÖR" : "LOD + 4K SENSOR"}
+              </text>
+            </>
+          )}
+        </svg>
+      </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] webgg-muted border-t border-current/10 pt-2">
-        <span>
-          {isAerox5
-            ? locale === "tr"
-              ? "TrueMove Air (100–18.000 CPI LUT) · Yerel Gölge Senkron"
-              : "TrueMove Air (100–18,000 CPI LUT) · Local Shadow Sync"
-            : locale === "tr"
-              ? "TrueMove Air 4K (100–26.000 DPI) · Canlı Donanım Okuma"
-              : "TrueMove Air 4K (100–26,000 DPI) · Live Hardware Read"}
-        </span>
+        <div className="flex items-center gap-2">
+          <svg width="42" height="12" aria-hidden="true">
+            <circle cx={6} cy={6} r={5} fill={`rgb(${z0.r}, ${z0.g}, ${z0.b})`} />
+            <circle cx={20} cy={6} r={5} fill={`rgb(${z1.r}, ${z1.g}, ${z1.b})`} />
+            <circle cx={34} cy={6} r={5} fill={`rgb(${z2.r}, ${z2.g}, ${z2.b})`} />
+          </svg>
+          <span>
+            {isAerox5
+              ? locale === "tr"
+                ? "TrueMove Air (100–18.000 CPI LUT) · Yerel Gölge"
+                : "TrueMove Air (100–18,000 CPI LUT) · Local Shadow"
+              : locale === "tr"
+                ? "TrueMove Air 4K (100–26.000 DPI) · Canlı Okuma"
+                : "TrueMove Air 4K (100–26,000 DPI) · Live Hardware Read"}
+          </span>
+        </div>
         <span className="font-mono tabular-nums">
           {activeStage ? `${activeStage.x}×${activeStage.y}` : "800×800"}
         </span>
       </div>
     </section>
+  );
+}
+
+/**
+ * Clean hardware studio thumbnail for 2x2 Bento ecosystem cards.
+ */
+export function DeviceHeroThumb({
+  family,
+  displayName,
+}: {
+  readonly family: string | null;
+  readonly displayName: string;
+}) {
+  if (family === "mouse-aerox5-wireless") {
+    return (
+      <img
+        src="/assets/devices/aerox5-studio.jpg"
+        alt={displayName}
+        className="dfux-thumb-img shrink-0"
+      />
+    );
+  }
+  if (family === "mouse-aerox3-gen2") {
+    return (
+      <img
+        src="/assets/devices/aerox3-studio.jpg"
+        alt={displayName}
+        className="dfux-thumb-img shrink-0"
+      />
+    );
+  }
+  if (family === "headset-nova-pro") {
+    return (
+      <img
+        src="/assets/devices/nova-pro-studio.jpg"
+        alt={displayName}
+        className="dfux-thumb-img shrink-0"
+      />
+    );
+  }
+  return (
+    <div
+      className="dfux-thumb-fallback shrink-0 [&>svg]:h-10 [&>svg]:w-10 [&>svg]:stroke-[1.6]"
+      aria-hidden="true"
+    >
+      {deviceIconFor(family)}
+    </div>
   );
 }
 
@@ -714,7 +772,7 @@ export function CockpitSidebar({
   onConnectPrimary,
 }: CockpitSidebarProps) {
   return (
-    <aside className="dfux-sidebar dfux-liquid-card p-3.5 text-xs">
+    <aside className="dfux-sidebar text-xs">
       <div className="flex items-center justify-between gap-2 px-1">
         <div className="flex items-center gap-2">
           <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-primary-foreground">
@@ -749,7 +807,7 @@ export function CockpitSidebar({
         <button
           type="button"
           className="dfux-nav-btn"
-          data-active={activeNav === "devices" || focusedLogicalId ? "true" : "false"}
+          data-active={activeNav === "devices" && !focusedLogicalId ? "true" : "false"}
           onClick={() => onSelectNav("devices")}
         >
           <span className="inline-flex items-center gap-2">

@@ -34,7 +34,7 @@ export function WebGGStage({
 }: WebGGStageProps) {
   return (
     <div
-      className="webgg-stage p-4 sm:p-6"
+      className="webgg-stage"
       data-theme={theme}
       data-accent={accent}
       data-motion={motion}
@@ -43,7 +43,7 @@ export function WebGGStage({
     >
       <CSPProvider disableStyleElements>
         <LiquidGlassDefs />
-        <div className="max-w-[1520px] mx-auto space-y-5">{children}</div>
+        <div className="w-full min-h-dvh">{children}</div>
       </CSPProvider>
     </div>
   );
