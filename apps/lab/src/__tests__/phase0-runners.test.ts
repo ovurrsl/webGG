@@ -14,6 +14,7 @@ import { createHardwareFixtureTransport } from "@webgg/transport";
 import { describe, expect, it } from "vitest";
 import {
   runAerox3BatteryTest,
+  runAerox3DpiReadProbe,
   runAerox3FirmwareTest,
   runAerox3ProbeReadback,
   runAerox5BatteryTest,
@@ -204,26 +205,59 @@ describe("Phase 0 hardware runners contract tests", () => {
     expect(res.summary).toContain("32 34 2e 31");
     expect(observedOrder.slice(0, 3)).toEqual([0xbc, 0xd2, 0x62]);
 
-    // Now test sleeping [0x40, 0xff] reply on 0xD2
+    // BC=0x00 must short-circuit immediately WITHOUT sending 0xD2!
+    const shortCircuitOps: number[] = [];
+    transport.setAutoResponder((report, emit) => {
+      const op = report.payload[0] ?? 0;
+      shortCircuitOps.push(op);
+      if (op === 0xbc) {
+        emit(0x00, new Uint8Array([0xbc, 0x00, 0x00, 0x00]));
+      } else if (op === 0xd2) {
+        emit(0x00, new Uint8Array([0x40, 0x0f, 0x00, 0x00]));
+      }
+    });
+
+    const bcZeroRes = await runApexConnectionAndBattery(transport, gate);
+    expect(bcZeroRes.ok).toBe(true);
+    expect(bcZeroRes.summary).toBe("AP-01 Keyboard SLEEPING / Disconnected (BC=0x00)");
+    expect(bcZeroRes.hex).toContain("bc 00");
+    expect(shortCircuitOps).toEqual([0xbc]);
+
+    // BC=0x01 followed by Gen 3 real hardware sleep/disconnected NACK [0x40, 0x0F] on 0xD2
     transport.setAutoResponder((report, emit) => {
       const op = report.payload[0] ?? 0;
       if (op === 0xbc) {
-        emit(0x00, new Uint8Array([0xbc, 0x00]));
+        emit(0x00, new Uint8Array([0xbc, 0x01]));
+      } else if (op === 0xd2) {
+        emit(0x00, new Uint8Array([0x40, 0x0f, 0x32, 0x34, 0x2e, 0x31]));
+      }
+    });
+
+    const sleep0fRes = await runApexConnectionAndBattery(transport, gate);
+    expect(sleep0fRes.ok).toBe(true);
+    expect(sleep0fRes.summary).toBe("AP-01 BC=connected | BAT=SLEEPING (0x40 0x0F/0xFF)");
+    expect(sleep0fRes.hex).toContain("40 0f");
+
+    // BC=0x01 followed by [0x40, 0xFF] sleep NACK on 0xD2
+    transport.setAutoResponder((report, emit) => {
+      const op = report.payload[0] ?? 0;
+      if (op === 0xbc) {
+        emit(0x00, new Uint8Array([0xbc, 0x01]));
       } else if (op === 0xd2) {
         emit(0x00, new Uint8Array([0x40, 0xff, 0x32, 0x34, 0x2e, 0x31]));
       }
     });
 
-    const sleepRes = await runApexConnectionAndBattery(transport, gate);
-    expect(sleepRes.ok).toBe(true);
-    expect(sleepRes.summary).toContain("connected=false");
-    expect(sleepRes.summary).toContain("SLEEPING (0x40 0xFF)");
+    const sleepFfRes = await runApexConnectionAndBattery(transport, gate);
+    expect(sleepFfRes.ok).toBe(true);
+    expect(sleepFfRes.summary).toBe("AP-01 BC=connected | BAT=SLEEPING (0x40 0x0F/0xFF)");
+    expect(sleepFfRes.hex).toContain("40 ff");
 
-    // And [0xd2, 0xff] sleep NACK
+    // BC=0x01 followed by [0xd2, 0xff] sleep NACK
     transport.setAutoResponder((report, emit) => {
       const op = report.payload[0] ?? 0;
       if (op === 0xbc) {
-        emit(0x00, new Uint8Array([0xbc, 0x00]));
+        emit(0x00, new Uint8Array([0xbc, 0x01]));
       } else if (op === 0xd2) {
         emit(0x00, new Uint8Array([0xd2, 0xff, 0x00, 0x00]));
       }
@@ -232,6 +266,98 @@ describe("Phase 0 hardware runners contract tests", () => {
     expect(d2SleepRes.ok).toBe(true);
     expect(d2SleepRes.summary).toContain("SLEEPING");
     demuxer.dispose();
+  });
+
+  it("probes Aerox 3 Gen 2 read-only DPI readback (0xAD wired / 0xED wireless) covering reply, sleep NACK, and non-fatal timeout fallback", async () => {
+    // 1. Wired 0x1892: sends 0xAD, ignores 0x21 heartbeat, decodes symmetric DPI reply
+    const wired = createHardwareFixtureTransport("aerox-3-gen2-wired");
+    await wired.open();
+    const wiredDpiReply = new Uint8Array(64);
+    wiredDpiReply[0] = 0xad;
+    wiredDpiReply[1] = 5;
+    wiredDpiReply[2] = 1;
+    const dpiView = new DataView(wiredDpiReply.buffer);
+    const stages = [400, 800, 1600, 2400, 3200];
+    for (let i = 0; i < stages.length; i++) {
+      const d = stages[i] ?? 800;
+      dpiView.setUint16(3 + i * 5, d, true);
+      dpiView.setUint16(5 + i * 5, d, true);
+    }
+
+    wired.setAutoResponder((report, emit) => {
+      emit(0x00, new Uint8Array([0x21, 0x00, 0xff, 0x00]));
+      if (report.payload[0] === 0xad) {
+        emit(0x00, wiredDpiReply);
+      }
+    });
+
+    const wiredDemux = new PacketDemuxer(wired);
+    const wiredGate = new ChannelGate(wired, wiredDemux, new SafetyFirewall(), {
+      minIntervalMs: 0,
+    });
+    const wiredRes = await runAerox3DpiReadProbe(wired, wiredGate, 100);
+    expect(wiredRes.ok).toBe(true);
+    expect(wiredRes.summary).toContain("0xad");
+    expect(wiredRes.summary).toContain("800*");
+    expect(wiredRes.hex).toContain("ad 05 01");
+    expect(wired.sentOutputs[0]?.payload[0]).toBe(0xad);
+
+    // Wired raw/non-symmetric reply still succeeds with hex summary
+    wired.setAutoResponder((report, emit) => {
+      if (report.payload[0] === 0xad) {
+        emit(0x00, new Uint8Array([0xad, 0xaa, 0xbb, 0xcc]));
+      }
+    });
+    const rawRes = await runAerox3DpiReadProbe(wired, wiredGate, 100);
+    expect(rawRes.ok).toBe(true);
+    expect(rawRes.summary).toContain("ad aa bb cc");
+    expect(rawRes.hex).toContain("ad aa bb cc");
+    wiredDemux.dispose();
+
+    // 2. Wireless 0x1890: sends 0xED, decodes reply & handles 0x40 0xFF sleep NACK cleanly
+    const wireless = createHardwareFixtureTransport("aerox-3-gen2-dongle");
+    await wireless.open();
+    const wirelessDpiReply = wiredDpiReply.slice();
+    wirelessDpiReply[0] = 0xed;
+    wireless.setAutoResponder((report, emit) => {
+      emit(0x00, new Uint8Array([0x61, 0x01, 0xde, 0xad]));
+      if (report.payload[0] === 0xed) {
+        emit(0x00, wirelessDpiReply);
+      }
+    });
+
+    const wirelessDemux = new PacketDemuxer(wireless);
+    const wirelessGate = new ChannelGate(wireless, wirelessDemux, new SafetyFirewall(), {
+      minIntervalMs: 0,
+    });
+    const wirelessReplyRes = await runAerox3DpiReadProbe(wireless, wirelessGate, 100);
+    expect(wirelessReplyRes.ok).toBe(true);
+    expect(wirelessReplyRes.summary).toContain("0xed");
+    expect(wirelessReplyRes.summary).toContain("800*");
+    expect(wirelessReplyRes.hex).toContain("ed 05 01");
+    expect(wireless.sentOutputs[0]?.payload[0]).toBe(0xed);
+
+    wireless.setAutoResponder((report, emit) => {
+      emit(0x00, new Uint8Array([0x61, 0x01, 0xde, 0xad]));
+      if (report.payload[0] === 0xed) {
+        emit(0x00, new Uint8Array([0x40, 0xff, 0x00, 0x00]));
+      }
+    });
+
+    const sleepRes = await runAerox3DpiReadProbe(wireless, wirelessGate, 100);
+    expect(sleepRes.ok).toBe(true);
+    expect(sleepRes.summary).toContain("SLEEPING (0x40 0xFF)");
+    expect(sleepRes.hex).toContain("40 ff");
+
+    // 3. Wireless 0x1890 timeout fallback: no reply on 0xED -> non-fatal note, never throws!
+    wireless.setAutoResponder((_report, emit) => {
+      // Unsolicited RGB heartbeat must NOT satisfy 0xED
+      emit(0x00, new Uint8Array([0x61, 0x00, 0x12, 0x34]));
+    });
+    const timeoutRes = await runAerox3DpiReadProbe(wireless, wirelessGate, 40);
+    expect(timeoutRes.ok).toBe(true);
+    expect(timeoutRes.summary).toBe("A3-04b no reply / write-only DPI");
+    wirelessDemux.dispose();
   });
 
   it("decodes Aerox 3 A3-03 polling rates (0xAB) and A3-04 8-slot button map (0xAA) alongside hex (B3)", async () => {

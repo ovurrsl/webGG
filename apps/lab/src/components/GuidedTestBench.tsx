@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import {
   type RunnerResult,
   runAerox3BatteryTest,
+  runAerox3DpiReadProbe,
   runAerox3FirmwareTest,
   runAerox3FlashSaveTest,
   runAerox3PollingWriteTest,
@@ -231,6 +232,14 @@ export function GuidedTestBench() {
               className="text-left text-xs rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface)] px-3 py-2 disabled:opacity-40 hover:border-[var(--color-lab-accent)]"
             >
               {translate(locale, "bench.aerox3ButtonsRead")}
+            </button>
+            <button
+              type="button"
+              disabled={!aerox3 || busy}
+              onClick={() => void runAction(aerox3, "A3-04b", runAerox3DpiReadProbe)}
+              className="text-left text-xs rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface)] px-3 py-2 disabled:opacity-40 hover:border-[var(--color-lab-accent)]"
+            >
+              {translate(locale, "bench.aerox3DpiRead")}
             </button>
             <button
               type="button"

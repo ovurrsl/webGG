@@ -3,6 +3,7 @@ import {
   classifyBatteryReply,
   type ExclusiveChannelSession,
   extractIsoUkKeyMappingInspection,
+  isApexWirelessSleepNackFrame,
   isWirelessSleepNackFrame,
   type PrimaryKeyMappingEntry,
   parseAerox3ButtonMapReply,
@@ -220,6 +221,88 @@ export async function runAerox3ProbeReadback(
   }
 }
 
+function tryDecodeAerox3DpiReply(data: Uint8Array): string | null {
+  if (data.byteLength < 8) return null;
+  const count = data[1] ?? 0;
+  const activeIdx = data[2] ?? -1;
+  if (count < 1 || count > 5 || activeIdx < 0 || activeIdx >= count) return null;
+  if (data.byteLength < 3 + count * 5) return null;
+
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const stages: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const base = 3 + i * 5;
+    const x = view.getUint16(base, true);
+    const y = view.getUint16(base + 2, true);
+    if (x < 100 || x > 26000 || x % 50 !== 0 || y < 100 || y > 26000 || y % 50 !== 0) {
+      return null;
+    }
+    const label = x === y ? `${x}` : `${x}x${y}`;
+    stages.push(i === activeIdx ? `${label}*` : label);
+  }
+  return `active=#${activeIdx + 1}, stages=[${stages.join(" / ")}]`;
+}
+
+export async function runAerox3DpiReadProbe(
+  transport: ITransport,
+  gate: ChannelGate,
+  timeoutMs = 1200,
+): Promise<RunnerResult> {
+  const summary = transport.getSummary();
+  const isWireless = summary.productId === 0x1890;
+  const cmd = isWireless ? 0xed : 0xad;
+  const expectedInputReportId = summary.input?.reportId;
+
+  let reply: Awaited<ReturnType<ChannelGate["sendAndAwait"]>>;
+  try {
+    reply = await gate.sendAndAwait({
+      reportType: "output",
+      payload: new Uint8Array([cmd]),
+      expectedOpcode: cmd,
+      timeoutMs,
+      matcher: (frame) => {
+        if (expectedInputReportId !== undefined && frame.reportId !== expectedInputReportId) {
+          return false;
+        }
+        if (isUnsolicitedRgbHeartbeat(frame.data)) return false;
+        if (isWireless && isWirelessSleepNackFrame(frame, expectedInputReportId)) return true;
+        return frame.data[0] === cmd;
+      },
+    });
+  } catch (err) {
+    if (err instanceof Error && /HID reply timeout/i.test(err.message)) {
+      return {
+        ok: true,
+        summary: "A3-04b no reply / write-only DPI",
+      };
+    }
+    throw err;
+  }
+
+  if (isWireless && isWirelessSleepNackFrame(reply, expectedInputReportId)) {
+    return {
+      ok: true,
+      summary: "A3-04b DPI Readback: SLEEPING (0x40 0xFF)",
+      hex: toHex(reply.data, 12),
+    };
+  }
+
+  const decoded = tryDecodeAerox3DpiReply(reply.data);
+  const hex = toHex(reply.data, 32);
+  if (decoded !== null) {
+    return {
+      ok: true,
+      summary: `A3-04b DPI Readback (opcode 0x${cmd.toString(16)}): ${decoded}`,
+      hex,
+    };
+  }
+  return {
+    ok: true,
+    summary: `A3-04b DPI Readback replied (opcode 0x${cmd.toString(16)}, ${reply.data.byteLength} B): ${hex}`,
+    hex,
+  };
+}
+
 export async function runAerox3RamDpiTest(
   transport: ITransport,
   gate: ChannelGate,
@@ -305,7 +388,7 @@ export async function runApexConnectionAndBattery(
   return gate.runExclusive(async (session) => {
     const notes: string[] = [];
     if (isWireless) {
-      const bc = await session.sendAndAwait({
+      const bcReply = await session.sendAndAwait({
         reportType: "output",
         payload: new Uint8Array([0xbc]),
         expectedOpcode: 0xbc,
@@ -314,21 +397,31 @@ export async function runApexConnectionAndBattery(
           if (expectedInputReportId !== undefined && frame.reportId !== expectedInputReportId) {
             return false;
           }
-          return frame.data[0] === 0xbc || isWirelessSleepNackFrame(frame, expectedInputReportId);
+          return (
+            frame.data[0] === 0xbc || isApexWirelessSleepNackFrame(frame, expectedInputReportId)
+          );
         },
       });
-      if (isWirelessSleepNackFrame(bc, expectedInputReportId)) {
-        notes.push("BC=SLEEPING (0x40 0xFF)");
-      } else {
-        const connByte = bc.data[1] ?? 0;
-        const connected = connByte === 0x01;
-        notes.push(
-          `connected=${String(connected)} (BC=0x${connByte.toString(16).padStart(2, "0")})`,
-        );
+      if (isApexWirelessSleepNackFrame(bcReply, expectedInputReportId)) {
+        return {
+          ok: true,
+          summary: "AP-01 Keyboard SLEEPING (BC=0x40 0x0F/0xFF)",
+          hex: toHex(bcReply.data, 12),
+        };
       }
+      const connByte = bcReply.data[1] ?? 0;
+      if (connByte === 0x00) {
+        return {
+          ok: true,
+          summary: "AP-01 Keyboard SLEEPING / Disconnected (BC=0x00)",
+          hex: toHex(bcReply.data, 12),
+        };
+      }
+      const connected = connByte === 0x01;
+      notes.push(`connected=${String(connected)} (BC=0x${connByte.toString(16).padStart(2, "0")})`);
     }
 
-    const bat = await session.sendAndAwait({
+    const batReply = await session.sendAndAwait({
       reportType: "output",
       payload: new Uint8Array([batOpcode]),
       expectedOpcode: batOpcode,
@@ -337,26 +430,32 @@ export async function runApexConnectionAndBattery(
         if (expectedInputReportId !== undefined && frame.reportId !== expectedInputReportId) {
           return false;
         }
-        if (isWireless && isWirelessSleepNackFrame(frame, expectedInputReportId)) {
+        if (isWireless && isApexWirelessSleepNackFrame(frame, expectedInputReportId)) {
           return true;
         }
         return frame.data[0] === batOpcode;
       },
     });
 
-    if (isWireless && isWirelessSleepNackFrame(bat, expectedInputReportId)) {
-      notes.push("BAT=SLEEPING (0x40 0xFF)");
-    } else if ((bat.data[1] ?? 0) === 0xff) {
+    if (isWireless && isApexWirelessSleepNackFrame(batReply, expectedInputReportId)) {
+      return {
+        ok: true,
+        summary: "AP-01 BC=connected | BAT=SLEEPING (0x40 0x0F/0xFF)",
+        hex: toHex(batReply.data, 12),
+      };
+    }
+
+    if ((batReply.data[1] ?? 0) === 0xff) {
       notes.push(`BAT=SLEEPING (0x${batOpcode.toString(16)} 0xFF)`);
     } else {
-      const rawBat = bat.data[1] ?? 0;
-      const trailingTail = bat.data.subarray(2, 6);
+      const rawBat = batReply.data[1] ?? 0;
+      const trailingTail = batReply.data.subarray(2, 6);
       notes.push(
         `rawBat=0x${rawBat.toString(16).padStart(2, "0")} (${rawBat}) [tail: ${toHex(trailingTail, 4)}]`,
       );
     }
 
-    return { ok: true, summary: `AP-01 ${notes.join(" | ")}`, hex: toHex(bat.data, 12) };
+    return { ok: true, summary: `AP-01 ${notes.join(" | ")}`, hex: toHex(batReply.data, 12) };
   });
 }
 

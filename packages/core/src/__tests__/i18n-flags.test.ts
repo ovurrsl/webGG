@@ -29,6 +29,8 @@ describe("TR/EN lightweight i18n and Feature Flags", () => {
     expect(translate("en", "bench.aerox3PollRead")).toContain("Read");
     expect(translate("tr", "bench.aerox3ButtonsRead")).toContain("Oku");
     expect(translate("en", "bench.aerox3ButtonsRead")).toContain("Read");
+    expect(translate("tr", "bench.aerox3DpiRead")).toBe("A3-04b: DPI Okuma Yokla (AD/ED)");
+    expect(translate("en", "bench.aerox3DpiRead")).toBe("A3-04b: Probe DPI Readback (AD/ED)");
 
     // 3 write sub-flag labels
     expect(translate("tr", "bench.flagAerox3Writes").length).toBeGreaterThan(0);

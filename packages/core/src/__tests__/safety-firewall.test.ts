@@ -262,6 +262,65 @@ describe("SafetyFirewall per-family & multi-byte flash policy", () => {
     ).not.toThrow();
   });
 
+  it("allows Aerox 3 Gen 2 read-only DPI readback probe 0xAD (wired) / 0xED (wireless) with strict mode separation", () => {
+    // Allow wired 0xAD on 0x1892 and wireless 0xED on 0x1890 (output, ReportID 0x00)
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1892,
+        reportId: 0x00,
+        reportType: "output",
+        payload: new Uint8Array([0xad]),
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1890,
+        reportId: 0x00,
+        reportType: "output",
+        payload: new Uint8Array([0xed]),
+      }),
+    ).not.toThrow();
+
+    // Strict mode separation: reject wireless 0xED on wired 0x1892 and wired 0xAD on wireless 0x1890
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1892,
+        reportId: 0x00,
+        reportType: "output",
+        payload: new Uint8Array([0xed]),
+      }),
+    ).toThrow(SafetyViolationError);
+
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1890,
+        reportId: 0x00,
+        reportType: "output",
+        payload: new Uint8Array([0xad]),
+      }),
+    ).toThrow(SafetyViolationError);
+
+    // Reject wrong report type or report ID
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1890,
+        reportId: 0x00,
+        reportType: "feature",
+        payload: new Uint8Array([0xed]),
+      }),
+    ).toThrow(SafetyViolationError);
+
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1892,
+        reportId: 0x06,
+        reportType: "output",
+        payload: new Uint8Array([0xad]),
+      }),
+    ).toThrow(SafetyViolationError);
+  });
+
   it("enforces exact Gen 3 (mode, opcode, namespace, fileId) binding on 0x1644 vs 0x1646 (A1)", () => {
     const makeBlock0Write = (
       opcode: number,

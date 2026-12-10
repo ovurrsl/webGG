@@ -95,6 +95,7 @@ export {
 export {
   type BatteryClassification,
   classifyBatteryReply,
+  isApexWirelessSleepNackFrame,
   isWirelessSleepNackFrame,
   PacketDemuxer,
   type PendingMatchOptions,

@@ -4,6 +4,7 @@ import { SafetyFirewall } from "../safety/safety-firewall.js";
 import { ChannelGate, type ExclusiveChannelSession } from "../transport/channel-gate.js";
 import {
   classifyBatteryReply,
+  isApexWirelessSleepNackFrame,
   isWirelessSleepNackFrame,
   PacketDemuxer,
 } from "../transport/packet-demuxer.js";
@@ -145,6 +146,60 @@ describe("ChannelGate and PacketDemuxer", () => {
         timestampMs: 1,
       }),
     ).toBe(false);
+  });
+
+  it("matches Apex Gen 3 wireless sleep/disconnected NACK frames [0x40, 0x0F] and [0x40, 0xFF] with optional reportId", () => {
+    const gen3Nack = {
+      reportId: 0x00,
+      data: new Uint8Array([0x40, 0x0f, 0x00, 0x00]),
+      timestampMs: 1,
+    };
+    const legacyNack = {
+      reportId: 0x00,
+      data: new Uint8Array([0x40, 0xff, 0x32, 0x34]),
+      timestampMs: 1,
+    };
+
+    expect(isApexWirelessSleepNackFrame(gen3Nack)).toBe(true);
+    expect(isApexWirelessSleepNackFrame(gen3Nack, 0x00)).toBe(true);
+    expect(isApexWirelessSleepNackFrame(gen3Nack, 0x06)).toBe(false);
+
+    expect(isApexWirelessSleepNackFrame(legacyNack)).toBe(true);
+    expect(isApexWirelessSleepNackFrame(legacyNack, 0x00)).toBe(true);
+    expect(isApexWirelessSleepNackFrame(legacyNack, 0x01)).toBe(false);
+
+    // Must not match unrelated 0x40 payloads, other opcodes, or truncated 1-byte frames
+    expect(
+      isApexWirelessSleepNackFrame({
+        reportId: 0x00,
+        data: new Uint8Array([0x40, 0x00]),
+        timestampMs: 1,
+      }),
+    ).toBe(false);
+    expect(
+      isApexWirelessSleepNackFrame({
+        reportId: 0x00,
+        data: new Uint8Array([0x40, 0x01]),
+        timestampMs: 1,
+      }),
+    ).toBe(false);
+    expect(
+      isApexWirelessSleepNackFrame({
+        reportId: 0x00,
+        data: new Uint8Array([0xd2, 0x0f]),
+        timestampMs: 1,
+      }),
+    ).toBe(false);
+    expect(
+      isApexWirelessSleepNackFrame({
+        reportId: 0x00,
+        data: new Uint8Array([0x40]),
+        timestampMs: 1,
+      }),
+    ).toBe(false);
+
+    // Existing isWirelessSleepNackFrame remains strictly 0x40 0xFF
+    expect(isWirelessSleepNackFrame(gen3Nack)).toBe(false);
   });
 
   it("isolates throwing matchers in PacketDemuxer.dispatch without blocking other waiters or listeners (A4)", async () => {

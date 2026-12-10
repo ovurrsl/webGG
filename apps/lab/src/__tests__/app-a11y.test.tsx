@@ -36,6 +36,52 @@ function makeLiveLikeIsoUkSchema19(name = "LiveUK-Slot2"): Uint8Array {
   return blob;
 }
 
+function createFakeAerox3HidDevice(productId: 0x1890 | 0x1892): HIDDevice {
+  let opened = false;
+  const reportInfo = (byteLength: number): HIDReportInfo => ({
+    reportId: 0x00,
+    items: [{ reportSize: 8, reportCount: byteLength }],
+  });
+
+  const dev = {
+    vendorId: 0x1038,
+    productId,
+    productName:
+      productId === 0x1892
+        ? "SteelSeries Aerox 3 Wireless Gen 2 Wired"
+        : "SteelSeries Aerox 3 Wireless Gen 2 Dongle",
+    get opened() {
+      return opened;
+    },
+    collections: [
+      {
+        usagePage: 0xffc0,
+        usage: 0x01,
+        type: 0,
+        children: [],
+        inputReports: [reportInfo(64)],
+        outputReports: [reportInfo(64)],
+        featureReports: [reportInfo(512)],
+      },
+    ],
+    open: vi.fn(async () => {
+      opened = true;
+    }),
+    close: vi.fn(async () => {
+      opened = false;
+    }),
+    sendReport: vi.fn(async () => undefined),
+    sendFeatureReport: vi.fn(async () => undefined),
+    receiveFeatureReport: vi.fn(async () => new DataView(new ArrayBuffer(512))),
+    forget: vi.fn(async () => undefined),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(() => true),
+    oninputreport: null,
+  };
+  return dev as unknown as HIDDevice;
+}
+
 function createFakeApexHidDevice(productId: 0x1644 | 0x1646, failSendReport = false): HIDDevice {
   let opened = false;
   const reportInfo = (byteLength: number): HIDReportInfo => ({
@@ -211,6 +257,38 @@ describe("apps/lab Phase 0 UI, browser guard, write lock and accessibility", () 
     expect(screen.getByLabelText("Aerox 3 Writes")).toBeTruthy();
     expect(screen.getByLabelText("Apex Gen 3 RAM")).toBeTruthy();
     expect(screen.getByLabelText("Apex Slot 5 No-Op Flash")).toBeTruthy();
+  });
+
+  it("renders read-only A3-04b DPI probe right below A3-04, enabled when Aerox 3 is connected without labWriteUnlock, with zero axe violations", async () => {
+    const aerox3Dongle = createFakeAerox3HidDevice(0x1890);
+    installFakeHid([aerox3Dongle]);
+    await useLabStore.getState().refreshGrantedDevices();
+
+    const { container } = render(<App webHidSupportedOverride={true} />);
+
+    const a304 = screen.getByRole("button", { name: "A3-04: Tuş Haritası Oku (AA/EA)" });
+    const a304b = screen.getByRole("button", {
+      name: "A3-04b: DPI Okuma Yokla (AD/ED)",
+    }) as HTMLButtonElement;
+    const a305 = screen.getByRole("button", { name: /A3-05/i }) as HTMLButtonElement;
+
+    // Right below A3-04 and above A3-05
+    expect(a304.nextElementSibling).toBe(a304b);
+    expect(a304b.nextElementSibling).toBe(a305);
+
+    // Enabled in default Read-Only mode (NOT gated by labWriteUnlock), while A3-05 stays disabled
+    expect(a304b.disabled).toBe(false);
+    expect(a305.disabled).toBe(true);
+
+    await expectNoAxeViolations(container);
+
+    // English translation check
+    fireEvent.click(screen.getByRole("button", { name: "EN" }));
+    const a304bEn = screen.getByRole("button", {
+      name: "A3-04b: Probe DPI Readback (AD/ED)",
+    }) as HTMLButtonElement;
+    expect(a304bEn.disabled).toBe(false);
+    await expectNoAxeViolations(container);
   });
 
   it("renders red role=alert error banner in GuidedTestBench even when localStore.appendAuditEntry throws (B5)", async () => {

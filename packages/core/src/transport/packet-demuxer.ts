@@ -123,6 +123,20 @@ export function isWirelessSleepNackFrame(
   return frame.data.byteLength >= 2 && frame.data[0] === 0x40 && frame.data[1] === 0xff;
 }
 
+export function isApexWirelessSleepNackFrame(
+  frame: InputReportFrame,
+  expectedInputReportId?: number,
+): boolean {
+  if (expectedInputReportId !== undefined && frame.reportId !== expectedInputReportId) {
+    return false;
+  }
+  return (
+    frame.data.byteLength >= 2 &&
+    frame.data[0] === 0x40 &&
+    (frame.data[1] === 0x0f || frame.data[1] === 0xff)
+  );
+}
+
 export function classifyBatteryReply(
   family: DeviceFamilyId,
   data: Uint8Array,
