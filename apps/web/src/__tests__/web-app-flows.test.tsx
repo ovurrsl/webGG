@@ -180,6 +180,25 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
     expect(res.violations).toEqual([]);
   });
 
+  it("mounts 6 virtual SteelSeries devices only when ?preview=ui is requested (iPad/tablet preview)", async () => {
+    window.history.replaceState({}, "", "/?preview=ui");
+    try {
+      render(<App webHidSupportedOverride={false} />);
+      expect(screen.getByTestId("webgg-preview-banner")).toBeTruthy();
+      await waitFor(
+        () => {
+          expect(screen.getByText(/6 mantıksal cihaz bağlı/i)).toBeTruthy();
+        },
+        { timeout: 6000 },
+      );
+      expect(screen.getAllByText(/Apex Pro TKL Wireless Gen 3/i).length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText(/Arctis Nova Pro Wireless/i).length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText(/Arena 9/i).length).toBeGreaterThanOrEqual(1);
+    } finally {
+      window.history.replaceState({}, "", "/");
+    }
+  });
+
   it("navigates Bento -> Apex Pro ISO UK Focus Mode -> WASD 0.4mm RAM -> Undo -> Mouse Confirmation & Sleep Queue", async () => {
     const apexMock = new MockTransport({
       vendorId: STEELSERIES_VENDOR_ID,

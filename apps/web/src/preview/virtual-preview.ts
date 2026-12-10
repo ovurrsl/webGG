@@ -1,0 +1,193 @@
+import {
+  computeCrc32Ieee,
+  SCHEMA19_BODY_END,
+  SCHEMA19_BODY_START,
+  SCHEMA19_PROFILE_SIZE,
+} from "@webgg/core";
+import { createHardwareFixtureTransport, type MockTransport } from "@webgg/transport";
+
+export function isUiPreviewModeRequested(): boolean {
+  if (typeof window === "undefined") return false;
+  return new URLSearchParams(window.location.search).get("preview") === "ui";
+}
+
+function makePreviewSchema19Blob(name: string): Uint8Array {
+  const blob = new Uint8Array(SCHEMA19_PROFILE_SIZE);
+  const view = new DataView(blob.buffer);
+  view.setUint32(4, 19, true);
+  blob.set(new TextEncoder().encode(name).slice(0, 21), 10);
+  blob.fill(0xff, SCHEMA19_BODY_END, SCHEMA19_PROFILE_SIZE);
+  view.setUint32(0, computeCrc32Ieee(blob.subarray(SCHEMA19_BODY_START, SCHEMA19_BODY_END)), true);
+  return blob;
+}
+
+function makeAerox3DpiReply(
+  stages: readonly { readonly x: number; readonly y: number; readonly lod: number }[],
+  activeIndex: number,
+): Uint8Array {
+  const out = new Uint8Array(64);
+  const view = new DataView(out.buffer);
+  out[0] = 0xed;
+  out[1] = stages.length;
+  out[2] = activeIndex;
+  for (let i = 0; i < stages.length; i++) {
+    const s = stages[i];
+    if (!s) continue;
+    const base = 3 + i * 5;
+    view.setUint16(base, s.x, true);
+    view.setUint16(base + 2, s.y, true);
+    out[base + 4] = s.lod;
+  }
+  return out;
+}
+
+/**
+ * Opt-in `?preview=ui` virtual SteelSeries devices backed by clean in-memory MockTransports
+ * so mobile/tablet browsers (which lack WebHID) can explore all hardware studios cleanly.
+ */
+export function createVirtualPreviewTransports(): readonly MockTransport[] {
+  let apexSlot = 1;
+  const apexBlobs = new Map<number, Uint8Array>([
+    [0, makePreviewSchema19Blob("Default 1")],
+    [1, makePreviewSchema19Blob("Valorant FPS")],
+    [2, makePreviewSchema19Blob("CS2 Precision")],
+    [3, makePreviewSchema19Blob("Work")],
+    [4, makePreviewSchema19Blob("Night")],
+  ]);
+
+  const apexMock = createHardwareFixtureTransport("apex-pro-gen3-dongle");
+  apexMock.setAutoResponder((report, emit) => {
+    const op = report.payload[0] ?? 0;
+    if (op === 0xbc) {
+      emit(0x00, new Uint8Array([0xbc, 0x01]));
+    } else if (op === 0xd2) {
+      emit(0x00, new Uint8Array([0xd2, 0x11]));
+    } else if (op === 0x83) {
+      const slot = Math.min(4, Math.max(0, report.payload[1] ?? apexSlot));
+      const offset = new DataView(
+        report.payload.buffer,
+        report.payload.byteOffset,
+        report.payload.byteLength,
+      ).getUint32(5, true);
+      const blob = apexBlobs.get(slot) ?? makePreviewSchema19Blob(`Slot ${slot + 1}`);
+      const feat = new Uint8Array(641);
+      feat[0] = 0x83;
+      feat[1] = 0x00;
+      feat.set(blob.subarray(offset, offset + 512), 2);
+      apexMock.enqueueFeatureResponse(feat);
+      emit(0x00, new Uint8Array([0x83, 0x00]));
+    } else if (op === 0x53 || op === 0x13) {
+      apexSlot = Math.min(4, Math.max(0, report.payload[1] ?? apexSlot));
+      emit(0x00, new Uint8Array([op, 0x00]));
+    } else {
+      emit(0x00, new Uint8Array([op, 0x00]));
+    }
+  });
+
+  const aerox3Mock = createHardwareFixtureTransport("aerox-3-gen2-dongle");
+  let a3Stages = [
+    { x: 400, y: 400, lod: 0 },
+    { x: 800, y: 800, lod: 0 },
+    { x: 1600, y: 1600, lod: 0 },
+    { x: 2400, y: 2400, lod: 0 },
+    { x: 3200, y: 3200, lod: 0 },
+  ];
+  let a3Active = 2;
+  let a3HighEff = false;
+  aerox3Mock.setAutoResponder((report, emit) => {
+    const op = report.payload[0] ?? 0;
+    if (op === 0xd0) emit(0x00, new Uint8Array([0xd0, 0x31, 0x2e, 0x31, 0x2e, 0x36]));
+    else if (op === 0xd2) emit(0x00, new Uint8Array([0xd2, 0x00, 84]));
+    else if (op === 0xed) emit(0x00, makeAerox3DpiReply(a3Stages, a3Active));
+    else if (op === 0xeb) emit(0x00, new Uint8Array([0xeb, 0x00, 0x02]));
+    else if (op === 0xea) emit(0x00, new Uint8Array([0xea]));
+    else if (op === 0xe8) emit(0x00, new Uint8Array([0xe8, a3HighEff ? 1 : 0]));
+    else if (op === 0x6d) {
+      const cnt = Math.min(5, Math.max(1, report.payload[1] ?? 5));
+      a3Active = Math.min(cnt - 1, report.payload[2] ?? 0);
+      a3Stages = a3Stages.slice(0, cnt);
+    } else if (op === 0x68) {
+      a3HighEff = (report.payload[1] ?? 0) !== 0;
+    }
+  });
+
+  const aerox5Mock = createHardwareFixtureTransport("aerox-5-dongle");
+  aerox5Mock.setAutoResponder((report, emit) => {
+    const op = report.payload[0] ?? 0;
+    if (op === 0xd0) emit(0x00, new Uint8Array([0xd0, 0x31, 0x2e, 0x31, 0x31, 0x2e, 0x34]));
+    else if (op === 0xd2) emit(0x00, new Uint8Array([0xd2, 0x00, 90]));
+  });
+
+  const novaMock = createHardwareFixtureTransport("nova-pro-base");
+  let novaAnc = 0x02;
+  let novaEqPreset = 0;
+  novaMock.setAutoResponder((report, emit) => {
+    const op = report.payload[0] ?? 0;
+    if (op === 0xb0) {
+      const rep = new Uint8Array(63);
+      rep[0] = 0xb0;
+      rep[2] = novaAnc;
+      rep[5] = 6; // 75% headset
+      rep[6] = 8; // 100% dock spare
+      rep[12] = 0;
+      rep[14] = 0x08; // headset ON
+      emit(0x06, rep);
+    } else if (op === 0x20) {
+      const rep = new Uint8Array(63);
+      rep[0] = 0x20;
+      rep[2] = 44;
+      rep[4] = novaEqPreset;
+      for (let i = 0; i < 10; i++) rep[6 + i] = 20;
+      rep[17] = 8;
+      rep[18] = 4;
+      rep[21] = 100;
+      rep[23] = 100;
+      rep[24] = 100;
+      emit(0x06, rep);
+    } else if (op === 0x80) {
+      const rep = new Uint8Array(63);
+      rep[0] = 0x80;
+      rep[1] = 3;
+      rep[2] = 7;
+      rep[3] = 0;
+      emit(0x06, rep);
+    } else if (op === 0xbd) {
+      novaAnc = report.payload[1] ?? novaAnc;
+    } else if (op === 0x2e) {
+      novaEqPreset = report.payload[1] ?? novaEqPreset;
+    }
+  });
+
+  const qckMock = createHardwareFixtureTransport("qck-prism-xl");
+
+  const arenaMock = createHardwareFixtureTransport("arena-9-base");
+  arenaMock.setAutoResponder((report, emit) => {
+    const op = report.payload[0] ?? 0;
+    if (op === 0x10) {
+      const fw = new Uint8Array(63);
+      fw[0] = 0x10;
+      fw.set(new TextEncoder().encode("2.7.11\x00\x002.2.17"), 1);
+      emit(0x06, fw);
+    } else if (op === 0x20) {
+      const rep = new Uint8Array(63);
+      rep[0] = 0x20;
+      for (let i = 0; i < 10; i++) rep[4 + i] = 20;
+      rep[17] = 100;
+      rep[18] = 100;
+      rep[19] = 100;
+      rep[20] = 85;
+      rep[21] = 85;
+      rep[22] = 100;
+      rep[24] = 1;
+      emit(0x06, rep);
+    } else if (op === 0x80) {
+      const rep = new Uint8Array(63);
+      rep[0] = 0x80;
+      rep[1] = 3;
+      rep[2] = 8;
+      emit(0x06, rep);
+    }
+  });
+
+  return [apexMock, aerox3Mock, aerox5Mock, novaMock, qckMock, arenaMock];
+}

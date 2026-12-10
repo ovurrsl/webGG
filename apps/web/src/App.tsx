@@ -15,7 +15,11 @@ import {
   UnsupportedBrowserView,
   WebGGStage,
 } from "@webgg/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import {
+  createVirtualPreviewTransports,
+  isUiPreviewModeRequested,
+} from "./preview/virtual-preview.js";
 import { useWebStore } from "./store/web-store.js";
 
 export interface AppProps {
@@ -25,7 +29,9 @@ export interface AppProps {
 export function App({ webHidSupportedOverride }: AppProps = {}) {
   const store = useWebStore();
   const [activeNav, setActiveNav] = useState<CockpitNavSection>("overview");
+  const previewSeededRef = useRef(false);
   const webHidSupported = webHidSupportedOverride ?? isWebHidSupported();
+  const previewMode = isUiPreviewModeRequested();
 
   const handleSelectNav = (section: CockpitNavSection) => {
     setActiveNav(section);
@@ -46,12 +52,23 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
   }, [store.locale]);
 
   useEffect(() => {
+    if (previewMode) {
+      if (previewSeededRef.current) return;
+      previewSeededRef.current = true;
+      void (async () => {
+        await store.initStorageAndReconnect().catch(() => undefined);
+        for (const t of createVirtualPreviewTransports()) {
+          await store.attachCustomTransport(t);
+        }
+      })();
+      return;
+    }
     if (webHidSupported) {
       void store.initStorageAndReconnect();
     }
-  }, [webHidSupported, store.initStorageAndReconnect]);
+  }, [previewMode, webHidSupported, store.initStorageAndReconnect, store.attachCustomTransport]);
 
-  if (!webHidSupported) {
+  if (!webHidSupported && !previewMode) {
     return (
       <WebGGStage theme={store.theme} accent={store.accent}>
         <UnsupportedBrowserView locale={store.locale} onLocaleChange={store.setLocale} />
@@ -249,6 +266,20 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
 
   return (
     <WebGGStage theme={store.theme} accent={store.accent}>
+      {previewMode && (
+        <div className="px-4 pt-3">
+          <Alert status="accent" role="status" data-testid="webgg-preview-banner">
+            <Alert.Indicator />
+            <Alert.Content>
+              <Alert.Description className="text-xs">
+                {store.locale === "tr"
+                  ? "Arayüz Önizleme Modu (?preview=ui) — Sanal cihazlarla tüm ekranları iPad/tarayıcıda deneyebilirsiniz. iPadOS WebKit WebHID desteklemediğinden gerçek USB yazımı yapılmaz."
+                  : "UI Preview Mode (?preview=ui) — Explore all studios with virtual devices on tablet/browser. iPadOS WebKit lacks WebHID, so no physical USB writes occur."}
+              </Alert.Description>
+            </Alert.Content>
+          </Alert>
+        </div>
+      )}
       {store.statusMessage && (
         <div className="px-4 pt-3">
           <Alert status="accent" role="status" aria-live="polite" data-testid="webgg-status-banner">
