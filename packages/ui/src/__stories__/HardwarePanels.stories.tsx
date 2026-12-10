@@ -185,7 +185,7 @@ export const NovaProAcousticPanel: StoryObj = {
           wheelVolumeByte: 40,
           eqBandsDb: [2, 3, 1, -1, 0, 2, 4, 3, 2, 1],
           autoOffMinutes: 30,
-          micVolume: 90,
+          micVolume: 9,
           micLedBrightness: 5,
           gainMode: "high",
         }}

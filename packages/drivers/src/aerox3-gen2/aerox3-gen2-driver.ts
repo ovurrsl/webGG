@@ -239,7 +239,7 @@ export class Aerox3Gen2Driver implements MouseDriverCapabilities {
         reportType: "output",
         payload: new Uint8Array([cmd]),
         expectedOpcode: cmd,
-        timeoutMs: 1200,
+        timeoutMs: 250,
         matcher: (frame) => {
           if (expectedId !== undefined && frame.reportId !== expectedId) return false;
           if (isRgbHeartbeat(frame.data)) return false;
@@ -335,7 +335,7 @@ export class Aerox3Gen2Driver implements MouseDriverCapabilities {
         reportType: "output",
         payload: new Uint8Array([cmd]),
         expectedOpcode: cmd,
-        timeoutMs: 1200,
+        timeoutMs: 250,
         matcher: (frame) => {
           if (expectedId !== undefined && frame.reportId !== expectedId) return false;
           if (isRgbHeartbeat(frame.data)) return false;

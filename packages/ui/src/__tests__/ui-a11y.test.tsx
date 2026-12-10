@@ -455,6 +455,10 @@ describe("@webgg/ui HeroUI v3 WCAG AA accessibility & component compliance", () 
     const onWriteDpi = vi.fn();
     const onWriteButtonMap = vi.fn();
     const onRestoreNovaOled = vi.fn();
+    const onSetNovaAutoOff = vi.fn();
+    const onSetNovaBtStartup = vi.fn();
+    const onSetNovaBtCall = vi.fn();
+    const onSetNovaHomeScreen = vi.fn();
 
     const eightDualKeys: DecodedSchema19KeyState[] = Array.from({ length: 68 }, (_, idx) => ({
       physicalIndex: idx,
@@ -579,6 +583,10 @@ describe("@webgg/ui HeroUI v3 WCAG AA accessibility & component compliance", () 
           onChangeEqBands={() => undefined}
           onSetEqPreset={() => undefined}
           onSetGainMode={() => undefined}
+          onSetAutoOffMinutes={onSetNovaAutoOff}
+          onSetBluetoothStartup={onSetNovaBtStartup}
+          onSetBluetoothCallAutoMode={onSetNovaBtCall}
+          onSetHomeScreenType={onSetNovaHomeScreen}
           onRestoreBaseStationOled={onRestoreNovaOled}
         />
       </WebGGStage>,
@@ -646,7 +654,17 @@ describe("@webgg/ui HeroUI v3 WCAG AA accessibility & component compliance", () 
     expect(screen.getByRole("slider", { name: /Şeffaflık Seviyesi \(1–10\)/i })).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: /Mikrofon & Güç/i }));
     expect(screen.getByRole("button", { name: /Menzil \(Geniş Kapsama\)/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "15dk" }));
+    expect(onSetNovaAutoOff).toHaveBeenCalledWith(15);
+    fireEvent.click(screen.getByRole("button", { name: "Sessiz" }));
+    expect(onSetNovaBtCall).toHaveBeenCalledWith("mute");
+    expect(screen.getByRole("slider", { name: /Ana Ses \(Main\)/i })).toBeTruthy();
+    expect(screen.getByRole("slider", { name: /Aux/i })).toBeTruthy();
+    await runAxe(view.container);
+
     fireEvent.click(screen.getByRole("tab", { name: /Baz İstasyonu OLED/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Sade" }));
+    expect(onSetNovaHomeScreen).toHaveBeenCalledWith("simple");
     fireEvent.click(screen.getByRole("button", { name: /Varsayılan OLED'e Dön/i }));
     expect(onRestoreNovaOled).toHaveBeenCalledTimes(1);
 

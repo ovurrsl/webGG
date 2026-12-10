@@ -1107,6 +1107,15 @@ export const useWebStore = create<WebAppState>((set, get) => {
             };
           }
           rt.mouseButtons = await driver.readButtonMap().catch(() => rt.mouseButtons ?? null);
+          if (typeof driver.readHighEfficiencyMode === "function") {
+            const highEff = await driver.readHighEfficiencyMode().catch(() => null);
+            if (highEff !== null) {
+              rt.mouseShadow = {
+                ...rt.mouseShadow,
+                highEfficiencyMode: highEff,
+              };
+            }
+          }
         }
       }
     } else if (family === "headset-nova-pro" && driver instanceof NovaProDriver) {
