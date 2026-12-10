@@ -388,49 +388,68 @@ export function createApexProGen3Model(options?: {
     new RoundedBoxGeometry(0.14, 0.025, 0.14, 2, 0.004),
     new THREE.MeshStandardMaterial({
       color: 0x090d16,
-      emissive: 0x22d3ee,
-      emissiveIntensity: 0.6,
-      metalness: 0.4,
-      roughness: 0.3,
+      emissive: 0x0891b2,
+      emissiveIntensity: 0.55,
+      metalness: 0.45,
+      roughness: 0.32,
     }),
   );
   hallSensorIc.position.set(0, 0.098, 0);
   cutawayGroup.add(hallSensorIc);
 
+  // Smoky-clear polycarbonate housing tuned below UnrealBloomPass threshold with crisp edge lines
   const housingMat = new THREE.MeshPhysicalMaterial({
-    color: 0xcbd5e1,
+    color: 0x64748b,
     transparent: true,
-    opacity: 0.3,
-    roughness: 0.12,
+    opacity: 0.22,
+    roughness: 0.28,
     metalness: 0.05,
+    reflectivity: 0.3,
+    clearcoat: 0.35,
+    clearcoatRoughness: 0.25,
     depthWrite: false,
   });
-  const switchHousing = new THREE.Mesh(
-    new RoundedBoxGeometry(0.42, 0.38, 0.42, 3, 0.02),
-    housingMat,
-  );
+  const housingGeom = new RoundedBoxGeometry(0.42, 0.38, 0.42, 3, 0.02);
+  const switchHousing = new THREE.Mesh(housingGeom, housingMat);
   switchHousing.position.set(0, 0.29, 0);
+  const housingEdgeMat = new THREE.LineBasicMaterial({
+    color: 0x94a3b8,
+    transparent: true,
+    opacity: 0.36,
+    depthWrite: false,
+  });
+  const housingEdges = new THREE.LineSegments(
+    new THREE.EdgesGeometry(housingGeom, 28),
+    housingEdgeMat,
+  );
+  switchHousing.add(housingEdges);
   cutawayGroup.add(switchHousing);
 
-  // Spring helix inside switch housing
+  // Copper spring helix inside switch housing
   const springGeom = new THREE.TubeGeometry(new HelixCurve(0.075, 0.24, 5.5), 48, 0.011, 8, false);
   const springMesh = new THREE.Mesh(
     springGeom,
-    new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.92, roughness: 0.18 }),
+    new THREE.MeshStandardMaterial({
+      color: 0xd97706,
+      emissive: 0x78350f,
+      emissiveIntensity: 0.18,
+      metalness: 0.86,
+      roughness: 0.3,
+    }),
   );
   springMesh.position.set(0, 0.115, 0);
   cutawayGroup.add(springMesh);
 
-  // Moving POM stem + magnet
+  // Moving POM stem + neodymium magnet (albedo tuned below 0.88 bloom threshold for razor-sharp edges)
   const stemGroup = new THREE.Group();
   stemGroup.position.set(0, 0.48, 0);
   const stemCore = new THREE.Mesh(
     new RoundedBoxGeometry(0.22, 0.24, 0.22, 2, 0.014),
-    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.38, metalness: 0.05 }),
+    new THREE.MeshStandardMaterial({ color: 0x717d8c, roughness: 0.48, metalness: 0.06 }),
   );
   const stemCross = new THREE.Mesh(
     new THREE.BoxGeometry(0.14, 0.11, 0.04),
-    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 }),
+    new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.42, metalness: 0.08 }),
   );
   stemCross.position.set(0, 0.16, 0);
   const stemCrossPerp = stemCross.clone();
@@ -438,35 +457,54 @@ export function createApexProGen3Model(options?: {
 
   const magnetMesh = new THREE.Mesh(
     new THREE.CylinderGeometry(0.065, 0.065, 0.07, 20),
-    new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.96, roughness: 0.12 }),
+    new THREE.MeshStandardMaterial({ color: 0x8b95a5, metalness: 0.88, roughness: 0.28 }),
   );
   magnetMesh.position.set(0, -0.145, 0);
   stemGroup.add(stemCore, stemCross, stemCrossPerp, magnetMesh);
   cutawayGroup.add(stemGroup);
 
-  // Glowing horizontal Actuation Plane + Rapid Trigger Delta Plane
+  // Glowing horizontal Actuation Laser Plane + Rapid Trigger Delta Plane (subdued fill + crisp laser rim)
+  const laserPlaneGeom = new THREE.PlaneGeometry(0.5, 0.5);
+  const laserRimGeom = new THREE.EdgesGeometry(laserPlaneGeom);
+
   const actuationPlaneMat = new THREE.MeshBasicMaterial({
-    color: 0xff6b2b,
+    color: 0xd95b24,
     transparent: true,
-    opacity: 0.55,
+    opacity: 0.32,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
-  const actuationPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.48), actuationPlaneMat);
+  const actuationRimMat = new THREE.LineBasicMaterial({
+    color: 0xff6b2b,
+    transparent: true,
+    opacity: 0.9,
+    depthWrite: false,
+  });
+  const actuationPlane = new THREE.Mesh(laserPlaneGeom, actuationPlaneMat);
   actuationPlane.rotation.x = -Math.PI / 2;
   actuationPlane.position.set(0, 0.32, 0);
+  const actuationRim = new THREE.LineSegments(laserRimGeom, actuationRimMat);
+  actuationPlane.add(actuationRim);
   cutawayGroup.add(actuationPlane);
 
   const rtPlaneMat = new THREE.MeshBasicMaterial({
-    color: 0x22d3ee,
+    color: 0x0891b2,
     transparent: true,
-    opacity: 0.48,
+    opacity: 0.26,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
-  const rtPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.48), rtPlaneMat);
+  const rtRimMat = new THREE.LineBasicMaterial({
+    color: 0x22d3ee,
+    transparent: true,
+    opacity: 0.86,
+    depthWrite: false,
+  });
+  const rtPlane = new THREE.Mesh(laserPlaneGeom, rtPlaneMat);
   rtPlane.rotation.x = -Math.PI / 2;
   rtPlane.position.set(0, 0.36, 0);
+  const rtRim = new THREE.LineSegments(laserRimGeom, rtRimMat);
+  rtPlane.add(rtRim);
   cutawayGroup.add(rtPlane);
 
   group.add(cutawayGroup);
@@ -554,7 +592,8 @@ export function createApexProGen3Model(options?: {
       if (includeXrayCutaway) {
         const actNorm = THREE.MathUtils.clamp((globalActuationTenths - 1) / 39, 0, 1);
         const xrayHighlight = ctx.cameraPreset === "xray";
-        housingMat.opacity = xrayHighlight ? 0.24 : 0.34;
+        housingMat.opacity = xrayHighlight ? 0.16 : 0.24;
+        housingEdgeMat.opacity = xrayHighlight ? 0.44 : 0.28;
 
         // Stem moves down slightly as actuation deepens (plus gentle press demo in xray mode when motion allowed)
         const pressWave =
@@ -570,15 +609,19 @@ export function createApexProGen3Model(options?: {
         // Actuation plane tracks currentActuationTenthsMm
         const actPlaneY = 0.41 - actNorm * 0.18;
         actuationPlane.position.y = actPlaneY;
-        actuationPlaneMat.color.setHex(accentHex);
-        actuationPlaneMat.opacity = xrayHighlight ? 0.72 : 0.45;
+        tmpColor.setHex(accentHex).multiplyScalar(0.78);
+        actuationPlaneMat.color.copy(tmpColor);
+        actuationPlaneMat.opacity = xrayHighlight ? 0.34 : 0.22;
+        actuationRimMat.color.setHex(accentHex);
+        actuationRimMat.opacity = xrayHighlight ? 0.92 : 0.58;
 
         // Rapid Trigger delta plane tracks currentRtTenthsMm
         rtPlane.visible = globalRtEnabled;
         if (globalRtEnabled) {
           const rtDeltaNorm = THREE.MathUtils.clamp(globalRtTenths / 40, 0.02, 0.5);
           rtPlane.position.y = Math.min(0.46, actPlaneY + rtDeltaNorm * 0.16);
-          rtPlaneMat.opacity = xrayHighlight ? 0.65 * pulse : 0.4;
+          rtPlaneMat.opacity = xrayHighlight ? 0.26 * pulse : 0.18;
+          rtRimMat.opacity = xrayHighlight ? 0.88 * pulse : 0.52;
         }
       }
 

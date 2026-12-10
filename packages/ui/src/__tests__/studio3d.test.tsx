@@ -394,7 +394,34 @@ describe("Heavy 3D Hardware Studio (studio3d)", () => {
       cameraPreset: "overview",
       accent: "ice",
     });
+    expect(arena.group.getObjectByName("arena9-subwoofer")?.position.toArray()).toEqual([
+      -0.68, 0, 0.42,
+    ]);
     arena.dispose();
+
+    const arenaDesk = createArena9Model({ layout: "desk" });
+    arenaDesk.update({
+      elapsedSeconds: 1.0,
+      reducedMotion: false,
+      cameraPreset: "overview",
+      accent: "amber",
+    });
+    expect(arenaDesk.group.getObjectByName("arena9-center-bar")?.position.toArray()).toEqual([
+      -0.2, 0.034, -0.88,
+    ]);
+    expect(arenaDesk.group.getObjectByName("arena9-subwoofer")?.position.toArray()).toEqual([
+      -3.65, 0, -1.25,
+    ]);
+    expect(arenaDesk.group.getObjectByName("arena9-control-pod")?.position.toArray()).toEqual([
+      2.35, 0.034, -0.58,
+    ]);
+    arenaDesk.dispose();
+
+    const novaDesk = createNovaProModel({ layout: "desk" });
+    const baseStation = novaDesk.group.getObjectByName("nova-pro-base-station");
+    expect(baseStation?.position.x).toBeLessThanOrEqual(0);
+    expect(baseStation?.position.z).toBeLessThan(0);
+    novaDesk.dispose();
 
     const qck = createQckPrismModel();
     qck.update({

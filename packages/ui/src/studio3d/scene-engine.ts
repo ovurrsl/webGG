@@ -74,6 +74,7 @@ interface ContentVisibilityAutoStateEvent extends Event {
 function buildModelForFamily(
   family: DeviceFamilyId | null,
   includeXrayCutaway: boolean,
+  layout: "focus" | "desk" = "focus",
 ): DeviceModelHandle {
   switch (family) {
     case "keyboard-apex-pro-gen3":
@@ -83,9 +84,9 @@ function buildModelForFamily(
     case "mouse-aerox5-wireless":
       return createAeroxMouseModel("mouse-aerox5-wireless");
     case "headset-nova-pro":
-      return createNovaProModel();
+      return createNovaProModel({ layout });
     case "audio-arena-9":
-      return createArena9Model();
+      return createArena9Model({ layout });
     case "mousemat-qck-prism":
       return createQckPrismModel();
     default:
@@ -538,26 +539,32 @@ export class HardwareStudioEngine {
         handle: deskMat,
       });
 
+      let mouseIndex = 0;
       for (const dev of this.config.deskDevices) {
         if (dev.family === "mousemat-qck-prism") continue;
-        const handle = buildModelForFamily(dev.family, false);
+        const handle = buildModelForFamily(dev.family, false, "desk");
         tagSubtreeLogicalId(handle.group, dev.logicalId);
 
         switch (dev.family) {
           case "keyboard-apex-pro-gen3":
-            handle.group.position.set(-0.28, 0.034, 0.22);
+            handle.group.position.set(-0.2, 0.034, 0.42);
             break;
           case "mouse-aerox3-gen2":
           case "mouse-aerox5-wireless":
-            handle.group.position.set(2.05, 0.034, 0.3);
+            if (mouseIndex === 0) {
+              handle.group.position.set(1.9, 0.034, 0.45);
+            } else {
+              handle.group.position.set(2.55 + (mouseIndex - 1) * 0.65, 0.034, 0.38);
+            }
+            handle.group.scale.setScalar(0.78);
+            mouseIndex += 1;
             break;
           case "headset-nova-pro":
-            handle.group.position.set(-2.15, 0.034, -0.58);
-            handle.group.scale.setScalar(0.74);
+            handle.group.position.set(-2.25, 0.034, -0.05);
+            handle.group.scale.setScalar(0.66);
             break;
           case "audio-arena-9":
-            handle.group.position.set(0, 0.034, -0.55);
-            handle.group.scale.setScalar(0.88);
+            handle.group.position.set(0, 0, 0);
             break;
           default:
             handle.group.position.set(0, 0.034, 0);

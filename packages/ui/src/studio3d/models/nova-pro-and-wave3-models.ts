@@ -183,20 +183,28 @@ function createHeadsetStandAndArc(): {
   return { headsetGroup, leftCupShellMat, leftPlateMat, micMuteLedMat, driverCoil };
 }
 
-export function createNovaProModel(): DeviceModelHandle {
+export function createNovaProModel(options?: {
+  readonly layout?: "focus" | "desk" | undefined;
+}): DeviceModelHandle {
+  const isDesk = options?.layout === "desk";
   const group = new THREE.Group();
   group.name = "headset-nova-pro";
 
   const oledSurface = createOledTextureSurface();
   const { headsetGroup, leftCupShellMat, leftPlateMat, micMuteLedMat, driverCoil } =
     createHeadsetStandAndArc();
-  headsetGroup.position.set(-0.42, 0, -0.05);
+  if (isDesk) {
+    headsetGroup.position.set(-0.42, 0, 0.42);
+    headsetGroup.rotation.y = 0.32;
+  } else {
+    headsetGroup.position.set(-0.42, 0, -0.05);
+  }
   group.add(headsetGroup);
 
-  // Paired Wireless Base Station DAC (positioned cleanly at right side)
+  // Paired Wireless Base Station DAC (positioned cleanly at right in Focus, behind headset on Desk)
   const baseStation = new THREE.Group();
   baseStation.name = "nova-pro-base-station";
-  baseStation.position.set(1.05, 0, 0.2);
+  baseStation.position.set(isDesk ? -0.2 : 1.05, 0, isDesk ? -0.85 : 0.2);
 
   const dacBodyMat = new THREE.MeshStandardMaterial({
     color: 0x121620,
@@ -309,7 +317,10 @@ export function createNovaProModel(): DeviceModelHandle {
   };
 }
 
-export function createArena9Model(): DeviceModelHandle {
+export function createArena9Model(options?: {
+  readonly layout?: "focus" | "desk" | undefined;
+}): DeviceModelHandle {
+  const isDesk = options?.layout === "desk";
   const group = new THREE.Group();
   group.name = "audio-arena-9";
 
@@ -333,9 +344,9 @@ export function createArena9Model(): DeviceModelHandle {
     roughness: 0.2,
   });
 
-  const buildSatellite = (x: number, z: number, yaw: number): THREE.Group => {
+  const buildSatellite = (x: number, y: number, z: number, yaw: number): THREE.Group => {
     const sat = new THREE.Group();
-    sat.position.set(x, 0, z);
+    sat.position.set(x, y, z);
     sat.rotation.y = yaw;
 
     const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.05, 24), cabinetMat);
@@ -368,27 +379,49 @@ export function createArena9Model(): DeviceModelHandle {
   };
 
   // Front L/R, Rear Wireless L/R
-  group.add(
-    buildSatellite(-1.45, -0.45, 0.28),
-    buildSatellite(1.45, -0.45, -0.28),
-    buildSatellite(-1.65, 0.95, 2.35),
-    buildSatellite(1.65, 0.95, -2.35),
-  );
+  if (isDesk) {
+    group.add(
+      buildSatellite(-1.65, 0.034, -1.0, 0.24),
+      buildSatellite(1.35, 0.034, -1.0, -0.24),
+      buildSatellite(-3.55, 0, 0.75, 1.95),
+      buildSatellite(3.55, 0, 0.75, -1.95),
+    );
+  } else {
+    group.add(
+      buildSatellite(-1.45, 0, -0.45, 0.28),
+      buildSatellite(1.45, 0, -0.45, -0.28),
+      buildSatellite(-1.65, 0, 0.95, 2.35),
+      buildSatellite(1.65, 0, 0.95, -2.35),
+    );
+  }
 
   // Center Channel Bar
+  const centerGroup = new THREE.Group();
+  centerGroup.name = "arena9-center-bar";
+  if (isDesk) {
+    centerGroup.position.set(-0.2, 0.034, -0.88);
+  } else {
+    centerGroup.position.set(0, 0, -0.58);
+  }
   const centerBar = new THREE.Mesh(new RoundedBoxGeometry(1.15, 0.19, 0.22, 3, 0.024), cabinetMat);
-  centerBar.position.set(0, 0.12, -0.58);
-  group.add(centerBar);
+  centerBar.position.set(0, 0.12, 0);
+  centerGroup.add(centerBar);
   for (const cx of [-0.34, 0, 0.34]) {
     const driver = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.02, 20), coneMat);
     driver.rotation.x = Math.PI / 2;
-    driver.position.set(cx, 0.12, -0.468);
-    group.add(driver);
+    driver.position.set(cx, 0.12, 0.112);
+    centerGroup.add(driver);
   }
+  group.add(centerGroup);
 
   // Down-firing 6.5" Subwoofer
   const subGroup = new THREE.Group();
-  subGroup.position.set(-0.68, 0, 0.42);
+  subGroup.name = "arena9-subwoofer";
+  if (isDesk) {
+    subGroup.position.set(-3.65, 0, -1.25);
+  } else {
+    subGroup.position.set(-0.68, 0, 0.42);
+  }
   const subCab = new THREE.Mesh(new RoundedBoxGeometry(0.68, 0.72, 0.68, 4, 0.035), cabinetMat);
   subCab.position.set(0, 0.42, 0);
   const subGlow = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.015, 10, 32), prismMat);
@@ -399,7 +432,12 @@ export function createArena9Model(): DeviceModelHandle {
 
   // Angled OLED Control Pod
   const podGroup = new THREE.Group();
-  podGroup.position.set(0.85, 0, 0.75);
+  podGroup.name = "arena9-control-pod";
+  if (isDesk) {
+    podGroup.position.set(2.35, 0.034, -0.58);
+  } else {
+    podGroup.position.set(0.85, 0, 0.75);
+  }
   const podBody = new THREE.Mesh(new RoundedBoxGeometry(0.38, 0.14, 0.34, 3, 0.022), cabinetMat);
   podBody.position.set(0, 0.08, 0);
   const podScreen = new THREE.Mesh(
