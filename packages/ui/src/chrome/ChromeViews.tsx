@@ -11,6 +11,11 @@ import {
 import type { StreamingPolicyMode } from "@webgg/effects";
 import { type ReactNode, useState } from "react";
 import { Button } from "../components/ui/button.js";
+import {
+  type CockpitNavSection,
+  CockpitSidebar,
+  LockedModulePreviewCard,
+} from "../components/ui/dfux-primitives.js";
 import { Separator } from "../components/ui/separator.js";
 import {
   GlassCard,
@@ -505,7 +510,7 @@ export function ScenePresetsBar({
   onStreamingPolicyChange,
 }: ScenePresetsBarProps) {
   return (
-    <div className="webgg-glass-card px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+    <div className="dfux-liquid-card dfux-scene-dock px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-bold">{translate(locale, "web.scenePresetTitle")}:</span>
         <fieldset
@@ -768,6 +773,8 @@ export function BentoOverviewGrid({
   theme,
   accent,
   devices,
+  allDevices,
+  activeNav = "overview",
   overviewMode = "bento",
   quality = "balanced",
   activeScenePreset,
@@ -789,11 +796,15 @@ export function BentoOverviewGrid({
   onOpenFocus,
   onOpenDrawer,
   onFlushQueue,
+  onSelectNav,
+  onSelectDevice,
 }: {
   readonly locale: Locale;
   readonly theme: WebGGThemeMode;
   readonly accent: WebGGAccent;
   readonly devices: readonly BentoDeviceCardItem[];
+  readonly allDevices?: readonly BentoDeviceCardItem[] | undefined;
+  readonly activeNav?: CockpitNavSection | undefined;
   readonly overviewMode?: "desk" | "bento" | undefined;
   readonly quality?: StudioQualityTier | undefined;
   readonly activeScenePreset?: ScenePresetId | null | undefined;
@@ -815,6 +826,8 @@ export function BentoOverviewGrid({
   readonly onOpenFocus: (logicalId: string) => void;
   readonly onOpenDrawer: () => void;
   readonly onFlushQueue: (logicalId: string) => void;
+  readonly onSelectNav?: ((section: CockpitNavSection) => void) | undefined;
+  readonly onSelectDevice?: ((logicalId: string) => void) | undefined;
 }) {
   const [fallbackPreset, setFallbackPreset] = useState<ScenePresetId | null>(null);
   const resolvedPreset = activeScenePreset !== undefined ? activeScenePreset : fallbackPreset;
@@ -823,9 +836,12 @@ export function BentoOverviewGrid({
     onApplyScenePreset?.(presetId);
   };
 
-  return (
-    <div className="space-y-5" data-quality={quality}>
-      <header className="webgg-glass-card px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+  const isLockedModule =
+    activeNav === "sonar" || activeNav === "moments" || activeNav === "aimTools";
+
+  const mainContent = (
+    <div className="space-y-4 min-w-0">
+      <header className="webgg-glass-card dfux-liquid-card px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="font-bold text-sm">{translate(locale, "web.brandTitle")}</div>
           <div className="text-xs webgg-muted">
@@ -874,6 +890,58 @@ export function BentoOverviewGrid({
         />
       )}
 
+      {isLockedModule && onSelectNav ? (
+        <LockedModulePreviewCard
+          locale={locale}
+          moduleId={activeNav}
+          onBackToDevices={() => onSelectNav("overview")}
+        />
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {devices.map((dev) => (
+            <GlassCard
+              key={dev.logicalId}
+              className="dfux-liquid-card flex flex-col justify-between space-y-4"
+            >
+              <DeviceStatusAndBatteryBlock locale={locale} dev={dev} />
+
+              <Separator className="my-1" />
+              <div className="space-y-3 pt-1">
+                <TransportSwitchPill
+                  locale={locale}
+                  activeMode={dev.activeMode}
+                  availableModes={dev.availableModes}
+                  ungrantedSiblingMode={dev.ungrantedSiblingMode}
+                  siblingAriaLabel={buildSiblingAriaLabel(locale, dev)}
+                  onSelectMode={(mode) => onSelectTransportMode(dev.logicalId, mode)}
+                  onPairSibling={onPairSibling ? () => onPairSibling(dev.logicalId) : undefined}
+                />
+
+                <div className="flex gap-2">
+                  <Button
+                    size="default"
+                    className="flex-1 py-2"
+                    data-variant="primary"
+                    onClick={() => onOpenFocus(dev.logicalId)}
+                  >
+                    {translate(locale, "web.openFocus")}
+                  </Button>
+                  {dev.queuedCount > 0 && (
+                    <Button
+                      size="default"
+                      className="px-3 py-2"
+                      onClick={() => onFlushQueue(dev.logicalId)}
+                    >
+                      {translate(locale, "web.flushQueue")}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </GlassCard>
+          ))}
+        </div>
+      )}
+
       <ScenePresetsBar
         locale={locale}
         activePreset={resolvedPreset}
@@ -881,49 +949,26 @@ export function BentoOverviewGrid({
         onApplyScenePreset={handleApplyPreset}
         onStreamingPolicyChange={onStreamingPolicyChange}
       />
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {devices.map((dev) => (
-          <GlassCard key={dev.logicalId} className="flex flex-col justify-between space-y-4">
-            <DeviceStatusAndBatteryBlock locale={locale} dev={dev} />
-
-            <Separator className="my-1" />
-            <div className="space-y-3 pt-1">
-              <TransportSwitchPill
-                locale={locale}
-                activeMode={dev.activeMode}
-                availableModes={dev.availableModes}
-                ungrantedSiblingMode={dev.ungrantedSiblingMode}
-                siblingAriaLabel={buildSiblingAriaLabel(locale, dev)}
-                onSelectMode={(mode) => onSelectTransportMode(dev.logicalId, mode)}
-                onPairSibling={onPairSibling ? () => onPairSibling(dev.logicalId) : undefined}
-              />
-
-              <div className="flex gap-2">
-                <Button
-                  size="default"
-                  className="flex-1 py-2"
-                  data-variant="primary"
-                  onClick={() => onOpenFocus(dev.logicalId)}
-                >
-                  {translate(locale, "web.openFocus")}
-                </Button>
-                {dev.queuedCount > 0 && (
-                  <Button
-                    size="default"
-                    className="px-3 py-2"
-                    onClick={() => onFlushQueue(dev.logicalId)}
-                  >
-                    {translate(locale, "web.flushQueue")}
-                  </Button>
-                )}
-              </div>
-            </div>
-          </GlassCard>
-        ))}
-      </div>
     </div>
   );
+
+  if (onSelectNav) {
+    return (
+      <div className="dfux-cockpit-shell" data-quality={quality}>
+        <CockpitSidebar
+          locale={locale}
+          devices={allDevices ?? devices}
+          focusedLogicalId={null}
+          activeNav={activeNav}
+          onSelectNav={onSelectNav}
+          onSelectDevice={onSelectDevice ?? onOpenFocus}
+        />
+        {mainContent}
+      </div>
+    );
+  }
+
+  return <div data-quality={quality}>{mainContent}</div>;
 }
 
 export function DeviceFocusLayout({
@@ -931,6 +976,8 @@ export function DeviceFocusLayout({
   theme,
   accent,
   device,
+  allDevices,
+  activeNav = "devices",
   dirtyRam,
   activeSlot,
   canUndo,
@@ -958,12 +1005,16 @@ export function DeviceFocusLayout({
   onRevertRam,
   onCommitFlash,
   onFlushQueue,
+  onSelectNav,
+  onSelectDevice,
   children,
 }: {
   readonly locale: Locale;
   readonly theme: WebGGThemeMode;
   readonly accent: WebGGAccent;
   readonly device: BentoDeviceCardItem;
+  readonly allDevices?: readonly BentoDeviceCardItem[] | undefined;
+  readonly activeNav?: CockpitNavSection | undefined;
   readonly dirtyRam: boolean;
   readonly activeSlot: number;
   readonly canUndo: boolean;
@@ -991,6 +1042,8 @@ export function DeviceFocusLayout({
   readonly onRevertRam: () => void;
   readonly onCommitFlash: () => void;
   readonly onFlushQueue: () => void;
+  readonly onSelectNav?: ((section: CockpitNavSection) => void) | undefined;
+  readonly onSelectDevice?: ((logicalId: string) => void) | undefined;
   readonly children: ReactNode;
 }) {
   const [fallbackQuality, setFallbackQuality] = useState<StudioQualityTier>("balanced");
@@ -1004,10 +1057,12 @@ export function DeviceFocusLayout({
   const lowBat = isLowBatteryWarning(device.batteryPercent, device.isCharging);
   const wave3 = isWave3Device(device);
   const availablePresets = getAvailableCameraPresets(device.family);
+  const isLockedModule =
+    activeNav === "sonar" || activeNav === "moments" || activeNav === "aimTools";
 
-  return (
-    <div className="space-y-4" data-quality={activeQuality}>
-      <header className="webgg-glass-card px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+  const focusWorkspace = (
+    <div className="space-y-4 min-w-0">
+      <header className="webgg-glass-card dfux-liquid-card px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex flex-wrap items-center gap-2.5">
           <Button size="default" className="px-3 py-1.5" onClick={onBackToBento}>
             ← {translate(locale, "web.navAllDevices")}
@@ -1041,6 +1096,7 @@ export function DeviceFocusLayout({
               </StatusPill>
             )
           )}
+          {device.firmware && <StatusPill tone="neutral">FW {device.firmware}</StatusPill>}
           {device.queuedCount > 0 && (
             <Button size="sm" className="px-2.5 py-1" onClick={onFlushQueue}>
               {translate(locale, "web.flushQueue")}
@@ -1151,9 +1207,35 @@ export function DeviceFocusLayout({
         </div>
       )}
 
-      {children}
+      {isLockedModule && onSelectNav ? (
+        <LockedModulePreviewCard
+          locale={locale}
+          moduleId={activeNav}
+          onBackToDevices={() => onSelectNav("devices")}
+        />
+      ) : (
+        children
+      )}
     </div>
   );
+
+  if (onSelectNav) {
+    return (
+      <div className="dfux-cockpit-shell" data-quality={activeQuality}>
+        <CockpitSidebar
+          locale={locale}
+          devices={allDevices ?? [device]}
+          focusedLogicalId={device.logicalId}
+          activeNav={activeNav}
+          onSelectNav={onSelectNav}
+          onSelectDevice={onSelectDevice ?? (() => onSelectNav("devices"))}
+        />
+        {focusWorkspace}
+      </div>
+    );
+  }
+
+  return <div data-quality={activeQuality}>{focusWorkspace}</div>;
 }
 
 export function AuditDiffUndoDrawer({

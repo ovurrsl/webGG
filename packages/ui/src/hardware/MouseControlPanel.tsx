@@ -8,7 +8,15 @@ import {
 } from "@webgg/core";
 import type { BatteryState, DpiStage, RgbColor } from "@webgg/drivers";
 import { type StreamingPolicyMode, shouldPauseLiveStream } from "@webgg/effects";
+import { Activity, SlidersHorizontal } from "lucide-react";
 import { useId, useState } from "react";
+import { Button } from "../components/ui/button.js";
+import {
+  InsetPillCard,
+  MouseSilhouetteStage,
+  PollingWaveVisualizer,
+  StudioSlider,
+} from "../components/ui/dfux-primitives.js";
 import {
   GlassCard,
   NativeConfirmDialog,
@@ -116,6 +124,7 @@ export function MouseControlPanel({
 }: MouseControlPanelProps) {
   const tabPrefix = useId();
   const lodId = useId();
+  const activeStageSliderId = useId();
   const [activeTab, setActiveTab] = useState<MouseStudioTabId>("dpi");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<(() => Promise<void> | void) | null>(null);
@@ -223,120 +232,174 @@ export function MouseControlPanel({
       </GlassCard>
 
       {activeTab === "dpi" && (
-        <div id={`${tabPrefix}-panel-dpi`} role="tabpanel" aria-labelledby={`${tabPrefix}-tab-dpi`}>
-          <GlassCard className="space-y-4">
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs font-semibold">
-                  {allowVariableStages
-                    ? locale === "tr"
-                      ? `${dpiStages.length} Kademeli CPI (${minDpi} – ${maxDpi})`
-                      : `${dpiStages.length}-Stage CPI (${minDpi} – ${maxDpi})`
-                    : locale === "tr"
-                      ? `5 Kademeli CPI (${minDpi} – ${maxDpi})`
-                      : `5-Stage CPI (${minDpi} – ${maxDpi})`}
-                </div>
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  {allowVariableStages && (
-                    <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
-                      <input
-                        type="checkbox"
-                        checked={linkXy}
-                        onChange={(e) => setLinkXy(e.target.checked)}
-                      />
-                      <span>{translate(locale, "web.mouseLinkXy")}</span>
-                    </label>
-                  )}
+        <div
+          id={`${tabPrefix}-panel-dpi`}
+          role="tabpanel"
+          aria-labelledby={`${tabPrefix}-tab-dpi`}
+          className="dfux-cockpit-3col"
+        >
+          <InsetPillCard
+            title={
+              allowVariableStages
+                ? locale === "tr"
+                  ? `${dpiStages.length} Kademeli CPI (${minDpi} – ${maxDpi})`
+                  : `${dpiStages.length}-Stage CPI (${minDpi} – ${maxDpi})`
+                : locale === "tr"
+                  ? `5 Kademeli CPI (${minDpi} – ${maxDpi})`
+                  : `5-Stage CPI (${minDpi} – ${maxDpi})`
+            }
+            icon={<SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />}
+            trailing={
+              allowVariableStages && dpiStages.length < 5 ? (
+                <Button
+                  size="xs"
+                  className="px-2 py-1"
+                  onClick={() => {
+                    const last = dpiStages[dpiStages.length - 1];
+                    const nextVal = Math.min(maxDpi, (last?.x ?? 800) + 400);
+                    const nextStages = [
+                      ...dpiStages,
+                      { x: nextVal, y: nextVal, lod: last?.lod ?? 0 },
+                    ];
+                    const nextActive = dpiStages.length === 0 ? 0 : activeDpiIndex;
+                    runWithGate(() => onWriteDpiStages(nextStages, nextActive));
+                  }}
+                >
+                  + {translate(locale, "web.addDpiStage")}
+                </Button>
+              ) : undefined
+            }
+          >
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              {allowVariableStages && (
+                <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={linkXy}
+                    onChange={(e) => setLinkXy(e.target.checked)}
+                  />
+                  <span>{translate(locale, "web.mouseLinkXy")}</span>
+                </label>
+              )}
 
-                  {allowVariableStages && (
-                    <label
-                      htmlFor={lodId}
-                      className="inline-flex items-center gap-1.5 font-semibold"
-                    >
-                      <span>{translate(locale, "web.mouseLodLabel")}:</span>
-                      <select
-                        id={lodId}
-                        aria-label={translate(locale, "web.mouseLodLabel")}
-                        className="webgg-btn px-2 py-1"
-                        value={currentLod}
-                        onChange={(e) => {
-                          const nextLod = Number(e.target.value);
-                          const updated = dpiStages.map((s) => ({ ...s, lod: nextLod }));
-                          runWithGate(() => onWriteDpiStages(updated, activeDpiIndex));
-                        }}
+              {allowVariableStages && (
+                <label htmlFor={lodId} className="inline-flex items-center gap-1.5 font-semibold">
+                  <span>{translate(locale, "web.mouseLodLabel")}:</span>
+                  <select
+                    id={lodId}
+                    aria-label={translate(locale, "web.mouseLodLabel")}
+                    className="webgg-btn px-2 py-1"
+                    value={currentLod}
+                    onChange={(e) => {
+                      const nextLod = Number(e.target.value);
+                      const updated = dpiStages.map((s) => ({ ...s, lod: nextLod }));
+                      runWithGate(() => onWriteDpiStages(updated, activeDpiIndex));
+                    }}
+                  >
+                    <option value={0}>{translate(locale, "web.mouseLodLow")}</option>
+                    <option value={1}>{translate(locale, "web.mouseLodMedium")}</option>
+                    <option value={2}>{translate(locale, "web.mouseLodHigh")}</option>
+                  </select>
+                </label>
+              )}
+            </div>
+
+            {activeStage && (
+              <StudioSlider
+                id={activeStageSliderId}
+                label={
+                  locale === "tr"
+                    ? `Aktif Kademe (#${activeDpiIndex + 1}) CPI`
+                    : `Active Stage (#${activeDpiIndex + 1}) CPI`
+                }
+                min={minDpi}
+                max={maxDpi}
+                step={100}
+                unit="CPI"
+                showTicks={true}
+                tickCount={5}
+                leftHint={`${minDpi}`}
+                rightHint={`${maxDpi} CPI`}
+                value={activeStage.x}
+                onChange={(val) => {
+                  const updated = dpiStages.map((s, sIdx) =>
+                    sIdx === activeDpiIndex
+                      ? { ...s, x: val, y: !allowVariableStages || linkXy ? val : s.y }
+                      : s,
+                  );
+                  runWithGate(() => onWriteDpiStages(updated, activeDpiIndex));
+                }}
+              />
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {dpiStages.slice(0, 5).map((stage, idx) => {
+                const slotKey = STAGE_SLOT_KEYS[idx] ?? `s-${idx}`;
+                const active = idx === activeDpiIndex;
+                return (
+                  <div
+                    key={slotKey}
+                    className="p-2.5 rounded-xl border border-current/20 space-y-2 text-xs"
+                  >
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        className="webgg-btn flex-1 py-1.5 font-mono tabular-nums"
+                        data-active={active ? "true" : "false"}
+                        onClick={() => runWithGate(() => onWriteDpiStages(dpiStages, idx))}
                       >
-                        <option value={0}>{translate(locale, "web.mouseLodLow")}</option>
-                        <option value={1}>{translate(locale, "web.mouseLodMedium")}</option>
-                        <option value={2}>{translate(locale, "web.mouseLodHigh")}</option>
-                      </select>
-                    </label>
-                  )}
-
-                  {allowVariableStages && dpiStages.length < 5 && (
-                    <button
-                      type="button"
-                      className="webgg-btn px-2.5 py-1 text-xs"
-                      onClick={() => {
-                        const last = dpiStages[dpiStages.length - 1];
-                        const nextVal = Math.min(maxDpi, (last?.x ?? 800) + 400);
-                        const nextStages = [
-                          ...dpiStages,
-                          { x: nextVal, y: nextVal, lod: last?.lod ?? 0 },
-                        ];
-                        const nextActive = dpiStages.length === 0 ? 0 : activeDpiIndex;
-                        runWithGate(() => onWriteDpiStages(nextStages, nextActive));
-                      }}
-                    >
-                      + {translate(locale, "web.addDpiStage")}
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                {dpiStages.slice(0, 5).map((stage, idx) => {
-                  const slotKey = STAGE_SLOT_KEYS[idx] ?? `s-${idx}`;
-                  const active = idx === activeDpiIndex;
-                  return (
-                    <div
-                      key={slotKey}
-                      className="p-2.5 rounded-xl border border-current/20 space-y-2 text-xs"
-                    >
-                      <div className="flex items-center gap-1">
+                        #{idx + 1} · {stage.x}
+                      </button>
+                      {allowVariableStages && dpiStages.length > 1 && (
                         <button
                           type="button"
-                          className="webgg-btn flex-1 py-1.5 font-mono tabular-nums"
-                          data-active={active ? "true" : "false"}
-                          onClick={() => runWithGate(() => onWriteDpiStages(dpiStages, idx))}
+                          className="webgg-btn px-2 py-1.5 font-mono"
+                          aria-label={`${translate(locale, "web.removeDpiStage")} #${idx + 1}`}
+                          title={translate(locale, "web.removeDpiStage")}
+                          onClick={() => {
+                            const nextStages = dpiStages.filter((_, sIdx) => sIdx !== idx);
+                            const nextActive =
+                              activeDpiIndex > idx
+                                ? activeDpiIndex - 1
+                                : Math.min(activeDpiIndex, nextStages.length - 1);
+                            runWithGate(() => onWriteDpiStages(nextStages, nextActive));
+                          }}
                         >
-                          #{idx + 1} · {stage.x}
+                          -
                         </button>
-                        {allowVariableStages && dpiStages.length > 1 && (
-                          <button
-                            type="button"
-                            className="webgg-btn px-2 py-1.5 font-mono"
-                            aria-label={`${translate(locale, "web.removeDpiStage")} #${idx + 1}`}
-                            title={translate(locale, "web.removeDpiStage")}
-                            onClick={() => {
-                              const nextStages = dpiStages.filter((_, sIdx) => sIdx !== idx);
-                              const nextActive =
-                                activeDpiIndex > idx
-                                  ? activeDpiIndex - 1
-                                  : Math.min(activeDpiIndex, nextStages.length - 1);
-                              runWithGate(() => onWriteDpiStages(nextStages, nextActive));
-                            }}
-                          >
-                            -
-                          </button>
-                        )}
-                      </div>
+                      )}
+                    </div>
 
-                      {!allowVariableStages || linkXy ? (
+                    {!allowVariableStages || linkXy ? (
+                      <label className="block space-y-1">
+                        <span className="webgg-muted">X/Y CPI</span>
+                        <input
+                          type="number"
+                          aria-label={`Stage ${idx + 1} CPI`}
+                          min={minDpi}
+                          max={maxDpi}
+                          step={100}
+                          value={stage.x}
+                          onChange={(e) => {
+                            const val = Math.max(
+                              minDpi,
+                              Math.min(maxDpi, Math.round(Number(e.target.value) / 100) * 100),
+                            );
+                            const updated = dpiStages.map((s, sIdx) =>
+                              sIdx === idx ? { ...s, x: val, y: val } : s,
+                            );
+                            runWithGate(() => onWriteDpiStages(updated, activeDpiIndex));
+                          }}
+                          className="webgg-btn w-full px-2 py-1 font-mono tabular-nums"
+                        />
+                      </label>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-1.5">
                         <label className="block space-y-1">
-                          <span className="webgg-muted">X/Y CPI</span>
+                          <span className="webgg-muted">X CPI</span>
                           <input
                             type="number"
-                            aria-label={`Stage ${idx + 1} CPI`}
+                            aria-label={`Stage ${idx + 1} X CPI`}
                             min={minDpi}
                             max={maxDpi}
                             step={100}
@@ -347,68 +410,64 @@ export function MouseControlPanel({
                                 Math.min(maxDpi, Math.round(Number(e.target.value) / 100) * 100),
                               );
                               const updated = dpiStages.map((s, sIdx) =>
-                                sIdx === idx ? { ...s, x: val, y: val } : s,
+                                sIdx === idx ? { ...s, x: val } : s,
                               );
                               runWithGate(() => onWriteDpiStages(updated, activeDpiIndex));
                             }}
-                            className="webgg-btn w-full px-2 py-1 font-mono tabular-nums"
+                            className="webgg-btn w-full px-1.5 py-1 font-mono tabular-nums"
                           />
                         </label>
-                      ) : (
-                        <div className="grid grid-cols-2 gap-1.5">
-                          <label className="block space-y-1">
-                            <span className="webgg-muted">X CPI</span>
-                            <input
-                              type="number"
-                              aria-label={`Stage ${idx + 1} X CPI`}
-                              min={minDpi}
-                              max={maxDpi}
-                              step={100}
-                              value={stage.x}
-                              onChange={(e) => {
-                                const val = Math.max(
-                                  minDpi,
-                                  Math.min(maxDpi, Math.round(Number(e.target.value) / 100) * 100),
-                                );
-                                const updated = dpiStages.map((s, sIdx) =>
-                                  sIdx === idx ? { ...s, x: val } : s,
-                                );
-                                runWithGate(() => onWriteDpiStages(updated, activeDpiIndex));
-                              }}
-                              className="webgg-btn w-full px-1.5 py-1 font-mono tabular-nums"
-                            />
-                          </label>
-                          <label className="block space-y-1">
-                            <span className="webgg-muted">Y CPI</span>
-                            <input
-                              type="number"
-                              aria-label={`Stage ${idx + 1} Y CPI`}
-                              min={minDpi}
-                              max={maxDpi}
-                              step={100}
-                              value={stage.y}
-                              onChange={(e) => {
-                                const val = Math.max(
-                                  minDpi,
-                                  Math.min(maxDpi, Math.round(Number(e.target.value) / 100) * 100),
-                                );
-                                const updated = dpiStages.map((s, sIdx) =>
-                                  sIdx === idx ? { ...s, y: val } : s,
-                                );
-                                runWithGate(() => onWriteDpiStages(updated, activeDpiIndex));
-                              }}
-                              className="webgg-btn w-full px-1.5 py-1 font-mono tabular-nums"
-                            />
-                          </label>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+                        <label className="block space-y-1">
+                          <span className="webgg-muted">Y CPI</span>
+                          <input
+                            type="number"
+                            aria-label={`Stage ${idx + 1} Y CPI`}
+                            min={minDpi}
+                            max={maxDpi}
+                            step={100}
+                            value={stage.y}
+                            onChange={(e) => {
+                              const val = Math.max(
+                                minDpi,
+                                Math.min(maxDpi, Math.round(Number(e.target.value) / 100) * 100),
+                              );
+                              const updated = dpiStages.map((s, sIdx) =>
+                                sIdx === idx ? { ...s, y: val } : s,
+                              );
+                              runWithGate(() => onWriteDpiStages(updated, activeDpiIndex));
+                            }}
+                            className="webgg-btn w-full px-1.5 py-1 font-mono tabular-nums"
+                          />
+                        </label>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
+          </InsetPillCard>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-current/10 text-xs">
+          <MouseSilhouetteStage
+            locale={locale}
+            displayName={displayName}
+            isAerox5={isAerox5}
+            rgbZones={rgbZones}
+            activeDpiIndex={activeDpiIndex}
+            dpiStages={dpiStages}
+            pollingHz={pollingWirelessHz}
+            batteryPercent={battery?.percent ?? null}
+            isCharging={battery?.isCharging ?? false}
+            sleeping={battery?.connectionState === "connected_sleeping"}
+            buttonCount={effectiveSlots.length}
+          />
+
+          <InsetPillCard
+            title={locale === "tr" ? "Yoklama Hızı & Telemetri" : "Polling Rate & Telemetry"}
+            icon={<Activity className="h-3.5 w-3.5" aria-hidden="true" />}
+          >
+            <PollingWaveVisualizer rateHz={pollingWirelessHz} locale={locale} />
+
+            <div className="space-y-3 text-xs">
               <div className="space-y-2">
                 <div className="font-semibold">2.4 GHz Polling Rate</div>
                 <div className="flex flex-wrap gap-1.5">
@@ -426,7 +485,7 @@ export function MouseControlPanel({
                 </div>
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-2 pt-2 border-t border-current/10">
                 <div className="font-semibold">
                   {locale === "tr"
                     ? "USB-C Kablolu Polling (Max 1000 Hz)"
@@ -447,7 +506,7 @@ export function MouseControlPanel({
                 </div>
               </div>
             </div>
-          </GlassCard>
+          </InsetPillCard>
         </div>
       )}
 
@@ -559,21 +618,21 @@ export function MouseControlPanel({
         </div>
       )}
 
-      <GlassCard className="flex flex-wrap items-center justify-between gap-3">
+      <section className="dfux-liquid-card p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
         <span className="text-xs webgg-muted">
           {locale === "tr"
             ? "Değişiklikler önce canlı fare belleğine yazılır; kalıcı kayıt için Flash Commit kullanın."
             : "Changes apply immediately to active mouse RAM; commit to Flash for persistence."}
         </span>
-        <button
-          type="button"
-          className="webgg-btn px-4 py-2"
+        <Button
+          size="lg"
+          className="px-4 py-2 text-xs"
           data-variant="primary"
           onClick={() => runWithGate(onCommitFlash)}
         >
           {locale === "tr" ? "Fare Flash Belleğine Kaydet" : "Commit Mouse Flash"}
-        </button>
-      </GlassCard>
+        </Button>
+      </section>
     </div>
   );
 }

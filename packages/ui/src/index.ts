@@ -31,6 +31,20 @@ export {
   CardHeader,
   CardTitle,
 } from "./components/ui/card.js";
+export {
+  type CockpitDeviceSummary,
+  type CockpitNavSection,
+  CockpitSidebar,
+  type CockpitSidebarProps,
+  InsetPillCard,
+  type InsetPillCardProps,
+  LockedModulePreviewCard,
+  MouseSilhouetteStage,
+  type MouseSilhouetteStageProps,
+  PollingWaveVisualizer,
+  StudioSlider,
+  type StudioSliderProps,
+} from "./components/ui/dfux-primitives.js";
 export { Separator, type SeparatorProps } from "./components/ui/separator.js";
 export { Switch, type SwitchProps } from "./components/ui/switch.js";
 export {

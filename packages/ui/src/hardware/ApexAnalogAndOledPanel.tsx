@@ -10,7 +10,9 @@ import {
   type StreamingPolicyMode,
   shouldPauseLiveStream,
 } from "@webgg/effects";
+import { Zap } from "lucide-react";
 import { useId, useMemo, useState } from "react";
+import { InsetPillCard, StudioSlider } from "../components/ui/dfux-primitives.js";
 import {
   GlassCard,
   StatusPill,
@@ -279,39 +281,32 @@ export function ApexAnalogAndOledPanel({
           aria-labelledby={`${tabPrefix}-tab-actuation`}
           className="grid grid-cols-1 lg:grid-cols-2 gap-4"
         >
-          <GlassCard className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold">
-                {locale === "tr"
-                  ? "Analog Eşik & Rapid Trigger"
-                  : "Analog Actuation & Rapid Trigger"}
-              </h3>
+          <InsetPillCard
+            title={
+              locale === "tr" ? "Analog Eşik & Rapid Trigger" : "Analog Actuation & Rapid Trigger"
+            }
+            icon={<Zap className="h-3.5 w-3.5" aria-hidden="true" />}
+            trailing={
               <StatusPill tone="local">
                 {selectedKeyIds.slice(0, 4).join(", ")}
                 {selectedKeyIds.length > 4 ? ` +${selectedKeyIds.length - 4}` : ""}
               </StatusPill>
-            </div>
-
-            <div className="space-y-1.5 text-xs">
-              <div className="flex justify-between">
-                <label htmlFor="apex-actuation-slider" className="font-semibold">
-                  {locale === "tr" ? "Actuation Noktası" : "Actuation Point"}
-                </label>
-                <strong className="font-mono tabular-nums text-sm">
-                  {(currentActuationTenthsMm / 10).toFixed(1)} mm
-                </strong>
-              </div>
-              <input
-                id="apex-actuation-slider"
-                type="range"
-                min={1}
-                max={40}
-                step={1}
-                value={currentActuationTenthsMm}
-                onChange={(e) => onChangeActuation(Number(e.target.value))}
-                className="w-full"
-              />
-            </div>
+            }
+          >
+            <StudioSlider
+              id="apex-actuation-slider"
+              label={locale === "tr" ? "Actuation Noktası" : "Actuation Point"}
+              min={1}
+              max={40}
+              step={1}
+              showTicks={true}
+              tickCount={5}
+              leftHint="0.1 mm"
+              rightHint="4.0 mm"
+              formatValue={(v) => `${(v / 10).toFixed(1)} mm`}
+              value={currentActuationTenthsMm}
+              onChange={onChangeActuation}
+            />
 
             <div className="space-y-2 p-3 rounded-xl border border-current/15 text-xs">
               <label className="flex items-center justify-between cursor-pointer font-semibold">
@@ -323,26 +318,18 @@ export function ApexAnalogAndOledPanel({
                 />
               </label>
               {currentRtEnabled && (
-                <div className="space-y-1 pt-1">
-                  <div className="flex justify-between">
-                    <label htmlFor="apex-rt-slider">
-                      {locale === "tr" ? "RT Hassasiyeti" : "RT Sensitivity"}
-                    </label>
-                    <strong className="font-mono tabular-nums">
-                      {(currentRtTenthsMm / 10).toFixed(1)} mm
-                    </strong>
-                  </div>
-                  <input
-                    id="apex-rt-slider"
-                    type="range"
-                    min={1}
-                    max={40}
-                    step={1}
-                    value={currentRtTenthsMm}
-                    onChange={(e) => onChangeRapidTrigger(true, Number(e.target.value))}
-                    className="w-full"
-                  />
-                </div>
+                <StudioSlider
+                  id="apex-rt-slider"
+                  label={locale === "tr" ? "RT Hassasiyeti" : "RT Sensitivity"}
+                  min={1}
+                  max={40}
+                  step={1}
+                  leftHint="0.1 mm"
+                  rightHint="4.0 mm"
+                  formatValue={(v) => `${(v / 10).toFixed(1)} mm`}
+                  value={currentRtTenthsMm}
+                  onChange={(val) => onChangeRapidTrigger(true, val)}
+                />
               )}
             </div>
 
@@ -364,9 +351,9 @@ export function ApexAnalogAndOledPanel({
                 />
               </label>
             </div>
-          </GlassCard>
+          </InsetPillCard>
 
-          <GlassCard className="space-y-4">
+          <GlassCard className="dfux-liquid-card space-y-4">
             <ApexDualActuationSection
               locale={locale}
               activeCount={dualActiveCount}

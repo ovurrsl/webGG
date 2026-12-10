@@ -5,6 +5,7 @@ import {
   type ApexStudioState,
   AuditDiffUndoDrawer,
   BentoOverviewGrid,
+  type CockpitNavSection,
   DeskStageOverview,
   DeviceFocusLayout,
   MouseControlPanel,
@@ -18,7 +19,7 @@ import {
   Wave3StudioPreviewPanel,
   WebGGStage,
 } from "@webgg/ui";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useWebStore } from "./store/web-store.js";
 
 export interface AppProps {
@@ -28,8 +29,23 @@ export interface AppProps {
 
 export function App({ webHidSupportedOverride, studio3dEnabledOverride }: AppProps = {}) {
   const store = useWebStore();
+  const [activeNav, setActiveNav] = useState<CockpitNavSection>("overview");
   const webHidSupported = webHidSupportedOverride ?? isWebHidSupported();
   const studio3dEnabled = studio3dEnabledOverride ?? store.studio3dEnabled;
+
+  const handleSelectNav = (section: CockpitNavSection) => {
+    setActiveNav(section);
+    if (section === "overview") {
+      store.closeFocus();
+    } else if (section === "devices" && !store.focusedLogicalId && store.devices[0]) {
+      void store.openFocus(store.devices[0].logicalId);
+    }
+  };
+
+  const handleSelectDevice = (logicalId: string) => {
+    setActiveNav("devices");
+    void store.openFocus(logicalId);
+  };
 
   useEffect(() => {
     document.documentElement.lang = store.locale;
@@ -315,6 +331,8 @@ export function App({ webHidSupportedOverride, studio3dEnabledOverride }: AppPro
           theme={store.theme}
           accent={store.accent}
           device={focusedDevice}
+          allDevices={store.devices}
+          activeNav={activeNav}
           dirtyRam={store.dirtyRam}
           activeSlot={store.activeSlot}
           canUndo={store.canUndo}
@@ -333,7 +351,10 @@ export function App({ webHidSupportedOverride, studio3dEnabledOverride }: AppPro
           onLocaleChange={store.setLocale}
           onThemeChange={store.setTheme}
           onAccentChange={store.setAccent}
-          onBackToBento={store.closeFocus}
+          onBackToBento={() => {
+            setActiveNav("overview");
+            store.closeFocus();
+          }}
           onSelectTransportMode={(m) => void store.selectTransportMode(focusedDevice.logicalId, m)}
           onPairSibling={() => void store.authorizeSiblingForLogicalDevice(focusedDevice.logicalId)}
           onOpenDrawer={() => void store.openDrawer(!store.drawerOpen)}
@@ -341,6 +362,8 @@ export function App({ webHidSupportedOverride, studio3dEnabledOverride }: AppPro
           onRevertRam={() => void store.revertApexRam()}
           onCommitFlash={() => void store.commitApexFlash()}
           onFlushQueue={() => void store.flushSleepQueue(focusedDevice.logicalId)}
+          onSelectNav={handleSelectNav}
+          onSelectDevice={handleSelectDevice}
         >
           <AuditDiffUndoDrawer
             locale={store.locale}
@@ -398,6 +421,8 @@ export function App({ webHidSupportedOverride, studio3dEnabledOverride }: AppPro
               theme={store.theme}
               accent={store.accent}
               devices={store.devices}
+              allDevices={store.devices}
+              activeNav={activeNav}
               overviewMode={studio3dEnabled ? store.overviewMode : "bento"}
               quality={store.studioQuality}
               activeScenePreset={store.activeScenePreset}
@@ -416,9 +441,11 @@ export function App({ webHidSupportedOverride, studio3dEnabledOverride }: AppPro
               onScanGranted={() => void store.scanGrantedDevices()}
               onSelectTransportMode={(id, mode) => void store.selectTransportMode(id, mode)}
               onPairSibling={(id) => void store.authorizeSiblingForLogicalDevice(id)}
-              onOpenFocus={(id) => void store.openFocus(id)}
+              onOpenFocus={handleSelectDevice}
               onOpenDrawer={() => void store.openDrawer(!store.drawerOpen)}
               onFlushQueue={(id) => void store.flushSleepQueue(id)}
+              onSelectNav={handleSelectNav}
+              onSelectDevice={handleSelectDevice}
             />
           )}
           <AuditDiffUndoDrawer

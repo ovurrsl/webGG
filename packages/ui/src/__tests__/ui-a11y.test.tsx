@@ -22,15 +22,21 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
+  CockpitSidebar,
   DeskStageOverview,
   DeviceFocusLayout,
+  InsetPillCard,
+  LockedModulePreviewCard,
   MouseControlPanel,
+  MouseSilhouetteStage,
   NovaProControlPanel,
   OnboardingHero,
+  PollingWaveVisualizer,
   QckPrismControlPanel,
   Separator,
   SiblingCablePromptBanner,
   StreamingPolicyBar,
+  StudioSlider,
   Switch,
   Tabs,
   TabsContent,
@@ -966,6 +972,88 @@ describe("@webgg/ui WCAG AA accessibility & strict zero-inline-style CSP complia
 
       expect(view.container.querySelector("[style]")).toBeNull();
       expect(document.head.querySelectorAll("style")).toHaveLength(0);
+      view.unmount();
+    }
+  });
+
+  it("renders DFUX cockpit components (InsetPillCard, StudioSlider, PollingWaveVisualizer, MouseSilhouetteStage, CockpitSidebar, LockedModulePreviewCard) with 0 [style] & 0 axe violations across Dark & Light", async () => {
+    const onSelectNav = vi.fn();
+    const onSelectDevice = vi.fn();
+    const onSliderChange = vi.fn();
+    const onBack = vi.fn();
+
+    for (const theme of ["dark", "light"] as const) {
+      const view = render(
+        <WebGGStage theme={theme} accent="amber">
+          <div className="dfux-cockpit-shell">
+            <CockpitSidebar
+              locale="tr"
+              devices={[
+                {
+                  logicalId: "mouse-aerox5-wireless",
+                  displayName: "Aerox 5 Wireless",
+                  family: "mouse-aerox5-wireless",
+                  batteryPercent: 70,
+                  isCharging: false,
+                  sleeping: false,
+                },
+              ]}
+              focusedLogicalId="mouse-aerox5-wireless"
+              activeNav="devices"
+              onSelectNav={onSelectNav}
+              onSelectDevice={onSelectDevice}
+            />
+            <div className="space-y-4">
+              <div className="dfux-cockpit-3col">
+                <InsetPillCard title="CPI Kontrolü" trailing={<Badge variant="ok">RAM</Badge>}>
+                  <StudioSlider
+                    id="dfux-test-cpi"
+                    label="Aktif CPI"
+                    min={100}
+                    max={18000}
+                    step={100}
+                    unit="CPI"
+                    showTicks={true}
+                    value={1600}
+                    onChange={onSliderChange}
+                  />
+                </InsetPillCard>
+                <MouseSilhouetteStage
+                  locale="tr"
+                  displayName="Aerox 5 Wireless"
+                  isAerox5={true}
+                  rgbZones={DEFAULT_AEROX3_RGB}
+                  activeDpiIndex={1}
+                  dpiStages={DEFAULT_AEROX3_STAGES}
+                  pollingHz={1000}
+                  batteryPercent={70}
+                  isCharging={false}
+                  sleeping={false}
+                  buttonCount={11}
+                />
+                <InsetPillCard title="Telemetri">
+                  <PollingWaveVisualizer rateHz={1000} locale="tr" />
+                </InsetPillCard>
+              </div>
+              <LockedModulePreviewCard locale="tr" moduleId="aimTools" onBackToDevices={onBack} />
+            </div>
+          </div>
+        </WebGGStage>,
+      );
+
+      expect(view.container.querySelector("[style]")).toBeNull();
+      expect(document.head.querySelectorAll("style")).toHaveLength(0);
+      await runAxe(view.container);
+
+      fireEvent.change(screen.getByLabelText("Aktif CPI"), { target: { value: "3200" } });
+      expect(onSliderChange).toHaveBeenCalledWith(3200);
+
+      fireEvent.click(screen.getByRole("button", { name: /Sonar/i }));
+      expect(onSelectNav).toHaveBeenCalledWith("sonar");
+
+      fireEvent.click(screen.getByRole("button", { name: /Bağlı Cihaz Stüdyosuna Dön/i }));
+      expect(onBack).toHaveBeenCalled();
+
       view.unmount();
     }
   });

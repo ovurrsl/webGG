@@ -147,14 +147,15 @@ Doğrusal enterpolasyon **YAPILMAZ**; her 0.1 mm adım donanımın kesin `(actua
 ## 3. Dalga 2 — Aerox 5 Wireless (`0x1852` Dongle / `0x1854` Kablo)
 
 - **Taşıma:** `0xFFC0`, `ReportID = 0x00`, Output/Input = **64 B**, Kablosuz Bayrak = `Byte 0 | 0x40`. *(CPI/polling/RGB/buton ayarları yazma-yalnızdır — **Karar 3/8 Seçenek A kilitlendi**: IndexedDB Gölge Durum + ilk yazmada tek seferlik eşitleme onayı + **"Yerel kayıt"** rozeti; ayrıca SteelSeries GG'nin fare ayarlarını donanımdan mı yoksa yerel gölge veritabanından mı okuduğunun kara-kutu analizi Dalga 1 başlangıcına planlanmıştır; pil `0x92`/`0xD2` geri okunur.)*
-- **Doğrulanmış Komutlar (`rivalcfg` WTFPL referansından teyit edildi):**
-  - **CPI/DPI (1–5 kademe, 100–18.000, TrueMove Air 1-bayt LUT):** `0x2D` / `0x6D`
+- **Doğrulanmış Komutlar (`rivalcfg` WTFPL referansından teyit edildi + `2026-12-10` canlı `0x1852` RAM doğrulaması PASS):**
+  - **CPI/DPI (1–5 kademe, 100–18.000, TrueMove Air 180-girişli 1-bayt LUT `0x00..0xD6`, 0-tabanlı `activeIndex`):** `0x2D` / `0x6D` (`[cmd, count(1..5), activeIdx(0..count-1), ...cpiCodes]`) — örn. `100 -> 0x00`, `400 -> 0x04`, `800 -> 0x09`, `1600 -> 0x12`, `3200 -> 0x26`, `18000 -> 0xD6`. LOD desteklenmez (UI'da gizli).
   - **Polling Rate:** `0x2B` / `0x6B` (`1000=0x00`, `500=0x01`, `250=0x02`, `125=0x03`)
+  - **Firmware Sorgusu:** `0x90` (kablolu) / `0xD0` (dongle) `SafetyFirewall` izinli; canlı `0x1852` dongle sorgusu boş/`null` yanıt döndüğünde uyku NACK kontrolü sonrası güvenli biçimde `null` olarak işlenir.
   - **3 Bölge RGB:** `0x21 0x01 <0x00|0x01|0x02> R G B` / `0x61 ...` · **Reactive:** `[0x26|0x66, 0x01, 0x00, R, G, B]` (kapalı `[cmd, 0x00, 0x00, 0x00, 0x00, 0x00]`) · **Rainbow:** `0x22 0xFF`/`0x62 0xFF` · **Açılış Modu:** `0x27`/`0x67` (`00 00` off, `00 01` reactive, `01 00` rainbow, `01 01` reactive-rainbow — UI `0..3` dörtlü mod) · **Asenkron Olaylar:** `MI_04 0xFFC1` `subscribeAsyncEvents` desteklenir.
   - **Uyku Süresi (0–20 dk, 3 B ms):** `0x29`/`0x69` · **Karartma Süresi (0–1200 sn, 3 B ms):** `0x23 0x0F 0x01 0x00 0x00 <3 B ms>` / `0x63 ...`
-  - **Buton Atama (11 slot × 5 B: 9 fiziksel + ScrollUp/Down):** `0x2A`/`0x6A` (Sol yan rocker + sniper dahil 9 buton)
-  - **Pil Sorgusu:** `0x92`/`0xD2` → Yanıt 2 B: `isCharging = Boolean(data[1] & 0x80)`, `percent = ((data[1] & 0x7F) - 1) * 5`. **Canlı `0x1852` Uyku NACK Kanıtı (2026-12-10 canlı tekrar doğrulaması PASS):** Fare uykudayken `0xD2` isteğine **`[0x40, 0xFF, ...]`** (`40 ff 31 31 2e 34 ...`, bayt `2..5` eski FW `"11.4"` tampon kuyruğu) dönmektedir; `apps/lab` `Aerox 5 Battery: SLEEPING (0x40 0xFF)` (`ok: true`, sıfır timeout) ile temiz sonuç üretir. `PacketDemuxer` / `0xD2` eşleştiricileri hem **`[0x40, 0xFF, ...]`** (`isWirelessSleepNackFrame`) hem de `[0xD2, 0xFF, ...]` çerçevelerini `connected_sleeping` olarak işler (asla timeout veya `%100 şarj` olmaz).
-  - **Flash Kayıt:** `0x11 0x00` / `0x51 0x00`
+  - **Buton Atama (11 slot × 5 B: 9 fiziksel + ScrollUp/Down):** `0x2A`/`0x6A` (Sol yan rocker + sniper dahil 9 buton + Sol Tık `0x01` zorunlu koruması)
+  - **Pil Sorgusu:** `0x92`/`0xD2` → Yanıt 2 B: `isCharging = Boolean(data[1] & 0x80)`, `percent = ((data[1] & 0x7F) - 1) * 5`. **Canlı `0x1852` Uyku NACK + Uyanık RAM Doğrulaması (2026-12-10 PASS):** Uykudayken `0xD2` isteğine `[0x40, 0xFF, ...]` (`40 ff 31 31 2e 34 ...`) NACK döner (`connected_sleeping`); uyanıkken `%70` pil okundu ve `#3 · 1600` $\rightarrow$ `500 Hz` $\rightarrow$ `1000 Hz` $\rightarrow$ `#2 · 800`, 11 tuş + `0x01` Sol Tık koruması, `0x61`/`0x62`/`0x66`/`0x67`/`0x63`/`0x69` RGB/güç ile Tek Kare akış testi Flash Commit (`0x51 0x00`) olmadan doğrulandı.
+  - **Flash Kayıt:** `0x11 0x00` / `0x51 0x00` *(canlı doğrulama sırasında kasıtlı atlandı)*
 
 ---
 

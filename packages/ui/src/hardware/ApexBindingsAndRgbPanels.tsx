@@ -6,7 +6,9 @@ import {
   type PerKeyRgbEffectSpec,
   type StreamingPolicyMode,
 } from "@webgg/effects";
+import { Activity, Keyboard } from "lucide-react";
 import { useId, useState } from "react";
+import { InsetPillCard, PollingWaveVisualizer } from "../components/ui/dfux-primitives.js";
 import { StatusPill, StreamingPolicyBar } from "../primitives/Primitives.js";
 
 const POLLING_OPTIONS: readonly { readonly byte: number; readonly label: string }[] = [
@@ -72,11 +74,15 @@ export function ApexKeybindingsTab({
     (b) => `${b.actionCode}:${b.hidCode}` === currentSelectVal,
   );
 
+  const effectivePollingHz =
+    pollingByte === 0x02 ? 500 : pollingByte === 0x03 ? 250 : pollingByte === 0x04 ? 125 : 1000;
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
-      <div className="webgg-glass-card p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-bold">{translate(locale, "web.tabApexBindings")}</h3>
+      <InsetPillCard
+        title={translate(locale, "web.tabApexBindings")}
+        icon={<Keyboard className="h-3.5 w-3.5" aria-hidden="true" />}
+        trailing={
           <fieldset
             className="inline-flex gap-1 border-0 p-0 m-0"
             aria-label={translate(locale, "web.tabApexBindings")}
@@ -98,8 +104,8 @@ export function ApexKeybindingsTab({
               {translate(locale, "web.layerFnMeta")}
             </button>
           </fieldset>
-        </div>
-
+        }
+      >
         <div className="flex flex-wrap items-center gap-2">
           <StatusPill tone="local">
             {selectedKeyIds.slice(0, 4).join(", ")}
@@ -140,10 +146,13 @@ export function ApexKeybindingsTab({
             ))}
           </select>
         </label>
-      </div>
+      </InsetPillCard>
 
-      <div className="webgg-glass-card p-4 space-y-3">
-        <h3 className="text-sm font-bold">{translate(locale, "web.pollingRateLabel")}</h3>
+      <InsetPillCard
+        title={translate(locale, "web.pollingRateLabel")}
+        icon={<Activity className="h-3.5 w-3.5" aria-hidden="true" />}
+      >
+        <PollingWaveVisualizer rateHz={effectivePollingHz} locale={locale} />
         <div className="flex flex-wrap gap-2">
           {POLLING_OPTIONS.map((opt) => (
             <button
@@ -162,7 +171,7 @@ export function ApexKeybindingsTab({
             ? "Schema 19 ofset 11414 üzerinden klavye raporlama hızını ayarlar."
             : "Configures keyboard USB/2.4 GHz polling byte at Schema 19 offset 11414."}
         </p>
-      </div>
+      </InsetPillCard>
     </div>
   );
 }

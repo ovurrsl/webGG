@@ -43,7 +43,7 @@ export function WebGGStage({
     >
       <CSPProvider disableStyleElements>
         <LiquidGlassDefs />
-        <div className="max-w-7xl mx-auto space-y-5">{children}</div>
+        <div className="max-w-[1520px] mx-auto space-y-5">{children}</div>
       </CSPProvider>
     </div>
   );

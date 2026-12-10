@@ -9,7 +9,9 @@ import {
   renderTelemetryOledWidget128x64,
   rgbaToOled128x64,
 } from "@webgg/effects";
+import { AudioWaveform, Headphones, Mic, Monitor, Radio } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import { InsetPillCard, StudioSlider } from "../components/ui/dfux-primitives.js";
 import {
   GlassCard,
   StatusPill,
@@ -213,27 +215,27 @@ export function NovaProControlPanel({
           aria-labelledby={`${tabPrefix}-tab-audio`}
           className="grid grid-cols-1 lg:grid-cols-3 gap-4"
         >
-          <GlassCard className="lg:col-span-2 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-semibold">
-                {locale === "tr"
-                  ? "10-Bant Özel EQ (-10..+10 dB)"
-                  : "10-Band Custom EQ (-10..+10 dB)"}
-              </span>
-              <div className="flex flex-wrap gap-1.5">
+          <InsetPillCard
+            title={
+              locale === "tr" ? "10-Bant Özel EQ (-10..+10 dB)" : "10-Band Custom EQ (-10..+10 dB)"
+            }
+            icon={<AudioWaveform className="h-3.5 w-3.5" aria-hidden="true" />}
+            trailing={
+              <div className="flex flex-wrap gap-1">
                 {["Flat", "Bass", "Focus", "Smiley"].map((name, idx) => (
                   <button
                     key={name}
                     type="button"
-                    className="webgg-btn px-2.5 py-1"
+                    className="webgg-btn px-2 py-1 text-[11px]"
                     onClick={() => onSetEqPreset(idx)}
                   >
                     {name}
                   </button>
                 ))}
               </div>
-            </div>
-
+            }
+            className="lg:col-span-2"
+          >
             <div className="grid grid-cols-5 sm:grid-cols-10 gap-2 text-center text-xs">
               {EQ_LABELS.map((freq, idx) => {
                 const db = status.eqBandsDb[idx] ?? 0;
@@ -259,13 +261,13 @@ export function NovaProControlPanel({
                 );
               })}
             </div>
-          </GlassCard>
+          </InsetPillCard>
 
-          <GlassCard className="space-y-4 text-xs">
-            <h3 className="text-sm font-bold">
-              {locale === "tr" ? "ANC & Akustik Kontroller" : "ANC & Acoustic Controls"}
-            </h3>
-
+          <InsetPillCard
+            title={locale === "tr" ? "ANC & Akustik Kontroller" : "ANC & Acoustic Controls"}
+            icon={<Headphones className="h-3.5 w-3.5" aria-hidden="true" />}
+            className="text-xs"
+          >
             <div className="space-y-1.5">
               <div className="font-semibold">ANC / Transparency</div>
               <div className="grid grid-cols-3 gap-1.5">
@@ -293,28 +295,19 @@ export function NovaProControlPanel({
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <div className="flex justify-between">
-                <label htmlFor={transpId} className="font-semibold">
-                  {translate(locale, "web.novaTransparencyLevel")}
-                </label>
-                <strong className="font-mono tabular-nums">{effectiveTranspLevel}/10</strong>
-              </div>
-              <input
-                id={transpId}
-                type="range"
-                min={1}
-                max={10}
-                step={1}
-                value={effectiveTranspLevel}
-                onChange={(e) => {
-                  const next = Number(e.target.value);
-                  setLocalTranspLevel(next);
-                  onSetAncMode("transparency", next);
-                }}
-                className="w-full"
-              />
-            </div>
+            <StudioSlider
+              id={transpId}
+              label={translate(locale, "web.novaTransparencyLevel")}
+              min={1}
+              max={10}
+              step={1}
+              formatValue={(v) => `${v}/10`}
+              value={effectiveTranspLevel}
+              onChange={(next) => {
+                setLocalTranspLevel(next);
+                onSetAncMode("transparency", next);
+              }}
+            />
 
             <div className="space-y-1.5">
               <div className="font-semibold">Sidetone (0x39)</div>
@@ -349,7 +342,7 @@ export function NovaProControlPanel({
                 ))}
               </div>
             </div>
-          </GlassCard>
+          </InsetPillCard>
         </div>
       )}
 
@@ -360,11 +353,10 @@ export function NovaProControlPanel({
           aria-labelledby={`${tabPrefix}-tab-micPower`}
           className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs"
         >
-          <GlassCard className="space-y-4">
-            <h3 className="text-sm font-bold">
-              {locale === "tr" ? "Çift Pil & Mikrofon" : "Dual Battery & Microphone"}
-            </h3>
-
+          <InsetPillCard
+            title={locale === "tr" ? "Çift Pil & Mikrofon" : "Dual Battery & Microphone"}
+            icon={<Mic className="h-3.5 w-3.5" aria-hidden="true" />}
+          >
             <div className="space-y-2 p-3 rounded-xl border border-current/15 tabular-nums">
               <div className="flex justify-between">
                 <span>{locale === "tr" ? "Kulaklık Pili" : "Headset Battery"}</span>
@@ -402,80 +394,51 @@ export function NovaProControlPanel({
               </svg>
             </div>
 
-            <div className="space-y-1.5">
-              <div className="flex justify-between">
-                <label htmlFor={micVolId} className="font-semibold">
-                  {translate(locale, "web.novaMicVolume")}
-                </label>
-                <strong className="font-mono tabular-nums">{localMicVol}</strong>
-              </div>
-              <input
-                id={micVolId}
-                type="range"
-                min={1}
-                max={160}
-                step={1}
-                value={localMicVol}
-                onChange={(e) => {
-                  const next = Number(e.target.value);
-                  setLocalMicVol(next);
-                  onSetMicVolume?.(next);
-                }}
-                className="w-full"
-              />
-            </div>
+            <StudioSlider
+              id={micVolId}
+              label={translate(locale, "web.novaMicVolume")}
+              min={1}
+              max={160}
+              step={1}
+              value={localMicVol}
+              onChange={(next) => {
+                setLocalMicVol(next);
+                onSetMicVolume?.(next);
+              }}
+            />
 
-            <div className="space-y-1.5">
-              <div className="flex justify-between">
-                <label htmlFor={micLedId} className="font-semibold">
-                  {translate(locale, "web.novaMicLedBrightness")}
-                </label>
-                <strong className="font-mono tabular-nums">{localMicLed}/10</strong>
-              </div>
-              <input
-                id={micLedId}
-                type="range"
-                min={0}
-                max={10}
-                step={1}
-                value={localMicLed}
-                onChange={(e) => {
-                  const next = Number(e.target.value);
-                  setLocalMicLed(next);
-                  onSetMicLedBrightness?.(next);
-                }}
-                className="w-full"
-              />
-            </div>
-          </GlassCard>
+            <StudioSlider
+              id={micLedId}
+              label={translate(locale, "web.novaMicLedBrightness")}
+              min={0}
+              max={10}
+              step={1}
+              formatValue={(v) => `${v}/10`}
+              value={localMicLed}
+              onChange={(next) => {
+                setLocalMicLed(next);
+                onSetMicLedBrightness?.(next);
+              }}
+            />
+          </InsetPillCard>
 
-          <GlassCard className="space-y-4">
-            <h3 className="text-sm font-bold">
-              {locale === "tr" ? "2.4 GHz Kablosuz & Line-Out" : "2.4 GHz Wireless & Line-Out"}
-            </h3>
-
-            <div className="space-y-1.5">
-              <div className="flex justify-between">
-                <label htmlFor={autoOffId} className="font-semibold">
-                  {translate(locale, "web.novaAutoOffMinutes")}
-                </label>
-                <strong className="font-mono tabular-nums">{localAutoOff} min</strong>
-              </div>
-              <input
-                id={autoOffId}
-                type="range"
-                min={0}
-                max={90}
-                step={5}
-                value={localAutoOff}
-                onChange={(e) => {
-                  const next = Number(e.target.value);
-                  setLocalAutoOff(next);
-                  onSetAutoOffMinutes?.(next);
-                }}
-                className="w-full"
-              />
-            </div>
+          <InsetPillCard
+            title={locale === "tr" ? "2.4 GHz Kablosuz & Line-Out" : "2.4 GHz Wireless & Line-Out"}
+            icon={<Radio className="h-3.5 w-3.5" aria-hidden="true" />}
+          >
+            <StudioSlider
+              id={autoOffId}
+              label={translate(locale, "web.novaAutoOffMinutes")}
+              min={0}
+              max={90}
+              step={5}
+              unit="min"
+              value={localAutoOff}
+              onChange={(next) => {
+                setLocalAutoOff(next);
+                onSetAutoOffMinutes?.(next);
+              }}
+            />
 
             <div className="space-y-1.5">
               <div className="font-semibold">
@@ -534,7 +497,7 @@ export function NovaProControlPanel({
                 </button>
               </div>
             </div>
-          </GlassCard>
+          </InsetPillCard>
         </div>
       )}
 
@@ -544,57 +507,50 @@ export function NovaProControlPanel({
           role="tabpanel"
           aria-labelledby={`${tabPrefix}-tab-oled`}
         >
-          <GlassCard className="space-y-4 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-bold">{translate(locale, "web.novaOledTitle")}</h3>
-              <span className="webgg-muted font-mono">0x93 Feature Strips (128×64)</span>
-            </div>
-
+          <InsetPillCard
+            title={translate(locale, "web.novaOledTitle")}
+            icon={<Monitor className="h-3.5 w-3.5" aria-hidden="true" />}
+            trailing={<span className="font-mono text-[11px] opacity-85">0x93 (128×64)</span>}
+            className="text-xs"
+          >
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="space-y-3">
-                <canvas
-                  ref={canvasRef}
-                  width={NOVA_OLED_WIDTH * 4}
-                  height={NOVA_OLED_HEIGHT * 4}
-                  className="webgg-oled-canvas-64"
-                  aria-label={
-                    locale === "tr"
-                      ? "128x64 Baz İstasyonu OLED çizim alanı"
-                      : "128x64 Base Station OLED drawing canvas"
-                  }
-                  onPointerDown={(e) => {
-                    setDrawing(true);
-                    paintPixelAtEvent(e);
-                  }}
-                  onPointerMove={(e) => {
-                    if (drawing) paintPixelAtEvent(e);
-                  }}
-                  onPointerUp={() => setDrawing(false)}
-                  onPointerLeave={() => setDrawing(false)}
-                />
-
-                <div className="space-y-1.5">
-                  <div className="flex justify-between">
-                    <label htmlFor={oledBrightId} className="font-semibold">
-                      {translate(locale, "web.novaOledBrightness")}
-                    </label>
-                    <strong className="font-mono tabular-nums">{effectiveOledBright}/10</strong>
-                  </div>
-                  <input
-                    id={oledBrightId}
-                    type="range"
-                    min={1}
-                    max={10}
-                    step={1}
-                    value={effectiveOledBright}
-                    onChange={(e) => {
-                      const next = Number(e.target.value);
-                      setLocalOledBright(next);
-                      onSetOledBrightness?.(next);
+                <div className="dfux-oled-bezel p-2 inline-block">
+                  <canvas
+                    ref={canvasRef}
+                    width={NOVA_OLED_WIDTH * 4}
+                    height={NOVA_OLED_HEIGHT * 4}
+                    className="webgg-oled-canvas-64"
+                    aria-label={
+                      locale === "tr"
+                        ? "128x64 Baz İstasyonu OLED çizim alanı"
+                        : "128x64 Base Station OLED drawing canvas"
+                    }
+                    onPointerDown={(e) => {
+                      setDrawing(true);
+                      paintPixelAtEvent(e);
                     }}
-                    className="w-full"
+                    onPointerMove={(e) => {
+                      if (drawing) paintPixelAtEvent(e);
+                    }}
+                    onPointerUp={() => setDrawing(false)}
+                    onPointerLeave={() => setDrawing(false)}
                   />
                 </div>
+
+                <StudioSlider
+                  id={oledBrightId}
+                  label={translate(locale, "web.novaOledBrightness")}
+                  min={1}
+                  max={10}
+                  step={1}
+                  formatValue={(v) => `${v}/10`}
+                  value={effectiveOledBright}
+                  onChange={(next) => {
+                    setLocalOledBright(next);
+                    onSetOledBrightness?.(next);
+                  }}
+                />
               </div>
 
               <div className="space-y-3">
@@ -651,7 +607,7 @@ export function NovaProControlPanel({
                 )}
               </div>
             </div>
-          </GlassCard>
+          </InsetPillCard>
         </div>
       )}
     </div>

@@ -8,8 +8,11 @@ import {
 } from "@webgg/core";
 import type { RgbColor } from "@webgg/drivers";
 import type { StreamingPolicyMode } from "@webgg/effects";
+import { MousePointerClick, Palette, Power } from "lucide-react";
 import { useId, useState } from "react";
-import { GlassCard, StatusPill, StreamingPolicyBar } from "../primitives/Primitives.js";
+import { InsetPillCard, StudioSlider } from "../components/ui/dfux-primitives.js";
+import { Switch } from "../components/ui/switch.js";
+import { StatusPill, StreamingPolicyBar } from "../primitives/Primitives.js";
 
 const MOUSE_DIRECT_ACTIONS: readonly {
   readonly actionCode: number;
@@ -97,14 +100,16 @@ export function MouseButtonsTab({
   };
 
   return (
-    <GlassCard className="space-y-4 text-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-bold">{translate(locale, "web.tabMouseButtons")}</h3>
+    <InsetPillCard
+      title={translate(locale, "web.tabMouseButtons")}
+      icon={<MousePointerClick className="h-3.5 w-3.5" aria-hidden="true" />}
+      trailing={
         <StatusPill tone="local">
           {slots.length} {locale === "tr" ? "Tuş Yuvası" : "Button Slots"}
         </StatusPill>
-      </div>
-
+      }
+      className="text-xs"
+    >
       {guardError && (
         <p className="webgg-inline-alert font-semibold" role="alert">
           {translate(locale, "web.mouseLeftClickGuard")}
@@ -167,7 +172,7 @@ export function MouseButtonsTab({
           );
         })}
       </div>
-    </GlassCard>
+    </InsetPillCard>
   );
 }
 
@@ -221,14 +226,15 @@ export function MouseRgbAndPowerTab({
   const reactiveId = useId();
   const startupId = useId();
 
+  const highEffId = useId();
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
-      <GlassCard className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-bold">
-            {locale === "tr" ? "3 Bölgeli RGB & Efektler" : "3-Zone RGB & Effects"}
-          </h3>
-          {(isAerox5 || onWriteRainbowEffect) && (
+      <InsetPillCard
+        title={locale === "tr" ? "3 Bölgeli RGB & Efektler" : "3-Zone RGB & Effects"}
+        icon={<Palette className="h-3.5 w-3.5" aria-hidden="true" />}
+        trailing={
+          isAerox5 || onWriteRainbowEffect ? (
             <button
               type="button"
               className="webgg-btn px-3 py-1"
@@ -237,9 +243,9 @@ export function MouseRgbAndPowerTab({
             >
               {translate(locale, "web.mouseRainbowEffect")}
             </button>
-          )}
-        </div>
-
+          ) : undefined
+        }
+      >
         {[0, 1, 2].map((zoneIdx) => {
           const zone = rgbZones[zoneIdx] ?? { r: 255, g: 107, b: 43 };
           return (
@@ -315,62 +321,47 @@ export function MouseRgbAndPowerTab({
           releaseLabel={locale === "tr" ? "Sabit RGB'ye Dön" : "Release to Static RGB"}
           onReleaseToHardware={() => onWriteRgbZones(rgbZones)}
         />
-      </GlassCard>
+      </InsetPillCard>
 
-      <GlassCard className="space-y-4">
-        <h3 className="text-sm font-bold">
-          {locale === "tr" ? "Güç Yönetimi & Ek Aydınlatma" : "Power & Startup Lighting"}
-        </h3>
-
-        <div className="space-y-1.5">
-          <div className="flex justify-between">
-            <label htmlFor={dimId} className="font-semibold">
-              {translate(locale, "web.mouseDimSeconds")}
-            </label>
-            <strong className="font-mono tabular-nums">{dimSeconds} s</strong>
-          </div>
-          <input
-            id={dimId}
-            type="range"
-            min={0}
-            max={1200}
-            step={15}
-            value={dimSeconds}
-            onChange={(e) => onWriteDimTimerSeconds?.(Number(e.target.value))}
-            className="w-full"
-          />
-        </div>
+      <InsetPillCard
+        title={locale === "tr" ? "Güç Yönetimi & Ek Aydınlatma" : "Power & Startup Lighting"}
+        icon={<Power className="h-3.5 w-3.5" aria-hidden="true" />}
+      >
+        <StudioSlider
+          id={dimId}
+          label={translate(locale, "web.mouseDimSeconds")}
+          min={0}
+          max={1200}
+          step={15}
+          unit="s"
+          value={dimSeconds}
+          onChange={(val) => onWriteDimTimerSeconds?.(val)}
+        />
 
         {(isAerox5 || onWriteSleepTimerMinutes) && (
-          <div className="space-y-1.5">
-            <div className="flex justify-between">
-              <label htmlFor={sleepId} className="font-semibold">
-                {translate(locale, "web.mouseSleepMinutes")}
-              </label>
-              <strong className="font-mono tabular-nums">{sleepMinutes} min</strong>
-            </div>
-            <input
-              id={sleepId}
-              type="range"
-              min={0}
-              max={20}
-              step={1}
-              value={sleepMinutes}
-              onChange={(e) => onWriteSleepTimerMinutes?.(Number(e.target.value))}
-              className="w-full"
-            />
-          </div>
+          <StudioSlider
+            id={sleepId}
+            label={translate(locale, "web.mouseSleepMinutes")}
+            min={0}
+            max={20}
+            step={1}
+            unit="min"
+            value={sleepMinutes}
+            onChange={(val) => onWriteSleepTimerMinutes?.(val)}
+          />
         )}
 
         {(!isAerox5 || onWriteHighEfficiencyMode) && (
-          <label className="flex items-center justify-between p-3 rounded-xl border border-current/15 cursor-pointer font-semibold">
-            <span>{translate(locale, "web.mouseHighEfficiency")}</span>
-            <input
-              type="checkbox"
+          <div className="flex items-center justify-between p-3 rounded-xl border border-current/15 font-semibold">
+            <label htmlFor={highEffId} className="cursor-pointer">
+              {translate(locale, "web.mouseHighEfficiency")}
+            </label>
+            <Switch
+              id={highEffId}
               checked={highEfficiencyMode}
-              onChange={(e) => onWriteHighEfficiencyMode?.(e.target.checked)}
+              onCheckedChange={(checked) => onWriteHighEfficiencyMode?.(checked)}
             />
-          </label>
+          </div>
         )}
 
         {(isAerox5 || onWriteReactiveColor) && (
@@ -420,7 +411,7 @@ export function MouseRgbAndPowerTab({
             </select>
           </label>
         )}
-      </GlassCard>
+      </InsetPillCard>
     </div>
   );
 }
