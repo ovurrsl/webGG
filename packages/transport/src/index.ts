@@ -33,6 +33,7 @@ export {
   getGrantedSteelSeriesDevices,
   isWebHidSupported,
   listDeviceChannels,
+  type RequestSteelSeriesDeviceOptions,
   requestSteelSeriesDevice,
   subscribeWebHidHotplug,
   type WebHidHotplugHandlers,

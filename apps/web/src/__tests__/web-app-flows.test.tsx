@@ -623,6 +623,8 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
     expect(requestDeviceMock).toHaveBeenCalledWith({
       filters: [
         { vendorId: STEELSERIES_VENDOR_ID, usagePage: 0xffc0, usage: 0x0001, productId: 0x1892 },
+        { vendorId: STEELSERIES_VENDOR_ID, usagePage: 0xffc1, usage: 0x0001, productId: 0x1892 },
+        { vendorId: STEELSERIES_VENDOR_ID, usagePage: 0xff00, productId: 0x1892 },
       ],
     });
     expect(screen.getByRole("button", { name: /#2 · 1600/i }).getAttribute("data-active")).toBe(

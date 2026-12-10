@@ -91,7 +91,8 @@ export class Aerox3Gen2Driver implements MouseDriverCapabilities {
   }
 
   async readFirmware(): Promise<string> {
-    const cmd = this.isWireless() ? 0xd0 : 0x90;
+    const wireless = this.isWireless();
+    const cmd = wireless ? 0xd0 : 0x90;
     const expectedId = this.ctx.transport.getSummary().input?.reportId;
     const reply = await this.ctx.gate.sendAndAwait({
       reportType: "output",
@@ -101,11 +102,15 @@ export class Aerox3Gen2Driver implements MouseDriverCapabilities {
       matcher: (frame) => {
         if (expectedId !== undefined && frame.reportId !== expectedId) return false;
         if (isRgbHeartbeat(frame.data)) return false;
+        if (wireless && isWirelessSleepNackFrame(frame, expectedId)) return true;
         const b0 = frame.data[0] ?? 0;
         const b1 = frame.data[1] ?? 0;
         return b0 === cmd || (b0 >= 0x30 && b0 <= 0x39 && b1 >= 0x20 && b1 <= 0x7e);
       },
     });
+    if (wireless && isWirelessSleepNackFrame(reply, expectedId)) {
+      throw new DeviceSleepError(this.family, "Aerox 3 Gen 2 is sleeping while reading firmware.");
+    }
     const start = reply.data[0] === cmd ? 1 : 0;
     const slice = reply.data.subarray(start, start + 12);
     const nul = slice.indexOf(0x00);

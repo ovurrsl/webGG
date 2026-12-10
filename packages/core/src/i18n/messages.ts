@@ -140,6 +140,22 @@ const TR_MESSAGES = {
   "web.addDpiStage": "CPI Kademesi Ekle",
   "web.removeDpiStage": "Kademeyi Kaldır",
   "web.chargingLabel": "Şarj oluyor",
+  "web.viewDesk3d": "3B Masa Stüdyosu",
+  "web.viewBento": "Bento Izgara",
+  "web.qualityUltra": "Ultra",
+  "web.qualityBalanced": "Dengeli",
+  "web.qualityEco": "Eko",
+  "web.presetOverview": "Genel Stüdyo",
+  "web.presetXray": "X-Ray Switch Kesiti",
+  "web.presetOled": "OLED Makro",
+  "web.presetUnderside": "RGB & Alt Sensör",
+  "web.wave3PreviewBadge": "Wave 3 Salt Okunur 3B Önizleme",
+  "web.pairSiblingWired": "+ USB-C",
+  "web.pairSiblingWireless": "+ 2.4 GHz",
+  "web.pairSiblingWiredAria": "{device} için USB-C kablolu bağlantıyı eşleştir",
+  "web.pairSiblingWirelessAria": "{device} için 2.4 GHz dongle bağlantısını eşleştir",
+  "web.troubleshootUsbHubCode10":
+    "Windows USB 2.0 Hub / xHCI Code 10 (0xC000009A): Aşırı yüklü bir USB 2.0 hub'a fare kablosunu takmak 2.4 GHz radyo bağlantısını keserken Windows'un kablolu numaralandırmayı reddetmesine yol açabilir. Doğrudan anakart USB 3.x / Type-C portuna bağlayın veya boşta duran bir dongle'ı çıkarın.",
 } as const;
 
 export type MessageKey = keyof typeof TR_MESSAGES;
@@ -284,6 +300,22 @@ const EN_MESSAGES: Record<MessageKey, string> = {
   "web.addDpiStage": "Add CPI Stage",
   "web.removeDpiStage": "Remove Stage",
   "web.chargingLabel": "Charging",
+  "web.viewDesk3d": "3D Desk Studio",
+  "web.viewBento": "Bento Grid",
+  "web.qualityUltra": "Ultra",
+  "web.qualityBalanced": "Balanced",
+  "web.qualityEco": "Eco",
+  "web.presetOverview": "Studio Overview",
+  "web.presetXray": "X-Ray Switch Cutaway",
+  "web.presetOled": "OLED Macro",
+  "web.presetUnderside": "RGB & Underside Sensor",
+  "web.wave3PreviewBadge": "Wave 3 Read-Only 3D Preview",
+  "web.pairSiblingWired": "+ USB-C",
+  "web.pairSiblingWireless": "+ 2.4 GHz",
+  "web.pairSiblingWiredAria": "Pair USB-C wired connection for {device}",
+  "web.pairSiblingWirelessAria": "Pair 2.4 GHz dongle connection for {device}",
+  "web.troubleshootUsbHubCode10":
+    "Windows USB 2.0 Hub / xHCI Code 10 (0xC000009A): Plugging the mouse cable into an overloaded USB 2.0 hub cuts the 2.4 GHz radio while Windows fails wired enumeration. Connect directly to a motherboard USB 3.x / Type-C port or unplug an idle dongle.",
 };
 
 export const MESSAGES: Readonly<Record<Locale, Readonly<Record<MessageKey, string>>>> = {

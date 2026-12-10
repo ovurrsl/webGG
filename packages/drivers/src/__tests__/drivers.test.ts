@@ -90,10 +90,15 @@ describe("Clean-Room @webgg/drivers contracts", () => {
     expect(driver.writeOnlyDpi).toBe(false);
 
     let sleepDpi = false;
+    let sleepFw = false;
     mock.setAutoResponder((report, emit) => {
       if (report.kind !== "output") return;
       const op = report.payload[0] ?? 0;
       if (op === 0xd0) {
+        if (sleepFw) {
+          emit(0x00, new Uint8Array([0x40, 0xff]));
+          return;
+        }
         const fw = new TextEncoder().encode("1.1.6");
         const rep = new Uint8Array(64);
         rep[0] = 0xd0;
@@ -136,6 +141,14 @@ describe("Clean-Room @webgg/drivers contracts", () => {
 
     sleepDpi = true;
     await expect(driver.readDpiStages()).rejects.toThrowError(DeviceSleepError);
+
+    sleepFw = true;
+    await expect(driver.readFirmware()).rejects.toThrowError(
+      new DeviceSleepError(
+        "mouse-aerox3-gen2",
+        "Aerox 3 Gen 2 is sleeping while reading firmware.",
+      ),
+    );
 
     // No ShadowConfirmationRequiredError: auto-creates confirmed shadow and allows 2 stages
     const twoStages = [

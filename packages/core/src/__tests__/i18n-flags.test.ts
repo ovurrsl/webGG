@@ -56,10 +56,40 @@ describe("TR/EN lightweight i18n and Feature Flags", () => {
       "web.addDpiStage",
       "web.removeDpiStage",
       "web.chargingLabel",
+      "web.viewDesk3d",
+      "web.viewBento",
+      "web.qualityUltra",
+      "web.qualityBalanced",
+      "web.qualityEco",
+      "web.presetOverview",
+      "web.presetXray",
+      "web.presetOled",
+      "web.presetUnderside",
+      "web.wave3PreviewBadge",
+      "web.pairSiblingWired",
+      "web.pairSiblingWireless",
+      "web.troubleshootUsbHubCode10",
     ] as const) {
       expect(translate("tr", key).trim().length).toBeGreaterThan(0);
       expect(translate("en", key).trim().length).toBeGreaterThan(0);
     }
+
+    expect(translate("tr", "web.presetOverview")).toBe("Genel Stüdyo");
+    expect(translate("en", "web.presetOverview")).toBe("Studio Overview");
+    expect(translate("tr", "web.presetXray")).toBe("X-Ray Switch Kesiti");
+    expect(translate("en", "web.presetXray")).toBe("X-Ray Switch Cutaway");
+    expect(translate("tr", "web.presetOled")).toBe("OLED Makro");
+    expect(translate("en", "web.presetOled")).toBe("OLED Macro");
+    expect(translate("tr", "web.presetUnderside")).toBe("RGB & Alt Sensör");
+    expect(translate("en", "web.presetUnderside")).toBe("RGB & Underside Sensor");
+    expect(translate("tr", "web.wave3PreviewBadge")).toBe("Wave 3 Salt Okunur 3B Önizleme");
+    expect(translate("en", "web.wave3PreviewBadge")).toBe("Wave 3 Read-Only 3D Preview");
+    expect(translate("tr", "web.pairSiblingWiredAria", { device: "Aerox 3" })).toContain("Aerox 3");
+    expect(translate("en", "web.pairSiblingWirelessAria", { device: "Apex Pro" })).toContain(
+      "Apex Pro",
+    );
+    expect(translate("tr", "web.troubleshootUsbHubCode10")).toContain("0xC000009A");
+    expect(translate("en", "web.troubleshootUsbHubCode10")).toContain("0xC000009A");
   });
 
   it("keeps all unverified hardware write flags disabled by default and requires explicit unlock", () => {
