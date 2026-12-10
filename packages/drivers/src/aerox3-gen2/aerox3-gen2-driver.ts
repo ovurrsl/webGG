@@ -1,20 +1,23 @@
 import {
   type Aerox3ButtonSlotBinding,
+  type AsyncHardwareEvent,
   classifyBatteryReply,
   type DeviceShadowStateRecord,
   isWirelessSleepNackFrame,
   parseAerox3ButtonMapReply,
+  parseAerox3DpiReply,
   parseAerox3PollingReply,
+  parseAsyncHardwareEvent,
 } from "@webgg/core";
 import {
   type BatteryState,
   DeviceSleepError,
+  type DpiReadbackState,
   type DpiStage,
   type DriverContext,
   type MouseDriverCapabilities,
   type PollingReadbackState,
   type RgbColor,
-  ShadowConfirmationRequiredError,
 } from "../capabilities.js";
 
 const POLLING_MAP = new Map<number, number>([
@@ -47,7 +50,7 @@ function isRgbHeartbeat(data: Uint8Array): boolean {
 
 export class Aerox3Gen2Driver implements MouseDriverCapabilities {
   readonly family = "mouse-aerox3-gen2" as const;
-  readonly writeOnlyDpi = true;
+  readonly writeOnlyDpi = false;
   readonly maxWiredPollingHz = 1000;
   readonly supportedWirelessRatesHz = [4000, 2000, 1000, 500, 250, 125] as const;
   readonly supportedWiredRatesHz = [1000, 500, 250, 125] as const;
@@ -64,12 +67,27 @@ export class Aerox3Gen2Driver implements MouseDriverCapabilities {
     return this.ctx.transport.getSummary().productId === 0x1890;
   }
 
-  private async ensureConfirmedShadow(): Promise<DeviceShadowStateRecord> {
+  private async getOrCreateConfirmedShadow(): Promise<DeviceShadowStateRecord> {
     const existing = await this.ctx.localStore.getDeviceShadow(this.ctx.logicalId);
-    if (!existing?.firstWriteConfirmed) {
-      throw new ShadowConfirmationRequiredError(this.ctx.logicalId);
+    if (existing) {
+      if (existing.firstWriteConfirmed) {
+        return existing;
+      }
+      return this.ctx.localStore.saveDeviceShadow({
+        ...existing,
+        firstWriteConfirmed: true,
+      });
     }
-    return existing;
+    return this.ctx.localStore.saveDeviceShadow({
+      logicalId: this.ctx.logicalId,
+      deviceFamily: this.family,
+      firstWriteConfirmed: true,
+      dpiStages: DEFAULT_AEROX3_STAGES,
+      activeDpiIndex: 0,
+      pollingWirelessHz: 1000,
+      pollingWiredHz: 1000,
+      rgbZones: DEFAULT_AEROX3_RGB,
+    });
   }
 
   async readFirmware(): Promise<string> {
@@ -139,10 +157,21 @@ export class Aerox3Gen2Driver implements MouseDriverCapabilities {
     return {
       connectionState: "connected",
       percent: parsed.percent,
-      isCharging: Boolean(parsed.isCharging),
+      isCharging: Boolean(parsed.isCharging) || (!wireless && parsed.percent < 100),
       rawStatus: parsed.rawStatus,
       dockBatteryBars: null,
     };
+  }
+
+  subscribeAsyncEvents(listener: (ev: AsyncHardwareEvent) => void): () => void {
+    const target = this.ctx.asyncTransport;
+    if (!target) return () => undefined;
+    return target.onInputReport((frame) => {
+      const ev = parseAsyncHardwareEvent(frame.data);
+      if (ev) {
+        listener(ev);
+      }
+    });
   }
 
   subscribeBatteryUpdates(listener: (bat: BatteryState) => void): () => void {
@@ -191,7 +220,7 @@ export class Aerox3Gen2Driver implements MouseDriverCapabilities {
   }
 
   async writePollingRate(wirelessHz: number, wiredHz: number): Promise<void> {
-    const shadow = await this.ensureConfirmedShadow();
+    const shadow = await this.getOrCreateConfirmedShadow();
     const wByte = POLLING_MAP.get(wirelessHz);
     const cappedWired = Math.min(this.maxWiredPollingHz, wiredHz);
     const uByte = POLLING_MAP.get(cappedWired);
@@ -206,6 +235,7 @@ export class Aerox3Gen2Driver implements MouseDriverCapabilities {
     });
     await this.ctx.localStore.saveDeviceShadow({
       ...shadow,
+      firstWriteConfirmed: true,
       pollingWirelessHz: wirelessHz,
       pollingWiredHz: cappedWired,
     });
@@ -231,6 +261,32 @@ export class Aerox3Gen2Driver implements MouseDriverCapabilities {
       throw new DeviceSleepError(this.family, "Aerox 3 Gen 2 is sleeping while reading buttons.");
     }
     return parseAerox3ButtonMapReply(reply.data).slots;
+  }
+
+  async readDpiStages(): Promise<DpiReadbackState> {
+    const wireless = this.isWireless();
+    const cmd = wireless ? 0xed : 0xad;
+    const expectedId = this.ctx.transport.getSummary().input?.reportId;
+    const reply = await this.ctx.gate.sendAndAwait({
+      reportType: "output",
+      payload: new Uint8Array([cmd]),
+      expectedOpcode: cmd,
+      timeoutMs: 1200,
+      matcher: (frame) => {
+        if (expectedId !== undefined && frame.reportId !== expectedId) return false;
+        if (isRgbHeartbeat(frame.data)) return false;
+        if (wireless && isWirelessSleepNackFrame(frame, expectedId)) return true;
+        return frame.data[0] === cmd;
+      },
+    });
+    if (wireless && isWirelessSleepNackFrame(reply, expectedId)) {
+      throw new DeviceSleepError(
+        this.family,
+        "Aerox 3 Gen 2 is sleeping while reading DPI stages.",
+      );
+    }
+    const parsed = parseAerox3DpiReply(reply.data);
+    return { stages: parsed.stages, activeIndex: parsed.activeIndex };
   }
 
   async probeDpiReadback(): Promise<{ readonly supported: boolean; readonly summary: string }> {
@@ -269,20 +325,20 @@ export class Aerox3Gen2Driver implements MouseDriverCapabilities {
     stages: readonly DpiStage[],
     activeIndex: number,
   ): Promise<DeviceShadowStateRecord> {
-    if (stages.length !== 5) {
-      throw new Error(`Aerox 3 Gen 2 requires exactly 5 DPI stages (got ${stages.length}).`);
+    if (stages.length < 1 || stages.length > 5) {
+      throw new Error(`Aerox 3 Gen 2 requires 1..5 DPI stages (got ${stages.length}).`);
     }
-    if (activeIndex < 0 || activeIndex > 4) {
-      throw new Error(`Invalid active DPI index ${activeIndex}.`);
+    if (activeIndex < 0 || activeIndex >= stages.length) {
+      throw new Error(`Invalid active DPI index ${activeIndex} for ${stages.length} stages.`);
     }
-    const shadow = await this.ensureConfirmedShadow();
+    const shadow = await this.getOrCreateConfirmedShadow();
     const cmd = this.isWireless() ? 0x6d : 0x2d;
     const bytes = new Uint8Array(28);
     const view = new DataView(bytes.buffer);
     bytes[0] = cmd;
-    bytes[1] = 5;
+    bytes[1] = stages.length;
     bytes[2] = activeIndex;
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < stages.length; i++) {
       const s = stages[i];
       if (!s) continue;
       const off = 3 + i * 5;
@@ -299,6 +355,7 @@ export class Aerox3Gen2Driver implements MouseDriverCapabilities {
 
     return this.ctx.localStore.saveDeviceShadow({
       ...shadow,
+      firstWriteConfirmed: true,
       dpiStages: stages,
       activeDpiIndex: activeIndex,
     });
@@ -307,7 +364,7 @@ export class Aerox3Gen2Driver implements MouseDriverCapabilities {
   async writeZoneRgb(
     zones: readonly [RgbColor, RgbColor, RgbColor],
   ): Promise<DeviceShadowStateRecord> {
-    const shadow = await this.ensureConfirmedShadow();
+    const shadow = await this.getOrCreateConfirmedShadow();
     const cmd = this.isWireless() ? 0x61 : 0x21;
     await this.ctx.gate.runExclusive(async (session) => {
       for (let z = 0; z < 3; z++) {
@@ -323,12 +380,13 @@ export class Aerox3Gen2Driver implements MouseDriverCapabilities {
 
     return this.ctx.localStore.saveDeviceShadow({
       ...shadow,
+      firstWriteConfirmed: true,
       rgbZones: zones,
     });
   }
 
   async commitFlash(): Promise<void> {
-    await this.ensureConfirmedShadow();
+    await this.getOrCreateConfirmedShadow();
     const cmd = this.isWireless() ? 0x51 : 0x11;
     await this.ctx.gate.sendNoReply({
       reportType: "output",

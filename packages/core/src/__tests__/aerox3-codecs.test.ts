@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   AEROX3_BUTTON_SLOT_COUNT,
   parseAerox3ButtonMapReply,
+  parseAerox3DpiReply,
   parseAerox3PollingReply,
+  parseAsyncHardwareEvent,
 } from "../profile/aerox3-codecs.js";
 
 describe("Aerox 3 Gen 2 verified readback codecs (0xAB/0xEB polling, 0xAA/0xEA buttons) (A4)", () => {
@@ -76,5 +78,104 @@ describe("Aerox 3 Gen 2 verified readback codecs (0xAB/0xEB polling, 0xAA/0xEA b
     const badOp = new Uint8Array(41);
     badOp[0] = 0xab;
     expect(() => parseAerox3ButtonMapReply(badOp)).toThrow(/opcode/i);
+  });
+
+  it("decodes 0xAD / 0xED Aerox 3 DPI readback replies and rejects invalid frames", () => {
+    const payload = new Uint8Array(28);
+    payload[0] = 0xed;
+    payload[1] = 3;
+    payload[2] = 1;
+    const view = new DataView(payload.buffer);
+    view.setUint16(3, 400, true);
+    view.setUint16(5, 400, true);
+    payload[7] = 0x01;
+    view.setUint16(8, 1600, true);
+    view.setUint16(10, 1600, true);
+    payload[12] = 0x02;
+    view.setUint16(13, 3200, true);
+    view.setUint16(15, 3200, true);
+    payload[17] = 0x00;
+
+    expect(parseAerox3DpiReply(payload)).toEqual({
+      opcode: 0xed,
+      activeIndex: 1,
+      stages: [
+        { x: 400, y: 400, lod: 1 },
+        { x: 1600, y: 1600, lod: 2 },
+        { x: 3200, y: 3200, lod: 0 },
+      ],
+    });
+
+    const wiredOne = new Uint8Array(8);
+    wiredOne[0] = 0xad;
+    wiredOne[1] = 1;
+    wiredOne[2] = 0;
+    const wiredView = new DataView(wiredOne.buffer);
+    wiredView.setUint16(3, 800, true);
+    wiredView.setUint16(5, 800, true);
+    expect(parseAerox3DpiReply(wiredOne)).toEqual({
+      opcode: 0xad,
+      activeIndex: 0,
+      stages: [{ x: 800, y: 800, lod: 0 }],
+    });
+
+    expect(() => parseAerox3DpiReply(new Uint8Array([0xad, 1]))).toThrow(/short/i);
+    expect(() => parseAerox3DpiReply(new Uint8Array([0xab, 1, 0, 0, 0, 0, 0, 0]))).toThrow(
+      /opcode/i,
+    );
+    expect(() => parseAerox3DpiReply(new Uint8Array([0xad, 0, 0, 0, 0, 0, 0, 0]))).toThrow(
+      /count/i,
+    );
+    expect(() => parseAerox3DpiReply(new Uint8Array([0xad, 6, 0, 0, 0, 0, 0, 0]))).toThrow(
+      /count/i,
+    );
+    expect(() => parseAerox3DpiReply(new Uint8Array([0xad, 1, 1, 90, 0, 90, 0, 0]))).toThrow(
+      /index/i,
+    );
+    expect(() => parseAerox3DpiReply(new Uint8Array([0xad, 2, 0, 90, 0, 90, 0, 0]))).toThrow(
+      /short/i,
+    );
+    expect(() => parseAerox3DpiReply(new Uint8Array([0xad, 1, 0, 50, 0, 400, 0, 0]))).toThrow(
+      /100\.\.26000/,
+    );
+  });
+
+  it("parses 0xFFC1 push events (battery, dpiStageChanged, pollingChanged, wirelessConnection)", () => {
+    expect(parseAsyncHardwareEvent(new Uint8Array([0x12, 0x01, 75]))).toEqual({
+      kind: "battery",
+      rawStatus: 0x01,
+      percent: 75,
+      isCharging: true,
+    });
+    expect(parseAsyncHardwareEvent(new Uint8Array([0x12, 0x80, 0xff]))).toEqual({
+      kind: "battery",
+      rawStatus: 0x80,
+      percent: null,
+      isCharging: true,
+    });
+    expect(parseAsyncHardwareEvent(new Uint8Array([0x12, 0x00, 62]))).toEqual({
+      kind: "battery",
+      rawStatus: 0x00,
+      percent: 62,
+      isCharging: false,
+    });
+    expect(parseAsyncHardwareEvent(new Uint8Array([0x2e, 2]))).toEqual({
+      kind: "dpiStageChanged",
+      activeIndex: 2,
+    });
+    expect(parseAsyncHardwareEvent(new Uint8Array([0x2f, 3]))).toEqual({
+      kind: "pollingChanged",
+      profileIndex: 3,
+    });
+    expect(parseAsyncHardwareEvent(new Uint8Array([0x3c, 0x01]))).toEqual({
+      kind: "wirelessConnection",
+      connected: true,
+    });
+    expect(parseAsyncHardwareEvent(new Uint8Array([0x3c, 0x00]))).toEqual({
+      kind: "wirelessConnection",
+      connected: false,
+    });
+    expect(parseAsyncHardwareEvent(new Uint8Array([0x99, 0x00]))).toBeNull();
+    expect(parseAsyncHardwareEvent(new Uint8Array([0x12]))).toBeNull();
   });
 });

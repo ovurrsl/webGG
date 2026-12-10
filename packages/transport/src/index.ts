@@ -32,6 +32,9 @@ export {
 export {
   getGrantedSteelSeriesDevices,
   isWebHidSupported,
+  listDeviceChannels,
   requestSteelSeriesDevice,
+  subscribeWebHidHotplug,
+  type WebHidHotplugHandlers,
   WebHidTransport,
 } from "./webhid-transport.js";

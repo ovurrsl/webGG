@@ -1,5 +1,6 @@
 import type {
   Aerox3ButtonSlotBinding,
+  AsyncHardwareEvent,
   ChannelGate,
   DeviceFamilyId,
   DeviceShadowStateRecord,
@@ -90,6 +91,11 @@ export interface PollingReadbackState {
   readonly wiredHz: number;
 }
 
+export interface DpiReadbackState {
+  readonly stages: readonly DpiStage[];
+  readonly activeIndex: number;
+}
+
 export type NovaEqPreset = "flat" | "bass" | "focus" | "smiley";
 
 export interface NovaProStatus {
@@ -131,7 +137,9 @@ export interface MouseDriverCapabilities {
   readPollingRate(): Promise<PollingReadbackState | null>;
   writePollingRate(wirelessHz: number, wiredHz: number): Promise<void>;
   readButtonMap(): Promise<readonly Aerox3ButtonSlotBinding[] | null>;
+  readDpiStages?(): Promise<DpiReadbackState | null>;
   probeDpiReadback?(): Promise<{ readonly supported: boolean; readonly summary: string }>;
+  subscribeAsyncEvents?(listener: (ev: AsyncHardwareEvent) => void): () => void;
   writeDpiStages(
     stages: readonly DpiStage[],
     activeIndex: number,
@@ -143,6 +151,7 @@ export interface MouseDriverCapabilities {
 export interface KeyboardDriverCapabilities {
   readonly family: "keyboard-apex-pro-gen3";
   readConnectionAndBattery(): Promise<BatteryState>;
+  subscribeAsyncEvents?(listener: (ev: AsyncHardwareEvent) => void): () => void;
   readSlotProfile(slot: number): Promise<DecodedSchema19Profile>;
   activateSlot(slot: number): Promise<void>;
   applyLiveActuation(

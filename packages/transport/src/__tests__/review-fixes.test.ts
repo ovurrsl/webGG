@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { resolveChannelLayout } from "../descriptor.js";
 import { TransportError } from "../types.js";
-import { requestSteelSeriesDevice, WebHidTransport } from "../webhid-transport.js";
+import {
+  listDeviceChannels,
+  requestSteelSeriesDevice,
+  subscribeWebHidHotplug,
+  WebHidTransport,
+} from "../webhid-transport.js";
 
 describe("Review Fixes: novaSync usage relaxation, unique IDs, and Linux reportId isolation", () => {
   it("resolves novaSync (0xFF00) even when vendor usage is not 0x0001 (#6)", () => {
@@ -369,5 +374,82 @@ describe("Review Fixes: novaSync usage relaxation, unique IDs, and Linux reportI
     const ok = await transport.receiveFeature(0x06);
     expect(ok.byteLength).toBe(1023);
     await transport.close();
+  });
+
+  it("lists available device channels and manages SteelSeries-filtered WebHID hotplug subscriptions", () => {
+    const fakeDevice = {
+      vendorId: 0x1038,
+      productId: 0x1644,
+      collections: [
+        {
+          usagePage: 0xffc0,
+          usage: 0x0001,
+          type: 1,
+          children: [],
+          inputReports: [],
+          outputReports: [],
+          featureReports: [],
+        },
+        {
+          usagePage: 0xffc1,
+          usage: 0x0001,
+          type: 1,
+          children: [],
+          inputReports: [],
+          outputReports: [],
+          featureReports: [],
+        },
+      ],
+    } as unknown as HIDDevice;
+
+    expect(listDeviceChannels(fakeDevice)).toEqual(["control", "asyncEvent"]);
+
+    // Safe no-op disposer when WebHID is unsupported
+    const noopDispose = subscribeWebHidHotplug({ onConnect: () => undefined });
+    expect(() => noopDispose()).not.toThrow();
+
+    const listeners = new Map<string, Set<(ev: Event) => void>>();
+    const origNav = globalThis.navigator;
+    vi.stubGlobal("navigator", {
+      hid: {
+        requestDevice: async () => [],
+        addEventListener: (type: string, fn: (ev: Event) => void) => {
+          const set = listeners.get(type) ?? new Set<(ev: Event) => void>();
+          set.add(fn);
+          listeners.set(type, set);
+        },
+        removeEventListener: (type: string, fn: (ev: Event) => void) => {
+          listeners.get(type)?.delete(fn);
+        },
+      },
+    });
+    try {
+      const connected: number[] = [];
+      const disconnected: number[] = [];
+      const dispose = subscribeWebHidHotplug({
+        onConnect: (d) => connected.push(d.productId),
+        onDisconnect: (d) => disconnected.push(d.productId),
+      });
+
+      const emitHotplug = (type: string, vendorId: number, productId: number) => {
+        for (const fn of listeners.get(type) ?? []) {
+          fn({ device: { vendorId, productId } } as unknown as Event);
+        }
+      };
+
+      emitHotplug("connect", 0x1038, 0x1892);
+      emitHotplug("connect", 0x046d, 0xc52b); // non-SteelSeries ignored
+      emitHotplug("disconnect", 0x1038, 0x1890);
+      emitHotplug("disconnect", 0x1234, 0x5678);
+
+      expect(connected).toEqual([0x1892]);
+      expect(disconnected).toEqual([0x1890]);
+
+      dispose();
+      emitHotplug("connect", 0x1038, 0x1646);
+      expect(connected).toEqual([0x1892]);
+    } finally {
+      vi.stubGlobal("navigator", origNav);
+    }
   });
 });

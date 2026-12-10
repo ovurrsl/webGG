@@ -19,10 +19,14 @@ export {
   AEROX3_POLLING_RATES_HZ,
   type Aerox3ButtonMapReply,
   type Aerox3ButtonSlotBinding,
+  type Aerox3DpiReadback,
   type Aerox3PollingReply,
+  type AsyncHardwareEvent,
   describeAerox3ButtonAction,
   parseAerox3ButtonMapReply,
+  parseAerox3DpiReply,
   parseAerox3PollingReply,
+  parseAsyncHardwareEvent,
 } from "./profile/aerox3-codecs.js";
 export {
   type ActuationPair,
@@ -76,6 +80,8 @@ export {
   isBootloaderPid,
   type ResolvedPidMatch,
   resolveDeviceByPid,
+  resolveSiblingModePid,
+  type SiblingPidInfo,
 } from "./registry/device-catalog.js";
 export {
   LogicalDeviceManager,

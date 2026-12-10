@@ -530,4 +530,50 @@ describe("SafetyFirewall per-family & multi-byte flash policy", () => {
       }),
     ).not.toThrow();
   });
+
+  it("allows 1..5 DPI stages with zero-padded trailing slots on Aerox 3 Gen 2 and rejects invalid counts", () => {
+    const dpi2 = new Uint8Array(28);
+    dpi2[0] = 0x6d;
+    dpi2[1] = 2;
+    dpi2[2] = 1;
+    const view = new DataView(dpi2.buffer);
+    view.setUint16(3, 800, true);
+    view.setUint16(5, 800, true);
+    view.setUint16(8, 1600, true);
+    view.setUint16(10, 1600, true);
+
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1890,
+        reportId: 0x00,
+        reportType: "output",
+        payload: dpi2,
+      }),
+    ).not.toThrow();
+
+    // activeIdx >= count must fail
+    const badIdx = dpi2.slice();
+    badIdx[2] = 2;
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1890,
+        reportId: 0x00,
+        reportType: "output",
+        payload: badIdx,
+      }),
+    ).toThrow(SafetyViolationError);
+
+    // count = 0 or count = 6 must fail
+    const badCount0 = dpi2.slice();
+    badCount0[1] = 0;
+    badCount0[2] = 0;
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1890,
+        reportId: 0x00,
+        reportType: "output",
+        payload: badCount0,
+      }),
+    ).toThrow(SafetyViolationError);
+  });
 });

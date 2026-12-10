@@ -1,5 +1,6 @@
 import "fake-indexeddb/auto";
 import {
+  type AsyncHardwareEvent,
   ChannelGate,
   computeCrc32Ieee,
   encodeTenthsMmToActuationPair,
@@ -12,6 +13,7 @@ import {
   WebGGLocalStore,
 } from "@webgg/core";
 import {
+  createHardwareFixtureTransport,
   HID_USAGE_PAGE,
   HID_USAGE_VENDOR_DEFAULT,
   MockTransport,
@@ -19,12 +21,12 @@ import {
 } from "@webgg/transport";
 import { describe, expect, it } from "vitest";
 import {
-  type Aerox3Gen2Driver,
+  Aerox3Gen2Driver,
   Aerox5Driver,
   ApexProGen3Driver,
   createDeviceDriver,
-  DEFAULT_AEROX3_STAGES,
   DEFAULT_AEROX5_STAGES,
+  DeviceSleepError,
   decodeSchema19Profile,
   ISO_UK_TKL_88_KEYS,
   isSleepNackError,
@@ -48,7 +50,7 @@ function makeMockBlob(name: string): Uint8Array {
 }
 
 describe("Clean-Room @webgg/drivers contracts", () => {
-  it("Aerox3Gen2Driver reads firmware/battery/polling, enforces shadow confirmation gate, and writes DPI/RGB", async () => {
+  it("Aerox3Gen2Driver reads firmware/battery/polling/DPI, auto-confirms shadow, and writes 1..5 DPI stages", async () => {
     const mock = new MockTransport({
       vendorId: STEELSERIES_VENDOR_ID,
       productId: 0x1890,
@@ -60,18 +62,34 @@ describe("Clean-Room @webgg/drivers contracts", () => {
       output: { reportId: 0x00, byteLength: 64 },
       feature: { reportId: 0x00, byteLength: 512 },
     });
+    const asyncMock = new MockTransport({
+      vendorId: STEELSERIES_VENDOR_ID,
+      productId: 0x1890,
+      productName: "Aerox 3 Wireless Gen 2 Async",
+      channel: "asyncEvent",
+      usagePage: HID_USAGE_PAGE.ASYNC_EVENT,
+      usage: HID_USAGE_VENDOR_DEFAULT,
+      input: { reportId: 0x00, byteLength: 64 },
+      output: null,
+      feature: null,
+    });
     await mock.open();
+    await asyncMock.open();
     const demuxer = new PacketDemuxer(mock);
     const gate = new ChannelGate(mock, demuxer, new SafetyFirewall(), { minIntervalMs: 0 });
     const store = new WebGGLocalStore({ dbName: `drv-a3-${crypto.randomUUID()}` });
     const driver = createDeviceDriver({
       logicalId: "mouse-aerox3-gen2",
       transport: mock,
+      asyncTransport: asyncMock,
       gate,
       localStore: store,
       sleepQueue: new SleepCommandQueue(isSleepNackError),
     }) as Aerox3Gen2Driver;
 
+    expect(driver.writeOnlyDpi).toBe(false);
+
+    let sleepDpi = false;
     mock.setAutoResponder((report, emit) => {
       if (report.kind !== "output") return;
       const op = report.payload[0] ?? 0;
@@ -85,6 +103,21 @@ describe("Clean-Room @webgg/drivers contracts", () => {
         emit(0x00, new Uint8Array([0xd2, 0x00, 83]));
       } else if (op === 0xeb) {
         emit(0x00, new Uint8Array([0xeb, 0x00, 0x02]));
+      } else if (op === 0xed) {
+        if (sleepDpi) {
+          emit(0x00, new Uint8Array([0x40, 0xff]));
+          return;
+        }
+        const rep = new Uint8Array(28);
+        rep[0] = 0xed;
+        rep[1] = 2;
+        rep[2] = 1;
+        const view = new DataView(rep.buffer);
+        view.setUint16(3, 800, true);
+        view.setUint16(5, 800, true);
+        view.setUint16(8, 1600, true);
+        view.setUint16(10, 1600, true);
+        emit(0x00, rep);
       }
     });
 
@@ -93,27 +126,61 @@ describe("Clean-Room @webgg/drivers contracts", () => {
     expect(bat.percent).toBe(83);
     expect(bat.isCharging).toBe(false);
     expect(await driver.readPollingRate()).toEqual({ wirelessHz: 4000, wiredHz: 1000 });
-
-    await expect(driver.writeDpiStages(DEFAULT_AEROX3_STAGES, 1)).rejects.toThrowError(
-      ShadowConfirmationRequiredError,
-    );
-
-    await store.confirmDeviceFirstWrite("mouse-aerox3-gen2", "mouse-aerox3-gen2", {
-      dpiStages: DEFAULT_AEROX3_STAGES,
-      activeDpiIndex: 1,
-      pollingWirelessHz: 4000,
-      pollingWiredHz: 1000,
-      rgbZones: [
-        { r: 255, g: 107, b: 43 },
-        { r: 34, g: 211, b: 238 },
-        { r: 255, g: 107, b: 43 },
+    expect(await driver.readDpiStages()).toEqual({
+      activeIndex: 1,
+      stages: [
+        { x: 800, y: 800, lod: 0 },
+        { x: 1600, y: 1600, lod: 0 },
       ],
     });
 
-    const savedShadow = await driver.writeDpiStages(DEFAULT_AEROX3_STAGES, 2);
-    expect(savedShadow.activeDpiIndex).toBe(2);
-    expect(mock.sentOutputs.some((f) => f.payload[0] === 0x6d)).toBe(true);
+    sleepDpi = true;
+    await expect(driver.readDpiStages()).rejects.toThrowError(DeviceSleepError);
 
+    // No ShadowConfirmationRequiredError: auto-creates confirmed shadow and allows 2 stages
+    const twoStages = [
+      { x: 400, y: 400, lod: 0 },
+      { x: 1600, y: 1600, lod: 1 },
+    ];
+    const savedShadow = await driver.writeDpiStages(twoStages, 1);
+    expect(savedShadow.firstWriteConfirmed).toBe(true);
+    expect(savedShadow.activeDpiIndex).toBe(1);
+    expect(savedShadow.dpiStages).toEqual(twoStages);
+    const dpiFrame = mock.sentOutputs.find((f) => f.payload[0] === 0x6d);
+    expect(dpiFrame?.payload[1]).toBe(2);
+    expect(dpiFrame?.payload[2]).toBe(1);
+    expect(dpiFrame?.payload.slice(13, 28)).toEqual(new Uint8Array(15));
+
+    const events: AsyncHardwareEvent[] = [];
+    const unsub = driver.subscribeAsyncEvents((ev) => events.push(ev));
+    asyncMock.emitInputReport(0x00, new Uint8Array([0x2e, 0x01]));
+    asyncMock.emitInputReport(0x00, new Uint8Array([0x12, 0x01, 88]));
+    unsub();
+    expect(events).toEqual([
+      { kind: "dpiStageChanged", activeIndex: 1 },
+      { kind: "battery", rawStatus: 0x01, percent: 88, isCharging: true },
+    ]);
+
+    // Wired 0x1892 readBattery marks isCharging=true when percent < 100
+    const wiredMock = createHardwareFixtureTransport("aerox-3-gen2-wired");
+    await wiredMock.open();
+    wiredMock.setAutoResponder((report, emit) => {
+      if (report.kind === "output" && report.payload[0] === 0x92) {
+        emit(0x00, new Uint8Array([0x92, 0x00, 70]));
+      }
+    });
+    const wiredDemuxer = new PacketDemuxer(wiredMock);
+    const wiredDriver = new Aerox3Gen2Driver({
+      logicalId: "mouse-aerox3-gen2-wired",
+      transport: wiredMock,
+      gate: new ChannelGate(wiredMock, wiredDemuxer, new SafetyFirewall(), { minIntervalMs: 0 }),
+      localStore: store,
+      sleepQueue: new SleepCommandQueue(isSleepNackError),
+    });
+    const wiredBat = await wiredDriver.readBattery();
+    expect(wiredBat).toMatchObject({ percent: 70, isCharging: true });
+
+    wiredDemuxer.dispose();
     demuxer.dispose();
     await store.close();
   });
@@ -238,6 +305,9 @@ describe("Clean-Room @webgg/drivers contracts", () => {
     const bat5 = await a5.readBattery();
     expect(bat5.connectionState).toBe("connected_sleeping");
     expect(DEFAULT_AEROX5_STAGES).toHaveLength(5);
+    await expect(a5.writeDpiStages(DEFAULT_AEROX5_STAGES, 0)).rejects.toThrowError(
+      ShadowConfirmationRequiredError,
+    );
 
     const mockNp = new MockTransport({
       vendorId: STEELSERIES_VENDOR_ID,
@@ -286,6 +356,125 @@ describe("Clean-Room @webgg/drivers contracts", () => {
 
     d5.dispose();
     dNp.dispose();
+    await store.close();
+  });
+
+  it("ApexProGen3Driver decodes step-based battery, 0x00 unreported, 0x40 0x0F sleep NACK, and 0xFFC1 events", async () => {
+    const wirelessMock = createHardwareFixtureTransport("apex-pro-gen3-dongle");
+    const asyncMock = new MockTransport({
+      vendorId: STEELSERIES_VENDOR_ID,
+      productId: 0x1644,
+      productName: "Apex Pro TKL Gen 3 Async",
+      channel: "asyncEvent",
+      usagePage: HID_USAGE_PAGE.ASYNC_EVENT,
+      usage: HID_USAGE_VENDOR_DEFAULT,
+      input: { reportId: 0x00, byteLength: 64 },
+      output: null,
+      feature: null,
+    });
+    await wirelessMock.open();
+    await asyncMock.open();
+    const demuxer = new PacketDemuxer(wirelessMock);
+    const store = new WebGGLocalStore({ dbName: `drv-ap-bat-${crypto.randomUUID()}` });
+    const driver = new ApexProGen3Driver({
+      logicalId: "keyboard-apex-pro-gen3",
+      transport: wirelessMock,
+      asyncTransport: asyncMock,
+      gate: new ChannelGate(wirelessMock, demuxer, new SafetyFirewall(), { minIntervalMs: 0 }),
+      localStore: store,
+      sleepQueue: new SleepCommandQueue(isSleepNackError),
+    });
+
+    let nextBat = new Uint8Array([0xd2, 0x05]);
+    wirelessMock.setAutoResponder((report, emit) => {
+      if (report.kind !== "output") return;
+      if (report.payload[0] === 0xbc) {
+        emit(0x00, new Uint8Array([0xbc, 0x01]));
+      } else if (report.payload[0] === 0xd2) {
+        emit(0x00, nextBat);
+      }
+    });
+
+    expect(await driver.readConnectionAndBattery()).toMatchObject({
+      connectionState: "connected",
+      percent: 20,
+      isCharging: false,
+      rawStatus: 0x05,
+    });
+
+    nextBat = new Uint8Array([0xd2, 0x85]);
+    expect(await driver.readConnectionAndBattery()).toMatchObject({
+      connectionState: "connected",
+      percent: 20,
+      isCharging: true,
+      rawStatus: 0x85,
+    });
+
+    nextBat = new Uint8Array([0xd2, 0x00]);
+    expect(await driver.readConnectionAndBattery()).toMatchObject({
+      connectionState: "connected",
+      percent: null,
+      isCharging: false,
+      rawStatus: 0x00,
+    });
+
+    nextBat = new Uint8Array([0x40, 0x0f]);
+    expect(await driver.readConnectionAndBattery()).toMatchObject({
+      connectionState: "connected_sleeping",
+      percent: null,
+    });
+
+    const wiredMock = createHardwareFixtureTransport("apex-pro-gen3-wired");
+    await wiredMock.open();
+    const wiredDemuxer = new PacketDemuxer(wiredMock);
+    const wiredDriver = new ApexProGen3Driver({
+      logicalId: "keyboard-apex-pro-gen3-wired",
+      transport: wiredMock,
+      gate: new ChannelGate(wiredMock, wiredDemuxer, new SafetyFirewall(), { minIntervalMs: 0 }),
+      localStore: store,
+      sleepQueue: new SleepCommandQueue(isSleepNackError),
+    });
+
+    let wiredBat = new Uint8Array([0x92, 0x00]);
+    wiredMock.setAutoResponder((report, emit) => {
+      if (report.kind === "output" && report.payload[0] === 0x92) {
+        emit(0x00, wiredBat);
+      }
+    });
+
+    expect(await wiredDriver.readConnectionAndBattery()).toMatchObject({
+      connectionState: "connected",
+      percent: null,
+      isCharging: true,
+      rawStatus: 0x00,
+    });
+
+    wiredBat = new Uint8Array([0x92, 0x05]);
+    expect(await wiredDriver.readConnectionAndBattery()).toMatchObject({
+      connectionState: "connected",
+      percent: 20,
+      isCharging: true,
+    });
+
+    wiredBat = new Uint8Array([0x92, 0x15]);
+    expect(await wiredDriver.readConnectionAndBattery()).toMatchObject({
+      connectionState: "connected",
+      percent: 100,
+      isCharging: false,
+    });
+
+    const events: AsyncHardwareEvent[] = [];
+    const unsub = driver.subscribeAsyncEvents((ev) => events.push(ev));
+    asyncMock.emitInputReport(0x00, new Uint8Array([0x3c, 0x01]));
+    asyncMock.emitInputReport(0x00, new Uint8Array([0x2f, 0x02]));
+    unsub();
+    expect(events).toEqual([
+      { kind: "wirelessConnection", connected: true },
+      { kind: "pollingChanged", profileIndex: 2 },
+    ]);
+
+    wiredDemuxer.dispose();
+    demuxer.dispose();
     await store.close();
   });
 });

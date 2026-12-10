@@ -37,6 +37,7 @@ export {
   type DecodedSchema19KeyState,
   type DecodedSchema19Profile,
   DeviceSleepError,
+  type DpiReadbackState,
   type DpiStage,
   type DriverConnectionState,
   type DriverContext,

@@ -96,12 +96,35 @@ export interface ResolvedPidMatch {
   readonly mode: ConnectionMode;
 }
 
+export interface SiblingPidInfo {
+  readonly entry: DeviceCatalogEntry;
+  readonly currentMode: ConnectionMode;
+  readonly siblingMode: ConnectionMode;
+  readonly siblingPid: number;
+}
+
 export function resolveDeviceByPid(productId: number): ResolvedPidMatch | null {
   for (const entry of DEVICE_CATALOG) {
     for (const [mode, pid] of Object.entries(entry.pids) as [ConnectionMode, number][]) {
       if (pid === productId) {
         return { entry, mode };
       }
+    }
+  }
+  return null;
+}
+
+export function resolveSiblingModePid(productId: number): SiblingPidInfo | null {
+  const match = resolveDeviceByPid(productId);
+  if (!match) return null;
+  for (const [mode, pid] of Object.entries(match.entry.pids) as [ConnectionMode, number][]) {
+    if (mode !== match.mode && pid !== undefined) {
+      return {
+        entry: match.entry,
+        currentMode: match.mode,
+        siblingMode: mode,
+        siblingPid: pid,
+      };
     }
   }
   return null;

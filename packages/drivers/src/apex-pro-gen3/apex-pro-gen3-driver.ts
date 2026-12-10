@@ -1,6 +1,9 @@
 import {
+  type AsyncHardwareEvent,
+  classifyBatteryReply,
   encodeTenthsMmToActuationPair,
   isApexWirelessSleepNackFrame,
+  parseAsyncHardwareEvent,
   SCHEMA19_BLOCK_COUNT,
   SCHEMA19_BLOCK_SIZE,
   SCHEMA19_PROFILE_SIZE,
@@ -68,10 +71,7 @@ export class ApexProGen3Driver implements KeyboardDriverCapabilities {
         },
       });
 
-      if (
-        (wireless && isApexWirelessSleepNackFrame(batReply, expectedId)) ||
-        (batReply.data[1] ?? 0) === 0xff
-      ) {
+      if (wireless && isApexWirelessSleepNackFrame(batReply, expectedId)) {
         return {
           connectionState: "connected_sleeping",
           percent: null,
@@ -81,16 +81,47 @@ export class ApexProGen3Driver implements KeyboardDriverCapabilities {
         };
       }
 
-      // Raw byte `payload[1]` verified on AP-01 (`0x05` scale pending user OLED calibration; report normalized 0..100 or bars)
-      const rawBat = batReply.data[1] ?? 0;
-      const estimatedPct = rawBat <= 20 ? Math.min(100, rawBat * 5) : Math.min(100, rawBat);
+      if ((batReply.data[1] ?? 0) === 0x00) {
+        return {
+          connectionState: "connected",
+          percent: null,
+          isCharging: !wireless,
+          rawStatus: 0x00,
+          dockBatteryBars: null,
+        };
+      }
+
+      const parsed = classifyBatteryReply(this.family, batReply.data);
+      if (parsed.kind === "sleeping") {
+        return {
+          connectionState: "connected_sleeping",
+          percent: null,
+          isCharging: false,
+          rawStatus: batReply.data[1] ?? 0xff,
+          dockBatteryBars: null,
+        };
+      }
+      if (parsed.kind === "invalid") {
+        throw new Error(`Invalid Apex Pro Gen 3 battery frame: ${parsed.reason}`);
+      }
       return {
         connectionState: "connected",
-        percent: estimatedPct,
-        isCharging: false,
-        rawStatus: rawBat,
+        percent: parsed.percent,
+        isCharging: Boolean(parsed.isCharging) || (!wireless && parsed.percent < 100),
+        rawStatus: parsed.rawStatus,
         dockBatteryBars: null,
       };
+    });
+  }
+
+  subscribeAsyncEvents(listener: (ev: AsyncHardwareEvent) => void): () => void {
+    const target = this.ctx.asyncTransport;
+    if (!target) return () => undefined;
+    return target.onInputReport((frame) => {
+      const ev = parseAsyncHardwareEvent(frame.data);
+      if (ev) {
+        listener(ev);
+      }
     });
   }
 

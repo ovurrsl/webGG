@@ -1,6 +1,7 @@
 import {
   detectBestChannelKind,
   inspectHidCollections,
+  listAvailableChannels,
   padPayload,
   resolveChannelLayout,
 } from "./descriptor.js";
@@ -79,6 +80,41 @@ export async function requestSteelSeriesDevice(
   } catch (err) {
     throw wrapIoError("requestDevice", err);
   }
+}
+
+export interface WebHidHotplugHandlers {
+  readonly onConnect?: ((device: HIDDevice) => void) | undefined;
+  readonly onDisconnect?: ((device: HIDDevice) => void) | undefined;
+}
+
+export function listDeviceChannels(device: HIDDevice): HidChannelKind[] {
+  return listAvailableChannels(device.collections);
+}
+
+export function subscribeWebHidHotplug(handlers: WebHidHotplugHandlers): () => void {
+  if (!isWebHidSupported() || typeof navigator.hid.addEventListener !== "function") {
+    return () => undefined;
+  }
+
+  const handleConnect = (event: HIDConnectionEvent): void => {
+    if (event.device.vendorId === STEELSERIES_VENDOR_ID) {
+      handlers.onConnect?.(event.device);
+    }
+  };
+
+  const handleDisconnect = (event: HIDConnectionEvent): void => {
+    if (event.device.vendorId === STEELSERIES_VENDOR_ID) {
+      handlers.onDisconnect?.(event.device);
+    }
+  };
+
+  navigator.hid.addEventListener("connect", handleConnect);
+  navigator.hid.addEventListener("disconnect", handleDisconnect);
+
+  return () => {
+    navigator.hid.removeEventListener?.("connect", handleConnect);
+    navigator.hid.removeEventListener?.("disconnect", handleDisconnect);
+  };
 }
 
 export async function getGrantedSteelSeriesDevices(): Promise<HIDDevice[]> {
