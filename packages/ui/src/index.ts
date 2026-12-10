@@ -32,6 +32,11 @@ export {
   type RapidTapPair,
 } from "./hardware/ApexDualAndSocdPanels.js";
 export { ApexOledTab } from "./hardware/ApexOledTab.js";
+export {
+  Arena9ControlPanel,
+  type Arena9ControlPanelProps,
+  type Arena9StudioTabId,
+} from "./hardware/Arena9ControlPanel.js";
 export { IsoUkKeyboardMap, type IsoUkKeyboardMapProps } from "./hardware/IsoUkKeyboardMap.js";
 export {
   MouseButtonsTab,

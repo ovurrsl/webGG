@@ -601,6 +601,7 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
       function makeHidDevice(opts: {
         productId: number;
         productName: string;
+        reportId?: number;
         featureBytes?: number;
         onOutput: (payload: Uint8Array, emit: (id: number, data: Uint8Array) => void) => void;
         onFeature?: (
@@ -609,6 +610,7 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
           enqueueFeat: (d: Uint8Array) => void,
         ) => void;
       }) {
+        const rid = opts.reportId ?? 0x00;
         let opened = false;
         const listeners: Record<string, Set<(ev: unknown) => void>> = {};
         const featQueue: DataView[] = [];
@@ -632,11 +634,11 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
             {
               usagePage: 0xffc0,
               usage: 0x0001,
-              inputReports: [{ reportId: 0x00, items: [{ reportSize: 8, reportCount: 64 }] }],
-              outputReports: [{ reportId: 0x00, items: [{ reportSize: 8, reportCount: 64 }] }],
+              inputReports: [{ reportId: rid, items: [{ reportSize: 8, reportCount: 64 }] }],
+              outputReports: [{ reportId: rid, items: [{ reportSize: 8, reportCount: 64 }] }],
               featureReports: [
                 {
-                  reportId: 0x00,
+                  reportId: rid,
                   items: [{ reportSize: 8, reportCount: opts.featureBytes ?? 512 }],
                 },
               ],
@@ -752,10 +754,44 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
         },
       });
 
+      const arenaOutputs: number[][] = [];
+      (
+        window as unknown as {
+          __GET_ARENA_OPS__?: () => number[][];
+        }
+      ).__GET_ARENA_OPS__ = () => arenaOutputs;
+
       const arena9 = makeHidDevice({
         productId: 0x1a05,
         productName: "SteelSeries Arena 9",
-        onOutput: () => undefined,
+        reportId: 0x06,
+        onOutput: (payload, emit) => {
+          const op = payload[0] ?? 0;
+          arenaOutputs.push(Array.from(payload.slice(0, 2)));
+          if (op === 0x10) {
+            const fw = new Uint8Array(63);
+            fw[0] = 0x10;
+            fw.set(new TextEncoder().encode("2.7.11\x00\x002.2.17"), 1);
+            emit(0x06, fw);
+          } else if (op === 0x20) {
+            const rep = new Uint8Array(63);
+            rep[0] = 0x20;
+            for (let i = 0; i < 10; i++) rep[4 + i] = 20;
+            rep[17] = 100;
+            rep[18] = 100;
+            rep[19] = 100;
+            rep[20] = 80;
+            rep[21] = 80;
+            rep[22] = 100;
+            emit(0x06, rep);
+          } else if (op === 0x80) {
+            const rep = new Uint8Array(63);
+            rep[0] = 0x80;
+            rep[1] = 1;
+            rep[2] = 5;
+            emit(0x06, rep);
+          }
+        },
       });
 
       const qckFeatures: number[][] = [];
@@ -859,16 +895,34 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
       .click();
     await expect(page.getByText(/X \/ Y CPI Kilitle/i)).toBeVisible();
 
-    // Back -> Focus Arena 9 -> Wave 3 read-only badge
+    // Back -> Focus Arena 9 -> Stage 3 Live HID Studio & 0x51 / 0x09 writes
     await page.getByRole("button", { name: /Tüm Cihazlar/i }).click();
     await page
       .getByRole("button", { name: /Düzenle/i })
       .nth(2)
       .click();
-    await expect(page.getByText(/WAVE3_WRITE_LOCKED/i).first()).toBeVisible();
-    await expect(page.getByText(/Wave 3 Salt Okunur Önizleme/i).first()).toBeVisible();
+    await expect(page.getByText(/Stage 3 · Live HID \(0x1A05\)/i).first()).toBeVisible();
+    await page.getByRole("button", { name: /5\.1 Upmix/i }).click();
+    await page.getByRole("button", { name: /Donanıma Kaydet \(0x09\)/i }).click();
+    await expect
+      .poll(async () =>
+        page.evaluate(
+          () =>
+            (
+              window as unknown as {
+                __GET_ARENA_OPS__?: () => number[][];
+              }
+            ).__GET_ARENA_OPS__?.() ?? [],
+        ),
+      )
+      .toEqual(
+        expect.arrayContaining([
+          [0x51, 0x01],
+          [0x09, 0x00],
+        ]),
+      );
 
-    // Back -> Focus QcK Prism -> Wave 2 2-Zone RGB Panel & Live Write
+    // Back -> Focus QcK Prism -> Wave 2 2-Zone RGB Panel & Live Write + Brightness 0x0C
     await page.getByRole("button", { name: /Tüm Cihazlar/i }).click();
     await page
       .getByRole("button", { name: /Düzenle/i })
@@ -876,6 +930,7 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
       .click();
     await expect(page.getByText(/Wave 2 · 2-Zone RGB/i)).toBeVisible();
     await page.getByRole("button", { name: /Camgöbeği \+ Mor/i }).click();
+    await page.getByRole("button", { name: "66%" }).click();
     await expect
       .poll(async () =>
         page.evaluate(
@@ -889,7 +944,7 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
       )
       .toEqual({
         features: [[0x0e, 34, 211, 238, 167, 139, 250]],
-        outputs: [0x0d],
+        outputs: [0x0d, 0x0c, 0x0d],
       });
 
     const csp3d = await page.evaluate(

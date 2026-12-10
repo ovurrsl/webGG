@@ -41,14 +41,15 @@ function encodeAerox3DpiReply(
 
 function makeCollections(
   channels: readonly ("control" | "asyncEvent" | "novaSync")[],
+  controlReportId = 0x00,
 ): HIDCollectionInfo[] {
   return channels.map((ch) => {
     if (ch === "control") {
       return {
         usagePage: HID_USAGE_PAGE.CONTROL,
         usage: HID_USAGE_VENDOR_DEFAULT,
-        inputReports: [{ reportId: 0x00, items: [{ reportSize: 8, reportCount: 64 }] }],
-        outputReports: [{ reportId: 0x00, items: [{ reportSize: 8, reportCount: 64 }] }],
+        inputReports: [{ reportId: controlReportId, items: [{ reportSize: 8, reportCount: 64 }] }],
+        outputReports: [{ reportId: controlReportId, items: [{ reportSize: 8, reportCount: 64 }] }],
         featureReports: [{ reportId: 0x00, items: [{ reportSize: 8, reportCount: 512 }] }],
         children: [],
       };
@@ -78,6 +79,7 @@ function createFakeHidDevice(opts: {
   productId: number;
   productName: string;
   channels?: readonly ("control" | "asyncEvent" | "novaSync")[];
+  controlReportId?: number;
   onOutput?: (payload: Uint8Array, emit: (reportId: number, data: Uint8Array) => void) => void;
 }): HIDDevice {
   let opened = false;
@@ -101,7 +103,7 @@ function createFakeHidDevice(opts: {
     get opened() {
       return opened;
     },
-    collections: makeCollections(opts.channels ?? ["control"]),
+    collections: makeCollections(opts.channels ?? ["control"], opts.controlReportId ?? 0x00),
     open: vi.fn(async () => {
       opened = true;
     }),
@@ -689,10 +691,38 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
       },
     });
 
+    const arenaOutputs: number[][] = [];
     const arena9 = createFakeHidDevice({
       productId: 0x1a05,
       productName: "SteelSeries Arena 9",
-      onOutput: () => undefined,
+      controlReportId: 0x06,
+      onOutput: (payload, emit) => {
+        const op = payload[0] ?? 0;
+        arenaOutputs.push(Array.from(payload.slice(0, 4)));
+        if (op === 0x10) {
+          const fw = new Uint8Array(63);
+          fw[0] = 0x10;
+          fw.set(new TextEncoder().encode("2.7.11\x00\x002.2.17"), 1);
+          emit(0x06, fw);
+        } else if (op === 0x20) {
+          const rep = new Uint8Array(63);
+          rep[0] = 0x20;
+          for (let i = 0; i < 10; i++) rep[4 + i] = 20;
+          rep[17] = 100;
+          rep[18] = 100;
+          rep[19] = 100;
+          rep[20] = 80;
+          rep[21] = 80;
+          rep[22] = 100;
+          emit(0x06, rep);
+        } else if (op === 0x80) {
+          const rep = new Uint8Array(63);
+          rep[0] = 0x80;
+          rep[1] = 1;
+          rep[2] = 5;
+          emit(0x06, rep);
+        }
+      },
     });
 
     const qckPrism = createFakeHidDevice({
@@ -753,7 +783,7 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
     });
     expect(screen.getByRole("slider", { name: /Aktif Kademe/i })).toBeTruthy();
 
-    // Back to Bento -> Focus Arena 9 Wave 3 Read-Only Preview
+    // Back to Bento -> Focus Arena 9 Stage 3 Live HID Studio
     fireEvent.click(screen.getByRole("button", { name: /Tüm Cihazlar/i }));
     const nextOpenBtns = screen.getAllByRole("button", { name: /Düzenle/i });
     const arenaBtn = nextOpenBtns[1];
@@ -761,8 +791,15 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
     await act(async () => {
       fireEvent.click(arenaBtn);
     });
-    expect(screen.getAllByText(/WAVE3_WRITE_LOCKED/i).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText(/Wave 3 Salt Okunur Önizleme/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/Stage 3 · Live HID \(0x1A05\)/i).length).toBeGreaterThanOrEqual(1);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /5\.1 Upmix/i }));
+      fireEvent.click(screen.getByRole("button", { name: /Donanıma Kaydet \(0x09\)/i }));
+    });
+    await waitFor(() => {
+      expect(arenaOutputs.some((o) => o[0] === 0x51 && o[1] === 0x01)).toBe(true);
+      expect(arenaOutputs.some((o) => o[0] === 0x09 && o[1] === 0x00)).toBe(true);
+    });
   });
 
   it("handles 3 Streaming Policy modes (smartBattery auto-pause <15%, continuous resume, singleFrame 1-shot)", async () => {
@@ -1147,6 +1184,7 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
       await useWebStore.getState().setNovaBluetoothCallAutoMode("attenuate12db");
       await useWebStore.getState().setNovaHomeScreenType("simple");
       await useWebStore.getState().setNovaOledBrightness(9);
+      await useWebStore.getState().setNovaOledDimTimeout(4);
       await useWebStore.getState().selectTransportMode("headset-nova-pro", "baseStation");
     });
     expect(useWebStore.getState().activeNovaStatus.sidetoneLevel).toBe(3);
@@ -1156,6 +1194,7 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
     expect(useWebStore.getState().activeNovaStatus.bluetoothStartup).toBe(true);
     expect(useWebStore.getState().activeNovaStatus.bluetoothCallAutoMode).toBe("attenuate12db");
     expect(useWebStore.getState().activeNovaStatus.homeScreenType).toBe("simple");
+    expect(useWebStore.getState().activeNovaStatus.oledDimTimer).toBe(4);
     expect(useWebStore.getState().activeNovaStatus.wirelessSpeedMode).toBe("range");
     expect(novaMock.sentOutputs.some((o) => o.payload[0] === 0x43 && o.payload[1] === 0x02)).toBe(
       true,
@@ -1172,28 +1211,37 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
     expect(novaMock.sentOutputs.some((o) => o.payload[0] === 0x89 && o.payload[1] === 0x01)).toBe(
       true,
     );
+    expect(novaMock.sentOutputs.some((o) => o.payload[0] === 0x83 && o.payload[1] === 0x04)).toBe(
+      true,
+    );
     expect(
       novaMock.sentOutputs.some(
         (o) =>
           o.payload[0] === 0x47 &&
           o.payload[1] === 90 &&
-          o.payload[2] === 90 &&
+          o.payload[2] === 0x00 &&
           o.payload[3] === 50 &&
           o.payload[4] === 75,
       ),
     ).toBe(true);
 
-    // 2. QcK Prism Wave 2 Panel + 2-Zone RGB write + PrismSync
+    // 2. QcK Prism Wave 2 Panel + 2-Zone RGB write + Brightness 0x0C + PrismSync
     await act(async () => {
       await useWebStore.getState().openFocus("mousemat-qck-prism");
     });
     expect(screen.getByText(/Wave 2 · 2-Zone RGB/i)).toBeTruthy();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /Camgöbeği \+ Mor/i }));
+      fireEvent.click(screen.getByRole("button", { name: "66%" }));
     });
     await waitFor(() => {
       expect(qckMock.sentFeatures.some((f) => f.payload[0] === 0x0e)).toBe(true);
       expect(qckMock.sentOutputs.some((o) => o.payload[0] === 0x0d)).toBe(true);
+      expect(
+        qckMock.sentOutputs.some(
+          (o) => o.payload[0] === 0x0c && o.payload[1] === 0x00 && o.payload[2] === 0xaa,
+        ),
+      ).toBe(true);
     });
     await act(async () => {
       await useWebStore.getState().applyScenePreset("fps");

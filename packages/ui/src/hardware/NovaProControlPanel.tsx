@@ -50,6 +50,7 @@ export interface NovaProControlPanelProps {
     | undefined;
   readonly onSetHomeScreenType?: ((mode: "detailed" | "simple") => void) | undefined;
   readonly onSetOledBrightness?: ((level: number) => void) | undefined;
+  readonly onSetOledDimTimeout?: ((level: number) => void) | undefined;
   readonly onChangeOledBitmap?: ((bitmap128x64: Uint8Array) => void) | undefined;
   readonly onSendBaseStationOled?: ((oled: Oled128x64Buffer) => void) | undefined;
   readonly onRestoreBaseStationOled?: (() => void) | undefined;
@@ -104,6 +105,7 @@ export function NovaProControlPanel({
   onSetBluetoothCallAutoMode,
   onSetHomeScreenType,
   onSetOledBrightness,
+  onSetOledDimTimeout,
   onChangeOledBitmap,
   onSendBaseStationOled,
   onRestoreBaseStationOled,
@@ -130,6 +132,7 @@ export function NovaProControlPanel({
     status.homeScreenType ?? "detailed",
   );
   const [localOledBright, setLocalOledBright] = useState(status.oledBrightness ?? 6);
+  const [localOledDim, setLocalOledDim] = useState(status.oledDimTimer ?? 1);
   const [localOledPixels, setLocalOledPixels] = useState<Uint8Array>(() =>
     oled128x64ToPixelFlags(pixelsToOled128x64(null)),
   );
@@ -180,6 +183,10 @@ export function NovaProControlPanel({
   useEffect(() => {
     if (status.lineOutStreamMix !== undefined) setLocalStreamMix(status.lineOutStreamMix);
   }, [status.lineOutStreamMix]);
+
+  useEffect(() => {
+    if (status.oledDimTimer !== undefined) setLocalOledDim(status.oledDimTimer);
+  }, [status.oledDimTimer]);
 
   useEffect(() => {
     if (activeTab !== "oled") return;
@@ -767,6 +774,29 @@ export function NovaProControlPanel({
                     onSetOledBrightness?.(next);
                   }}
                 />
+
+                {onSetOledDimTimeout && (
+                  <HeroSlider
+                    label={
+                      locale === "tr" ? "OLED Boşta Karartma (0x83)" : "OLED Screen Idle Dim (0x83)"
+                    }
+                    min={0}
+                    max={10}
+                    step={1}
+                    value={localOledDim}
+                    displayValue={
+                      localOledDim === 0
+                        ? locale === "tr"
+                          ? "Kapalı"
+                          : "Off"
+                        : String(localOledDim)
+                    }
+                    onChange={(next) => {
+                      setLocalOledDim(next);
+                      onSetOledDimTimeout(next);
+                    }}
+                  />
+                )}
 
                 <div className="space-y-1.5">
                   <div className="font-semibold">

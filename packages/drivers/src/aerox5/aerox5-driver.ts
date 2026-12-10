@@ -485,6 +485,20 @@ export class Aerox5Driver implements MouseDriverCapabilities {
     });
   }
 
+  async writeHighEfficiencyMode(enabled: boolean): Promise<DeviceShadowStateRecord> {
+    const shadow = await this.ensureConfirmedShadow();
+    const cmd = this.isWireless() ? 0x68 : 0x28;
+    await this.ctx.gate.sendNoReply({
+      reportType: "output",
+      payload: new Uint8Array([cmd, enabled ? 0x01 : 0x00]),
+      settleDelayMs: 50,
+    });
+    return this.ctx.localStore.saveDeviceShadow({
+      ...shadow,
+      highEfficiencyMode: enabled,
+    });
+  }
+
   async writeRainbowEffect(): Promise<DeviceShadowStateRecord> {
     const shadow = await this.ensureConfirmedShadow();
     const cmd = this.isWireless() ? 0x62 : 0x22;

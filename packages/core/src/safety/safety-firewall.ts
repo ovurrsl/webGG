@@ -69,10 +69,10 @@ const AEROX3_GEN2_WIRELESS_ALLOW = new Set([
 ]);
 
 const AEROX5_WIRED_ALLOW = new Set([
-  0x2d, 0x2b, 0x21, 0x26, 0x22, 0x27, 0x29, 0x23, 0x2a, 0x90, 0x92, 0x11,
+  0x2d, 0x2b, 0x21, 0x26, 0x22, 0x27, 0x28, 0x29, 0x23, 0x2a, 0x90, 0x92, 0x11,
 ]);
 const AEROX5_WIRELESS_ALLOW = new Set([
-  0x6d, 0x6b, 0x61, 0x66, 0x62, 0x67, 0x69, 0x63, 0x6a, 0xd0, 0xd2, 0x51,
+  0x6d, 0x6b, 0x61, 0x66, 0x62, 0x67, 0x68, 0x69, 0x63, 0x6a, 0xd0, 0xd2, 0x51,
 ]);
 
 const APEX_GEN3_DENY = new Set([0x41, 0x01]); // device reset
@@ -91,10 +91,13 @@ const APEX_GEN3_WIRELESS_OUTPUT_OPCODES = new Set([
 const APEX_GEN3_MAX_FEATURE_PAYLOAD_BYTES = 641;
 
 const NOVA_PRO_OUTPUT_ALLOW = new Set([
-  0xb0, 0x20, 0x80, 0x39, 0xbd, 0xb9, 0x2e, 0x33, 0xc1, 0x37, 0xbf, 0x27, 0xc3, 0x43, 0x47, 0xb2,
-  0xb3, 0x89, 0x49, 0x8d, 0x85, 0x95,
+  0x09, 0xb0, 0x20, 0x80, 0x83, 0x39, 0xbd, 0xb9, 0x2e, 0x33, 0xc1, 0x37, 0xbf, 0x27, 0xc3, 0x43,
+  0x47, 0xb2, 0xb3, 0x89, 0x49, 0x8d, 0x85, 0x95,
 ]);
 const NOVA_PRO_FEATURE_ALLOW = new Set([0x93]);
+const ARENA9_OUTPUT_ALLOW = new Set([
+  0x09, 0x10, 0x20, 0x2e, 0x33, 0x4b, 0x51, 0x80, 0x83, 0x85, 0x8f, 0xa7,
+]);
 
 function checkQckPrismWrite(
   reportId: number,
@@ -124,10 +127,19 @@ function checkQckPrismWrite(
     return;
   }
   if (reportType === "output") {
+    if (opcode === 0x0c) {
+      if (payload.length < 3 || payload[1] !== 0x00) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          "QcK Prism 0x0C brightness output requires [0x0C, 0x00, 0..255].",
+        );
+      }
+      return;
+    }
     if (opcode !== 0x0d) {
       throw new SafetyViolationError(
         "OPCODE_NOT_ALLOWLISTED",
-        `QcK Prism output opcode 0x${opcode.toString(16)} is not allowlisted (expected 0x0D).`,
+        `QcK Prism output opcode 0x${opcode.toString(16)} is not allowlisted (expected 0x0C or 0x0D).`,
       );
     }
     if (payload.length < 1 || payload.length > 64) {
@@ -188,10 +200,8 @@ export class SafetyFirewall {
         checkQckPrismWrite(ctx.reportId, ctx.reportType, opcode, ctx.payload);
         return;
       case "audio-arena-9":
-        throw new SafetyViolationError(
-          "WAVE3_WRITE_LOCKED",
-          `Device family "${match.entry.family}" is Wave 3+ read-only discovery only; commands are locked.`,
-        );
+        this.checkArena9(ctx.reportId, ctx.reportType, opcode, ctx.payload);
+        return;
     }
   }
 
@@ -551,6 +561,15 @@ export class SafetyFirewall {
         );
       }
     }
+    if (opcode === 0x83) {
+      const dimLevel = payload[1] ?? 255;
+      if (payload.byteLength < 2 || dimLevel > 10) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `Nova Pro OLED idle dim 0x83 requires level in 0..10, received ${dimLevel}.`,
+        );
+      }
+    }
     if (opcode === 0xb2 || opcode === 0x89) {
       const flag = payload[1] ?? 255;
       if (payload.byteLength < 2 || flag > 1) {
@@ -615,10 +634,10 @@ export class SafetyFirewall {
     }
     if (opcode === 0x2e) {
       const preset = payload[1] ?? 255;
-      if (payload.byteLength < 2 || preset > 4) {
+      if (payload.byteLength < 2 || preset > 5) {
         throw new SafetyViolationError(
           "INVALID_PAYLOAD_BOUNDS",
-          `Nova Pro EQ preset 0x2E requires index 0..4, received ${preset}.`,
+          `Nova Pro EQ preset 0x2E requires index 0..5, received ${preset}.`,
         );
       }
     }
@@ -626,6 +645,97 @@ export class SafetyFirewall {
       throw new SafetyViolationError(
         "SONAR_HIJACK_BLOCKED",
         `Blocked Sonar/ChatMix mode hijack (${hex(opcode)} ${hex(payload[1] ?? 0)}) on headset-nova-pro.`,
+      );
+    }
+  }
+
+  private checkArena9(
+    reportId: number,
+    reportType: ReportKind,
+    opcode: number,
+    payload: Uint8Array,
+  ): void {
+    if (reportId !== 0x06) {
+      throw new SafetyViolationError(
+        "INVALID_REPORT_ID",
+        `Arena 9 commands require ReportID 0x06, received ${hex(reportId)}.`,
+      );
+    }
+    if (reportType !== "output") {
+      throw new SafetyViolationError(
+        "INVALID_REPORT_TYPE",
+        `Arena 9 commands must use output reports, received "${reportType}".`,
+      );
+    }
+    if (!ARENA9_OUTPUT_ALLOW.has(opcode)) {
+      throw new SafetyViolationError(
+        "OPCODE_NOT_ALLOWLISTED",
+        `Opcode ${hex(opcode)} is not in audio-arena-9 allowlist.`,
+      );
+    }
+    if (opcode === 0x2e) {
+      const preset = payload[1] ?? 255;
+      if (payload.byteLength < 2 || preset > 5) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `Arena 9 EQ preset 0x2E requires index 0..5, received ${preset}.`,
+        );
+      }
+    }
+    if (opcode === 0x33 && payload.byteLength < 11) {
+      throw new SafetyViolationError(
+        "INVALID_PAYLOAD_BOUNDS",
+        `Arena 9 custom EQ 0x33 requires 11 bytes, received ${payload.byteLength}.`,
+      );
+    }
+    if (opcode === 0x4b) {
+      if (payload.byteLength < 7) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `Arena 9 surround channels 0x4B requires 7 bytes, received ${payload.byteLength}.`,
+        );
+      }
+      for (let i = 1; i <= 6; i++) {
+        const vol = payload[i] ?? 255;
+        if (vol > 100) {
+          throw new SafetyViolationError(
+            "INVALID_PAYLOAD_BOUNDS",
+            `Arena 9 surround channel ${i} volume must be 0..100, received ${vol}.`,
+          );
+        }
+      }
+    }
+    if (opcode === 0x51) {
+      const upmix = payload[1] ?? 255;
+      if (payload.byteLength < 2 || upmix > 1) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `Arena 9 surround upmix 0x51 requires 0..1, received ${upmix}.`,
+        );
+      }
+    }
+    if (opcode === 0x85) {
+      const brightness = payload[1] ?? 0;
+      if (payload.byteLength < 2 || brightness < 1 || brightness > 10) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `Arena 9 OLED brightness 0x85 requires 1..10, received ${brightness}.`,
+        );
+      }
+    }
+    if (opcode === 0x83 || opcode === 0x8f) {
+      const val = payload[1] ?? 255;
+      if (payload.byteLength < 2 || val > 10) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `Arena 9 timer opcode ${hex(opcode)} requires value in 0..10, received ${val}.`,
+        );
+      }
+    }
+    if (opcode === 0xa7 && payload.byteLength < 14) {
+      throw new SafetyViolationError(
+        "INVALID_PAYLOAD_BOUNDS",
+        `Arena 9 4-zone RGB 0xA7 requires at least 14 bytes, received ${payload.byteLength}.`,
       );
     }
   }

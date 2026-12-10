@@ -254,9 +254,36 @@ export interface HeadsetDriverCapabilities {
   setBluetoothCallAutoMode?(mode: "none" | "attenuate12db" | "mute"): Promise<void>;
   setHomeScreenType?(mode: "detailed" | "simple"): Promise<void>;
   setOledBrightness?(level: number): Promise<void>;
+  setOledDimTimeout?(level: number): Promise<void>;
+  saveOnboard?(): Promise<void>;
   drawBaseStationOled?(oled: NovaProOledPackable): Promise<void>;
   restoreBaseStationOled?(): Promise<void>;
   subscribeSyncEvents(
     listener: (event: { readonly kind: "battery" | "volume"; readonly value: number }) => void,
   ): () => void;
+}
+
+export interface Arena9Status {
+  readonly firmware: string | null;
+  readonly eqPreset: number;
+  readonly eqBandsDb: readonly number[];
+  readonly surroundUpmix: boolean;
+  readonly surroundChannels: readonly number[];
+  readonly oledBrightness: number;
+  readonly oledDimTimeout: number;
+  readonly lightingIdleTimeout: number;
+}
+
+export interface SpeakerDriverCapabilities {
+  readonly family: "audio-arena-9";
+  readStatus(): Promise<Arena9Status>;
+  setEqPreset(presetIndex: number): Promise<void>;
+  setCustomEq(bandsDb: readonly number[]): Promise<void>;
+  setSurroundUpmix(enabled: boolean): Promise<void>;
+  setSurroundChannels(channels: readonly number[]): Promise<void>;
+  setOledBrightness(level: number): Promise<void>;
+  setOledDimTimeout(level: number): Promise<void>;
+  setLightingIdleTimeout(level: number): Promise<void>;
+  writeFourZoneRgb(zones: readonly [RgbColor, RgbColor, RgbColor, RgbColor]): Promise<void>;
+  saveOnboard(): Promise<void>;
 }

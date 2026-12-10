@@ -251,7 +251,7 @@ export class NovaProDriver implements HeadsetDriverCapabilities {
   async setEqPreset(presetIndex: number): Promise<void> {
     await this.ctx.gate.sendNoReply({
       reportType: "output",
-      payload: new Uint8Array([0x2e, Math.max(0, Math.min(4, presetIndex))]),
+      payload: new Uint8Array([0x2e, Math.max(0, Math.min(5, presetIndex))]),
       settleDelayMs: 50,
     });
   }
@@ -310,7 +310,7 @@ export class NovaProDriver implements HeadsetDriverCapabilities {
       payload: new Uint8Array([
         0x47,
         clampPercent(mix.mainLeft),
-        clampPercent(mix.mainRight),
+        0x00,
         clampPercent(mix.aux),
         clampPercent(mix.mic),
       ]),
@@ -348,6 +348,23 @@ export class NovaProDriver implements HeadsetDriverCapabilities {
     await this.ctx.gate.sendNoReply({
       reportType: "output",
       payload: new Uint8Array([0x85, clamped]),
+      settleDelayMs: 50,
+    });
+  }
+
+  async setOledDimTimeout(level: number): Promise<void> {
+    const clamped = Math.max(0, Math.min(10, Math.round(level)));
+    await this.ctx.gate.sendNoReply({
+      reportType: "output",
+      payload: new Uint8Array([0x83, clamped]),
+      settleDelayMs: 50,
+    });
+  }
+
+  async saveOnboard(): Promise<void> {
+    await this.ctx.gate.sendNoReply({
+      reportType: "output",
+      payload: new Uint8Array([0x09, 0x00]),
       settleDelayMs: 50,
     });
   }

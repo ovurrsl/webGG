@@ -3,6 +3,7 @@ import { ISO_UK_TKL_88_KEYS } from "@webgg/drivers";
 import { isWebHidSupported } from "@webgg/transport";
 import {
   ApexAnalogAndOledPanel,
+  Arena9ControlPanel,
   AuditDiffUndoDrawer,
   BentoOverviewGrid,
   type CockpitNavSection,
@@ -12,7 +13,6 @@ import {
   OnboardingHero,
   QckPrismControlPanel,
   UnsupportedBrowserView,
-  Wave3StudioPreviewPanel,
   WebGGStage,
 } from "@webgg/ui";
 import { useEffect, useState } from "react";
@@ -202,6 +202,7 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
             onSetBluetoothCallAutoMode={(mode) => void store.setNovaBluetoothCallAutoMode(mode)}
             onSetHomeScreenType={(mode) => void store.setNovaHomeScreenType(mode)}
             onSetOledBrightness={(lvl) => void store.setNovaOledBrightness(lvl)}
+            onSetOledDimTimeout={(lvl) => void store.setNovaOledDimTimeout(lvl)}
             onChangeOledBitmap={store.updateNovaOledBitmap}
             onSendBaseStationOled={(oled) => void store.sendNovaBaseStationOled(oled)}
             onRestoreBaseStationOled={() => void store.restoreNovaBaseStationOled()}
@@ -213,23 +214,32 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
             locale={store.locale}
             displayName={focusedDevice.displayName}
             rgbZones={store.qckPrismRgbZones}
+            brightness={store.qckPrismBrightness}
             streamingPolicy={store.streamingPolicy}
             streamingActive={store.streamingActive}
             streamingPaused={store.streamingPaused}
             onWriteTwoZoneRgb={(zones) => void store.writeQckPrismZones(zones)}
             onApplyStaticRgb={(color) => void store.applyQckPrismStaticRgb(color)}
+            onSetBrightness={(lvl) => void store.setQckPrismBrightness(lvl)}
             onChangeStreamingPolicy={store.setStreamingPolicy}
             onToggleStreaming={(active) => void store.toggleStreaming(active)}
           />
         );
       case "audio-arena-9":
         return (
-          <Wave3StudioPreviewPanel
+          <Arena9ControlPanel
             locale={store.locale}
-            family={focusedDevice.family}
-            displayName={focusedDevice.displayName}
-            activeMode={focusedDevice.activeMode}
-            firmware={store.activeFirmware}
+            status={store.activeArena9Status}
+            rgbZones={store.arena9RgbZones}
+            onChangeEqBands={(bands) => void store.setArena9EqBands(bands)}
+            onSetEqPreset={(p) => void store.setArena9EqPreset(p)}
+            onSetSurroundUpmix={(en) => void store.setArena9SurroundUpmix(en)}
+            onChangeSurroundChannels={(chs) => void store.setArena9SurroundChannels(chs)}
+            onWriteFourZoneRgb={(zones) => void store.writeArena9RgbZones(zones)}
+            onSetLightingIdleTimeout={(lvl) => void store.setArena9LightingIdleTimeout(lvl)}
+            onSetOledBrightness={(lvl) => void store.setArena9OledBrightness(lvl)}
+            onSetOledDimTimeout={(lvl) => void store.setArena9OledDimTimeout(lvl)}
+            onSaveOnboard={() => void store.saveArena9Onboard()}
           />
         );
       default:

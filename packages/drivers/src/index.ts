@@ -2,11 +2,13 @@ import { resolveDeviceByPid } from "@webgg/core";
 import { Aerox3Gen2Driver } from "./aerox3-gen2/aerox3-gen2-driver.js";
 import { Aerox5Driver } from "./aerox5/aerox5-driver.js";
 import { ApexProGen3Driver } from "./apex-pro-gen3/apex-pro-gen3-driver.js";
+import { Arena9Driver } from "./arena9/arena9-driver.js";
 import type {
   DriverContext,
   HeadsetDriverCapabilities,
   KeyboardDriverCapabilities,
   MouseDriverCapabilities,
+  SpeakerDriverCapabilities,
 } from "./capabilities.js";
 import { NovaProDriver } from "./nova-pro/nova-pro-driver.js";
 import { type MousematDriverCapabilities, QckPrismDriver } from "./qck-prism/qck-prism-driver.js";
@@ -35,6 +37,13 @@ export {
   type Schema19PatchInput,
 } from "./apex-pro-gen3/schema19-codec.js";
 export {
+  Arena9Driver,
+  DEFAULT_ARENA9_CHANNELS,
+  DEFAULT_ARENA9_RGB,
+  DEFAULT_ARENA9_STATUS,
+} from "./arena9/arena9-driver.js";
+export {
+  type Arena9Status,
   type BatteryState,
   type DecodedSchema19KeyState,
   type DecodedSchema19Profile,
@@ -56,6 +65,7 @@ export {
   type RgbColor,
   type Schema19KeyBindingEntry,
   ShadowConfirmationRequiredError,
+  type SpeakerDriverCapabilities,
 } from "./capabilities.js";
 export {
   decodeNovaAutoOffMinutes,
@@ -73,7 +83,8 @@ export type AnyWebGGDriver =
   | MouseDriverCapabilities
   | KeyboardDriverCapabilities
   | HeadsetDriverCapabilities
-  | MousematDriverCapabilities;
+  | MousematDriverCapabilities
+  | SpeakerDriverCapabilities;
 
 export function createDeviceDriver(ctx: DriverContext): AnyWebGGDriver | null {
   const pid = ctx.transport.getSummary().productId;
@@ -91,6 +102,6 @@ export function createDeviceDriver(ctx: DriverContext): AnyWebGGDriver | null {
     case "mousemat-qck-prism":
       return new QckPrismDriver(ctx);
     case "audio-arena-9":
-      return null;
+      return new Arena9Driver(ctx);
   }
 }

@@ -26,6 +26,7 @@ import {
   Aerox3Gen2Driver,
   Aerox5Driver,
   ApexProGen3Driver,
+  Arena9Driver,
   createDeviceDriver,
   DEFAULT_AEROX5_STAGES,
   DeviceSleepError,
@@ -792,6 +793,8 @@ describe("Clean-Room @webgg/drivers contracts", () => {
     await np.setHomeScreenType("simple");
     await np.setLineOutStreamMix({ mainLeft: 90, mainRight: 90, aux: 60, mic: 80 });
     await np.setOledBrightness(8);
+    await np.setOledDimTimeout(4);
+    await np.saveOnboard();
     const fakeStrip0 = new Uint8Array(517);
     fakeStrip0.set([0x93, 0, 0, 64, 64], 0);
     const fakeStrip1 = new Uint8Array(517);
@@ -814,8 +817,12 @@ describe("Clean-Room @webgg/drivers contracts", () => {
       [0x89, 0x01],
       [0x47, 90],
       [0x85, 0x08],
+      [0x83, 0x04],
+      [0x09, 0x00],
       [0x95, 0x00],
     ]);
+    const streamMixOut = npMock.sentOutputs.find((o) => o.payload[0] === 0x47);
+    expect(Array.from(streamMixOut?.payload.slice(0, 5) ?? [])).toEqual([0x47, 90, 0x00, 60, 80]);
 
     d3.dispose();
     d5.dispose();
@@ -870,6 +877,140 @@ describe("Clean-Room @webgg/drivers contracts", () => {
     expect(qckMock.sentOutputs[0]?.payload.byteLength).toBe(64);
     expect(qckMock.sentOutputs[0]?.payload[0]).toBe(0x0d);
 
+    await driver.setGlobalBrightness(0xaa);
+    expect(qckMock.sentOutputs).toHaveLength(3);
+    expect(Array.from(qckMock.sentOutputs[1]?.payload.slice(0, 3) ?? [])).toEqual([
+      0x0c, 0x00, 0xaa,
+    ]);
+    expect(qckMock.sentOutputs[2]?.payload[0]).toBe(0x0d);
+
+    demux.dispose();
+    await store.close();
+  });
+
+  it("Arena9Driver decodes live-captured 0x10/0x20/0x80 telemetry and dispatches verified Stage 3 runtime opcodes", async () => {
+    const arenaMock = new MockTransport({
+      vendorId: STEELSERIES_VENDOR_ID,
+      productId: 0x1a05,
+      productName: "SteelSeries Arena 9",
+      channel: "control",
+      usagePage: HID_USAGE_PAGE.CONTROL,
+      usage: HID_USAGE_VENDOR_DEFAULT,
+      input: { reportId: 0x06, byteLength: 63 },
+      output: { reportId: 0x06, byteLength: 63 },
+      feature: null,
+    });
+    await arenaMock.open();
+    arenaMock.setAutoResponder((report, emit) => {
+      if (report.kind !== "output") return;
+      const op = report.payload[0] ?? 0;
+      if (op === 0x10) {
+        const rep = new Uint8Array(63);
+        rep[0] = 0x10;
+        rep.set(new TextEncoder().encode("2.7.11\x00\x002.2.17\x00\x002.0.76"), 1);
+        emit(0x06, rep);
+      } else if (op === 0x20) {
+        const rep = new Uint8Array(63);
+        rep[0] = 0x20;
+        rep[4] = 22; // +1 dB
+        for (let i = 1; i < 10; i++) rep[4 + i] = 20;
+        rep[17] = 100;
+        rep[18] = 100;
+        rep[19] = 100;
+        rep[20] = 80;
+        rep[21] = 80;
+        rep[22] = 100;
+        rep[24] = 0x01;
+        emit(0x06, rep);
+      } else if (op === 0x80) {
+        const rep = new Uint8Array(63);
+        rep[0] = 0x80;
+        rep[1] = 3;
+        rep[2] = 8;
+        emit(0x06, rep);
+      }
+    });
+
+    const store = new WebGGLocalStore({ dbName: `arena9-drv-${crypto.randomUUID()}` });
+    const demux = new PacketDemuxer(arenaMock);
+    const driver = createDeviceDriver({
+      logicalId: "audio-arena-9",
+      transport: arenaMock,
+      gate: new ChannelGate(arenaMock, demux, new SafetyFirewall(), { minIntervalMs: 0 }),
+      localStore: store,
+      sleepQueue: new SleepCommandQueue(isSleepNackError),
+    });
+
+    expect(driver).toBeInstanceOf(Arena9Driver);
+    if (!(driver instanceof Arena9Driver)) {
+      throw new Error("Expected Arena9Driver instance");
+    }
+
+    const status = await driver.readStatus();
+    expect(status.firmware).toBe("2.7.11/2.2.17/2.0.76");
+    expect(status.eqBandsDb[0]).toBe(1);
+    expect(status.surroundChannels).toEqual([100, 100, 100, 80, 80, 100]);
+    expect(status.surroundUpmix).toBe(true);
+    expect(status.oledDimTimeout).toBe(3);
+    expect(status.oledBrightness).toBe(8);
+
+    await driver.setEqPreset(2);
+    await driver.setCustomEq([2, 0, 0, 0, 0, 0, 0, 0, 0, -2]);
+    await driver.setSurroundUpmix(false);
+    await driver.setSurroundChannels([100, 100, 90, 75, 75, 95]);
+    await driver.setOledBrightness(10);
+    await driver.setOledDimTimeout(2);
+    await driver.setLightingIdleTimeout(5);
+    await driver.writeFourZoneRgb([
+      { r: 255, g: 0, b: 0 },
+      { r: 0, g: 255, b: 0 },
+      { r: 0, g: 0, b: 255 },
+      { r: 255, g: 255, b: 0 },
+    ]);
+    await driver.saveOnboard();
+
+    expect(arenaMock.sentOutputs.slice(3).map((o) => [o.payload[0], o.payload[1]])).toEqual([
+      [0x2e, 0x02],
+      [0x33, 24],
+      [0x2e, 0x05],
+      [0x51, 0x00],
+      [0x4b, 100],
+      [0x85, 10],
+      [0x83, 2],
+      [0x8f, 5],
+      [0xa7, 0x0f],
+      [0x09, 0x00],
+    ]);
+
+    // Also verify Aerox 5 Wireless 0x68/0x28 high efficiency mode
+    const a5Mock = createHardwareFixtureTransport("aerox-5-dongle");
+    await a5Mock.open();
+    const dA5 = new PacketDemuxer(a5Mock);
+    const a5 = createDeviceDriver({
+      logicalId: "mouse-aerox5-wireless",
+      transport: a5Mock,
+      gate: new ChannelGate(a5Mock, dA5, new SafetyFirewall(), { minIntervalMs: 0 }),
+      localStore: store,
+      sleepQueue: new SleepCommandQueue(isSleepNackError),
+    });
+    if (!(a5 instanceof Aerox5Driver) || !a5.writeHighEfficiencyMode) {
+      throw new Error("Expected Aerox5Driver with writeHighEfficiencyMode");
+    }
+    await store.saveDeviceShadow({
+      logicalId: "mouse-aerox5-wireless",
+      deviceFamily: "mouse-aerox5-wireless",
+      firstWriteConfirmed: true,
+      dpiStages: [{ x: 800, y: 800, lod: 0 }],
+      activeDpiIndex: 0,
+      pollingWirelessHz: 1000,
+      pollingWiredHz: 1000,
+      rgbZones: [],
+    });
+    const nextShadow = await a5.writeHighEfficiencyMode(true);
+    expect(nextShadow.highEfficiencyMode).toBe(true);
+    expect(Array.from(a5Mock.sentOutputs[0]?.payload.slice(0, 2) ?? [])).toEqual([0x68, 0x01]);
+
+    dA5.dispose();
     demux.dispose();
     await store.close();
   });

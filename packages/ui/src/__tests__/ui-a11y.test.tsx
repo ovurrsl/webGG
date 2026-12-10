@@ -4,12 +4,15 @@ import { DEFAULT_AEROX5_BUTTON_SLOTS } from "@webgg/core";
 import {
   DEFAULT_AEROX3_RGB,
   DEFAULT_AEROX3_STAGES,
+  DEFAULT_ARENA9_RGB,
+  DEFAULT_ARENA9_STATUS,
   type DecodedSchema19KeyState,
 } from "@webgg/drivers";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ApexAnalogAndOledPanel,
+  Arena9ControlPanel,
   AuditDiffUndoDrawer,
   BentoOverviewGrid,
   Card,
@@ -703,9 +706,10 @@ describe("@webgg/ui HeroUI v3 WCAG AA accessibility & component compliance", () 
     }
   });
 
-  it("renders QckPrismControlPanel with 0 axe violations, and fires 2-zone RGB & sync callbacks", async () => {
+  it("renders QckPrismControlPanel with 0 axe violations, and fires 2-zone RGB, brightness (0x0C), & sync callbacks", async () => {
     const onWriteTwoZoneRgb = vi.fn();
     const onApplyStaticRgb = vi.fn();
+    const onSetBrightness = vi.fn();
     const onChangeStreamingPolicy = vi.fn();
     const onToggleStreaming = vi.fn();
 
@@ -717,10 +721,12 @@ describe("@webgg/ui HeroUI v3 WCAG AA accessibility & component compliance", () 
             { r: 255, g: 82, b: 0 },
             { r: 0, g: 168, b: 255 },
           ]}
+          brightness={0xff}
           streamingPolicy="smartBattery"
           streamingActive={false}
           onWriteTwoZoneRgb={onWriteTwoZoneRgb}
           onApplyStaticRgb={onApplyStaticRgb}
+          onSetBrightness={onSetBrightness}
           onChangeStreamingPolicy={onChangeStreamingPolicy}
           onToggleStreaming={onToggleStreaming}
         />
@@ -736,8 +742,52 @@ describe("@webgg/ui HeroUI v3 WCAG AA accessibility & component compliance", () 
       { r: 167, g: 139, b: 250 },
     ]);
 
+    fireEvent.click(screen.getByRole("button", { name: "66%" }));
+    expect(onSetBrightness).toHaveBeenCalledWith(0xaa);
+
     fireEvent.click(screen.getByRole("button", { name: /Bölge 1'i İki Tarafa Eşitle/i }));
     expect(onApplyStaticRgb).toHaveBeenCalledWith({ r: 255, g: 82, b: 0 });
+  });
+
+  it("renders Arena9ControlPanel across all 3 tabs with 0 axe WCAG AA violations", async () => {
+    const onSetSurroundUpmix = vi.fn();
+    const onSaveOnboard = vi.fn();
+    const onWriteFourZoneRgb = vi.fn();
+
+    const view = render(
+      <WebGGStage theme="dark" accent="cyan">
+        <Arena9ControlPanel
+          locale="tr"
+          status={DEFAULT_ARENA9_STATUS}
+          rgbZones={DEFAULT_ARENA9_RGB}
+          onChangeEqBands={() => undefined}
+          onSetEqPreset={() => undefined}
+          onSetSurroundUpmix={onSetSurroundUpmix}
+          onChangeSurroundChannels={() => undefined}
+          onWriteFourZoneRgb={onWriteFourZoneRgb}
+          onSetLightingIdleTimeout={() => undefined}
+          onSetOledBrightness={() => undefined}
+          onSetOledDimTimeout={() => undefined}
+          onSaveOnboard={onSaveOnboard}
+        />
+      </WebGGStage>,
+    );
+
+    expect(screen.getByText(/Stage 3 · Live HID \(0x1A05\)/i)).toBeTruthy();
+    await runAxe(view.container);
+
+    fireEvent.click(screen.getByRole("button", { name: /5\.1 Upmix/i }));
+    expect(onSetSurroundUpmix).toHaveBeenCalledWith(true);
+
+    fireEvent.click(screen.getByRole("tab", { name: /4-Bölge Prism RGB/i }));
+    await runAxe(view.container);
+    fireEvent.click(screen.getByRole("button", { name: /Turuncu \+ Mor/i }));
+    expect(onWriteFourZoneRgb).toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("tab", { name: /OLED & Kayıt/i }));
+    await runAxe(view.container);
+    fireEvent.click(screen.getByRole("button", { name: /Donanıma Kaydet \(0x09\)/i }));
+    expect(onSaveOnboard).toHaveBeenCalledTimes(1);
   });
 
   it("hides unsupported LOD selector on Aerox 5 Wireless while preserving it on Aerox 3 Gen 2", () => {

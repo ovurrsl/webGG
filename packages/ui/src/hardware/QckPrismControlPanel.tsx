@@ -8,14 +8,23 @@ export interface QckPrismControlPanelProps {
   readonly locale: Locale;
   readonly displayName?: string | undefined;
   readonly rgbZones: readonly [RgbColor, RgbColor];
+  readonly brightness?: number | undefined;
   readonly streamingPolicy?: StreamingPolicyMode | undefined;
   readonly streamingActive?: boolean | undefined;
   readonly streamingPaused?: boolean | undefined;
   readonly onWriteTwoZoneRgb: (zones: readonly [RgbColor, RgbColor]) => void;
   readonly onApplyStaticRgb?: ((color: RgbColor) => void) | undefined;
+  readonly onSetBrightness?: ((level: number) => void) | undefined;
   readonly onChangeStreamingPolicy?: ((policy: StreamingPolicyMode) => void) | undefined;
   readonly onToggleStreaming?: ((active: boolean) => void) | undefined;
 }
+
+const QCK_BRIGHTNESS_STEPS = [
+  { value: 0x00, label: "0%" },
+  { value: 0x55, label: "33%" },
+  { value: 0xaa, label: "66%" },
+  { value: 0xff, label: "100%" },
+] as const;
 
 const QCK_SWATCHES: readonly {
   readonly label: string;
@@ -86,11 +95,13 @@ export function QckPrismControlPanel({
   locale,
   displayName = "QcK Prism Cloth XL",
   rgbZones,
+  brightness = 0xff,
   streamingPolicy = "smartBattery",
   streamingActive = false,
   streamingPaused = false,
   onWriteTwoZoneRgb,
   onApplyStaticRgb,
+  onSetBrightness,
   onChangeStreamingPolicy,
   onToggleStreaming,
 }: QckPrismControlPanelProps) {
@@ -154,17 +165,36 @@ export function QckPrismControlPanel({
         </Card.Header>
 
         <Card.Content className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2">
-            {QCK_DUO_SCENES.map((scene) => (
-              <Button
-                key={scene.id}
-                size="sm"
-                variant="secondary"
-                onPress={() => onWriteTwoZoneRgb(scene.zones)}
-              >
-                {locale === "tr" ? scene.labelTr : scene.labelEn}
-              </Button>
-            ))}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {QCK_DUO_SCENES.map((scene) => (
+                <Button
+                  key={scene.id}
+                  size="sm"
+                  variant="secondary"
+                  onPress={() => onWriteTwoZoneRgb(scene.zones)}
+                >
+                  {locale === "tr" ? scene.labelTr : scene.labelEn}
+                </Button>
+              ))}
+            </div>
+            {onSetBrightness && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs font-semibold text-muted">
+                  {locale === "tr" ? "Parlaklık (0x0C):" : "Brightness (0x0C):"}
+                </span>
+                {QCK_BRIGHTNESS_STEPS.map((step) => (
+                  <Button
+                    key={step.value}
+                    size="sm"
+                    variant={brightness === step.value ? "primary" : "secondary"}
+                    onPress={() => onSetBrightness(step.value)}
+                  >
+                    {step.label}
+                  </Button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

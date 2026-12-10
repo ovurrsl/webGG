@@ -31,11 +31,15 @@ import {
   Aerox3Gen2Driver,
   Aerox5Driver,
   ApexProGen3Driver,
+  Arena9Driver,
+  type Arena9Status,
   type BatteryState,
   createDeviceDriver,
   DEFAULT_AEROX3_RGB,
   DEFAULT_AEROX3_STAGES,
   DEFAULT_AEROX5_STAGES,
+  DEFAULT_ARENA9_RGB,
+  DEFAULT_ARENA9_STATUS,
   DEFAULT_QCK_PRISM_RGB,
   type DecodedSchema19KeyState,
   type DpiStage,
@@ -136,6 +140,9 @@ interface LogicalRuntime {
   novaOledBrightness: number;
   novaOledBitmap128x64: Uint8Array | null;
   qckPrismRgbZones: readonly [RgbColor, RgbColor];
+  qckPrismBrightness: number;
+  arena9Status: Arena9Status;
+  arena9RgbZones: readonly [RgbColor, RgbColor, RgbColor, RgbColor];
 }
 
 const DEFAULT_KEYS: readonly DecodedSchema19KeyState[] = Array.from({ length: 68 }, (_, idx) => ({
@@ -274,6 +281,7 @@ function mergeNovaStatus(
     bluetoothCallAutoMode:
       prev?.bluetoothCallAutoMode ?? persisted?.bluetoothCallAutoMode ?? hw.bluetoothCallAutoMode,
     homeScreenType: prev?.homeScreenType ?? persisted?.homeScreenType ?? hw.homeScreenType,
+    oledDimTimer: prev?.oledDimTimer ?? persisted?.oledDimTimer ?? hw.oledDimTimer,
     lineOutMode: prev?.lineOutMode ?? rt.novaLineOutMode ?? hw.lineOutMode,
     oledBrightness: prev?.oledBrightness ?? rt.novaOledBrightness ?? hw.oledBrightness,
     lineOutStreamMix: prev?.lineOutStreamMix ?? hw.lineOutStreamMix,
@@ -291,6 +299,7 @@ async function persistNovaSettings(logicalId: string, rt: LogicalRuntime): Promi
     bluetoothStartup: rt.novaStatus?.bluetoothStartup,
     bluetoothCallAutoMode: rt.novaStatus?.bluetoothCallAutoMode,
     homeScreenType: rt.novaStatus?.homeScreenType,
+    oledDimTimer: rt.novaStatus?.oledDimTimer,
   };
   await localStore
     .saveDeviceShadow({
@@ -353,6 +362,9 @@ function getOrCreateLogicalRuntime(logicalId: string): LogicalRuntime {
       novaOledBrightness: 6,
       novaOledBitmap128x64: null,
       qckPrismRgbZones: DEFAULT_QCK_PRISM_RGB,
+      qckPrismBrightness: 0xff,
+      arena9Status: DEFAULT_ARENA9_STATUS,
+      arena9RgbZones: DEFAULT_ARENA9_RGB,
     };
     logicalRuntimes.set(logicalId, rt);
   }
@@ -418,7 +430,7 @@ function buildDeviceCards(): BentoDeviceCardItem[] {
           : family === "mouse-aerox3-gen2"
             ? false
             : undefined,
-      isWave3ReadOnly: snap.catalog?.wave === 3,
+      isWave3ReadOnly: snap.catalog?.wave === 3 && snap.catalog.family !== "audio-arena-9",
     };
   });
 }
@@ -481,6 +493,9 @@ export interface WebAppState {
   readonly rapidTapPairs: readonly RapidTapPair[];
   readonly perKeyRgb: Readonly<Record<string, RgbColor>>;
   readonly qckPrismRgbZones: readonly [RgbColor, RgbColor];
+  readonly qckPrismBrightness: number;
+  readonly activeArena9Status: Arena9Status;
+  readonly arena9RgbZones: readonly [RgbColor, RgbColor, RgbColor, RgbColor];
   readonly pendingSiblingPrompt: PendingSiblingPrompt | null;
   readonly statusMessage: string;
   clearStatusMessage(): void;
@@ -556,11 +571,22 @@ export interface WebAppState {
   setNovaBluetoothCallAutoMode(mode: "none" | "attenuate12db" | "mute"): Promise<void>;
   setNovaHomeScreenType(mode: "detailed" | "simple"): Promise<void>;
   setNovaOledBrightness(level: number): Promise<void>;
+  setNovaOledDimTimeout(level: number): Promise<void>;
   updateNovaOledBitmap(bitmap128x64: Uint8Array): void;
   sendNovaBaseStationOled(oled: NovaProOledPackable): Promise<void>;
   restoreNovaBaseStationOled(): Promise<void>;
   writeQckPrismZones(zones: readonly [RgbColor, RgbColor]): Promise<void>;
   applyQckPrismStaticRgb(color: RgbColor): Promise<void>;
+  setQckPrismBrightness(level: number): Promise<void>;
+  setArena9EqBands(bandsDb: readonly number[]): Promise<void>;
+  setArena9EqPreset(presetIdx: number): Promise<void>;
+  setArena9SurroundUpmix(enabled: boolean): Promise<void>;
+  setArena9SurroundChannels(channels: readonly number[]): Promise<void>;
+  setArena9OledBrightness(level: number): Promise<void>;
+  setArena9OledDimTimeout(level: number): Promise<void>;
+  setArena9LightingIdleTimeout(level: number): Promise<void>;
+  writeArena9RgbZones(zones: readonly [RgbColor, RgbColor, RgbColor, RgbColor]): Promise<void>;
+  saveArena9Onboard(): Promise<void>;
   flushSleepQueue(logicalId: string): Promise<void>;
   resetForTests(dbName?: string): Promise<void>;
 }
@@ -675,6 +701,9 @@ export const useWebStore = create<WebAppState>((set, get) => {
             rapidTapPairs: rt.rapidTapPairs,
             perKeyRgb: rt.perKeyRgb,
             qckPrismRgbZones: rt.qckPrismRgbZones,
+            qckPrismBrightness: rt.qckPrismBrightness,
+            activeArena9Status: rt.arena9Status,
+            arena9RgbZones: rt.arena9RgbZones,
             dirtyRam: rt.dirtyRam,
             canUndo: rt.undoManager.canUndo(),
             timeline: [...rt.undoManager.getHistory()].reverse(),
@@ -1142,6 +1171,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
               bluetoothCallAutoMode:
                 persisted.bluetoothCallAutoMode ?? DEFAULT_NOVA_STATUS.bluetoothCallAutoMode,
               homeScreenType: persisted.homeScreenType ?? DEFAULT_NOVA_STATUS.homeScreenType,
+              oledDimTimer: persisted.oledDimTimer ?? DEFAULT_NOVA_STATUS.oledDimTimer,
             }
           : DEFAULT_NOVA_STATUS;
       }
@@ -1155,6 +1185,14 @@ export const useWebStore = create<WebAppState>((set, get) => {
           existingShadow.rgbZones[1]
         ) {
           rt.qckPrismRgbZones = [existingShadow.rgbZones[0], existingShadow.rgbZones[1]];
+        }
+      }
+    } else if (family === "audio-arena-9" && driver instanceof Arena9Driver) {
+      const hw = await driver.readStatus().catch(() => null);
+      if (hw) {
+        rt.arena9Status = hw;
+        if (hw.firmware) {
+          rt.firmware = hw.firmware;
         }
       }
     }
@@ -1635,6 +1673,9 @@ export const useWebStore = create<WebAppState>((set, get) => {
     rapidTapPairs: DEFAULT_RAPID_TAP_PAIRS,
     perKeyRgb: {},
     qckPrismRgbZones: DEFAULT_QCK_PRISM_RGB,
+    qckPrismBrightness: 0xff,
+    activeArena9Status: DEFAULT_ARENA9_STATUS,
+    arena9RgbZones: DEFAULT_ARENA9_RGB,
     pendingSiblingPrompt: null,
     statusMessage: "",
     clearStatusMessage: () => set({ statusMessage: "" }),
@@ -3095,6 +3136,20 @@ export const useWebStore = create<WebAppState>((set, get) => {
       });
     },
 
+    setNovaOledDimTimeout: async (level) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof NovaProDriver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      const clamped = Math.max(0, Math.min(10, Math.round(level)));
+      await runSafeAction(async () => {
+        await driver.setOledDimTimeout(clamped);
+        rt.novaStatus = { ...(rt.novaStatus ?? DEFAULT_NOVA_STATUS), oledDimTimer: clamped };
+        await persistNovaSettings(id, rt);
+      });
+    },
+
     updateNovaOledBitmap: (bitmap128x64) => {
       const id = get().focusedLogicalId;
       if (!id) return;
@@ -3146,6 +3201,121 @@ export const useWebStore = create<WebAppState>((set, get) => {
         rt.mouseShadow = await driver.applyStaticRgb(color);
         rt.qckPrismRgbZones = [color, color];
       });
+    },
+
+    setQckPrismBrightness: async (level) => {
+      const id = get().focusedLogicalId ?? "mousemat-qck-prism";
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof QckPrismDriver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      const clamped = Math.max(0, Math.min(255, Math.round(level)));
+      await runSafeAction(async () => {
+        await driver.setGlobalBrightness(clamped);
+        rt.qckPrismBrightness = clamped;
+      });
+    },
+
+    setArena9EqBands: async (bandsDb) => {
+      const id = get().focusedLogicalId ?? "audio-arena-9";
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof Arena9Driver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await runSafeAction(async () => {
+        await driver.setCustomEq(bandsDb);
+        rt.arena9Status = { ...rt.arena9Status, eqPreset: 5, eqBandsDb: [...bandsDb] };
+      });
+    },
+
+    setArena9EqPreset: async (presetIdx) => {
+      const id = get().focusedLogicalId ?? "audio-arena-9";
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof Arena9Driver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await runSafeAction(async () => {
+        await driver.setEqPreset(presetIdx);
+        const presetBands = NOVA_EQ_PRESET_BANDS[presetIdx];
+        rt.arena9Status = {
+          ...rt.arena9Status,
+          eqPreset: presetIdx,
+          ...(presetBands ? { eqBandsDb: [...presetBands] } : {}),
+        };
+      });
+    },
+
+    setArena9SurroundUpmix: async (enabled) => {
+      const id = get().focusedLogicalId ?? "audio-arena-9";
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof Arena9Driver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await runSafeAction(async () => {
+        await driver.setSurroundUpmix(enabled);
+        rt.arena9Status = { ...rt.arena9Status, surroundUpmix: enabled };
+      });
+    },
+
+    setArena9SurroundChannels: async (channels) => {
+      const id = get().focusedLogicalId ?? "audio-arena-9";
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof Arena9Driver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await runSafeAction(async () => {
+        await driver.setSurroundChannels(channels);
+        rt.arena9Status = { ...rt.arena9Status, surroundChannels: [...channels] };
+      });
+    },
+
+    setArena9OledBrightness: async (level) => {
+      const id = get().focusedLogicalId ?? "audio-arena-9";
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof Arena9Driver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await runSafeAction(async () => {
+        await driver.setOledBrightness(level);
+        rt.arena9Status = { ...rt.arena9Status, oledBrightness: level };
+      });
+    },
+
+    setArena9OledDimTimeout: async (level) => {
+      const id = get().focusedLogicalId ?? "audio-arena-9";
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof Arena9Driver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await runSafeAction(async () => {
+        await driver.setOledDimTimeout(level);
+        rt.arena9Status = { ...rt.arena9Status, oledDimTimeout: level };
+      });
+    },
+
+    setArena9LightingIdleTimeout: async (level) => {
+      const id = get().focusedLogicalId ?? "audio-arena-9";
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof Arena9Driver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await runSafeAction(async () => {
+        await driver.setLightingIdleTimeout(level);
+        rt.arena9Status = { ...rt.arena9Status, lightingIdleTimeout: level };
+      });
+    },
+
+    writeArena9RgbZones: async (zones) => {
+      const id = get().focusedLogicalId ?? "audio-arena-9";
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof Arena9Driver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await runSafeAction(async () => {
+        await driver.writeFourZoneRgb(zones);
+        rt.arena9RgbZones = zones;
+      });
+    },
+
+    saveArena9Onboard: async () => {
+      const id = get().focusedLogicalId ?? "audio-arena-9";
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof Arena9Driver)) return;
+      await runSafeAction(
+        () => driver.saveOnboard(),
+        "Arena 9 ayarları donanıma kaydedildi (0x09)",
+      );
     },
 
     flushSleepQueue: async (logicalId) => {
@@ -3216,6 +3386,9 @@ export const useWebStore = create<WebAppState>((set, get) => {
         rapidTapPairs: DEFAULT_RAPID_TAP_PAIRS,
         perKeyRgb: {},
         qckPrismRgbZones: DEFAULT_QCK_PRISM_RGB,
+        qckPrismBrightness: 0xff,
+        activeArena9Status: DEFAULT_ARENA9_STATUS,
+        arena9RgbZones: DEFAULT_ARENA9_RGB,
         streamingPolicy: "smartBattery",
         streamingActive: false,
         streamingPaused: false,

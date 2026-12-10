@@ -41,6 +41,7 @@ export interface NovaProPersistedSettings {
   readonly bluetoothStartup?: boolean | undefined;
   readonly bluetoothCallAutoMode?: "none" | "attenuate12db" | "mute" | undefined;
   readonly homeScreenType?: "detailed" | "simple" | undefined;
+  readonly oledDimTimer?: number | undefined;
 }
 
 export interface DeviceShadowStateRecord {

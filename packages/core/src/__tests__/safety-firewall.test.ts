@@ -731,12 +731,14 @@ describe("SafetyFirewall per-family & multi-byte flash policy", () => {
       new Uint8Array([0xb2, 0x01]),
       new Uint8Array([0xb3, 0x02]),
       new Uint8Array([0x89, 0x01]),
-      new Uint8Array([0x47, 100, 100, 50, 75]),
+      new Uint8Array([0x83, 0x05]),
+      new Uint8Array([0x09, 0x00]),
+      new Uint8Array([0x47, 100, 0, 50, 75]),
       new Uint8Array([0x43, 0x01]),
       new Uint8Array([0x43, 0x02]),
       new Uint8Array([0xc1, 0x06]),
       new Uint8Array([0x37, 0x0a]),
-      new Uint8Array([0x2e, 0x04]),
+      new Uint8Array([0x2e, 0x05]),
     ]) {
       expect(() =>
         firewall.assertAllowed({
@@ -752,13 +754,14 @@ describe("SafetyFirewall per-family & multi-byte flash policy", () => {
       new Uint8Array([0xb2, 0x02]),
       new Uint8Array([0xb3, 0x03]),
       new Uint8Array([0x89, 0x02]),
-      new Uint8Array([0x47, 101, 50, 50, 50]),
+      new Uint8Array([0x83, 0x0b]),
+      new Uint8Array([0x47, 101, 0, 50, 50]),
       new Uint8Array([0x47, 50, 50]),
       new Uint8Array([0x43, 0x00]),
       new Uint8Array([0xc1, 0x07]),
       new Uint8Array([0x37, 0x00]),
       new Uint8Array([0x37, 0x0b]),
-      new Uint8Array([0x2e, 0x05]),
+      new Uint8Array([0x2e, 0x06]),
     ]) {
       expect(() =>
         firewall.assertAllowed({
@@ -769,6 +772,92 @@ describe("SafetyFirewall per-family & multi-byte flash policy", () => {
         }),
       ).toThrow(SafetyViolationError);
     }
+  });
+
+  it("allows live-verified Arena 9 (0x1A05) ReportID 0x06 output commands, QcK Prism 0x0C brightness, and Aerox 5 0x68/0x28 while blocking 0x1A06 bootloader", () => {
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1a06,
+        reportId: 0x06,
+        reportType: "output",
+        payload: new Uint8Array([0x10]),
+      }),
+    ).toThrow(SafetyViolationError);
+
+    for (const validArena9 of [
+      new Uint8Array([0x09, 0x00]),
+      new Uint8Array([0x10]),
+      new Uint8Array([0x20]),
+      new Uint8Array([0x80]),
+      new Uint8Array([0x2e, 0x05]),
+      new Uint8Array([0x33, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20]),
+      new Uint8Array([0x4b, 100, 100, 100, 80, 80, 100]),
+      new Uint8Array([0x51, 0x01]),
+      new Uint8Array([0x83, 0x03]),
+      new Uint8Array([0x85, 0x08]),
+      new Uint8Array([0x8f, 0x05]),
+      new Uint8Array([0xa7, 0x0f, 255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 0]),
+    ]) {
+      expect(() =>
+        firewall.assertAllowed({
+          productId: 0x1a05,
+          reportId: 0x06,
+          reportType: "output",
+          payload: validArena9,
+        }),
+      ).not.toThrow();
+    }
+
+    for (const invalidArena9 of [
+      new Uint8Array([0x4b, 101, 100, 100, 80, 80, 100]),
+      new Uint8Array([0x51, 0x02]),
+      new Uint8Array([0x85, 0x00]),
+      new Uint8Array([0x83, 0x0b]),
+      new Uint8Array([0xaa, 0x00]),
+    ]) {
+      expect(() =>
+        firewall.assertAllowed({
+          productId: 0x1a05,
+          reportId: 0x06,
+          reportType: "output",
+          payload: invalidArena9,
+        }),
+      ).toThrow(SafetyViolationError);
+    }
+
+    // QcK Prism 0x0C global brightness + Aerox 5 0x68/0x28 high efficiency
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x150d,
+        reportId: 0x00,
+        reportType: "output",
+        payload: new Uint8Array([0x0c, 0x00, 0xaa]),
+      }),
+    ).not.toThrow();
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x150d,
+        reportId: 0x00,
+        reportType: "output",
+        payload: new Uint8Array([0x0c, 0x01, 0xaa]),
+      }),
+    ).toThrow(SafetyViolationError);
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1852,
+        reportId: 0x00,
+        reportType: "output",
+        payload: new Uint8Array([0x68, 0x01]),
+      }),
+    ).not.toThrow();
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x1854,
+        reportId: 0x00,
+        reportType: "output",
+        payload: new Uint8Array([0x28, 0x01]),
+      }),
+    ).not.toThrow();
   });
 
   it("enforces mouse button-map payload bounds and Left Click (0x01) guard on Aerox 3 & Aerox 5", () => {

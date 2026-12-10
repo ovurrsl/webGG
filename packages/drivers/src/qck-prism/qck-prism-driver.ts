@@ -14,6 +14,7 @@ export interface MousematDriverCapabilities {
     zones: readonly [RgbColorRecord, RgbColorRecord],
   ): Promise<DeviceShadowStateRecord>;
   applyStaticRgb(color: RgbColorRecord): Promise<DeviceShadowStateRecord>;
+  setGlobalBrightness(level: number): Promise<void>;
 }
 
 function clampByte(value: number): number {
@@ -106,5 +107,28 @@ export class QckPrismDriver implements MousematDriverCapabilities {
 
   async applyStaticRgb(color: RgbColorRecord): Promise<DeviceShadowStateRecord> {
     return this.writeTwoZoneRgb([color, color]);
+  }
+
+  async setGlobalBrightness(level: number): Promise<void> {
+    const clamped = clampByte(level);
+    await this.ctx.gate.runExclusive(async (session) => {
+      const brightPayload = new Uint8Array(64);
+      brightPayload[0] = 0x0c;
+      brightPayload[1] = 0x00;
+      brightPayload[2] = clamped;
+      await session.sendNoReply({
+        reportType: "output",
+        payload: brightPayload,
+        settleDelayMs: 12,
+      });
+
+      const commitPayload = new Uint8Array(64);
+      commitPayload[0] = 0x0d;
+      await session.sendNoReply({
+        reportType: "output",
+        payload: commitPayload,
+        settleDelayMs: 8,
+      });
+    });
   }
 }

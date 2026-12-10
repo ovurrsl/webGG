@@ -99,7 +99,7 @@
 | Dim timer (`0..1200 s`) & Sleep timer (`0..20 m`) | `0x23`/`0x63` & `0x29`/`0x69` (LE24 ms) | `VERIFIED_IMPLEMENTED` | Keep |
 | Onboard Flash Commit | `0x11`/`0x51 0x00` | `VERIFIED_IMPLEMENTED` | Keep |
 | Global Illumination Brightness (`global_brightness`) | Present in GG `settings.html` (`aerox_5_wireless`); absent from `rivalcfg` Aerox 5 Wireless profile | `NEEDS_LIVE_GG_CAPTURE` | Capture GG Global Brightness slider via Frida |
-| Battery Performance V4 / Low Power Game Mode (LPGM) & Illumination Smart Mode | Present in GG `settings.html` (`highEfficiency` / LPGM / Smart Mode) | `NEEDS_LIVE_GG_CAPTURE` | Capture GG High Efficiency / LPGM & Smart Mode toggles via Frida |
+| High Efficiency / Low Power Game Mode (`0x68`/`0x28`) | **Verified & Implemented (Stage 3):** Live GG capture confirmed `00 68 <0\|1>`; implemented `writeHighEfficiencyMode` in `Aerox5Driver` & allowlisted `0x28`/`0x68` | `VERIFIED_IMPLEMENTED` | Wire LPGM UI card in Mouse panel if needed |
 | Angle Snapping (`0..10`), Acceleration / Deceleration (`exact_accel`, `exact_aim`) | Present in GG `settings.html`; not yet decoded in `mouse-protocol` or `rivalcfg` for `0x1852`/`0x1854` | `NEEDS_LIVE_GG_CAPTURE` | Capture GG sensor sliders (`Angle Snapping`, `Acceleration`, `Deceleration`) via Frida |
 | Reactive Color Randomization | Present in GG `settings.html`; static color `0x26`/`0x66` only in `rivalcfg` | `NEEDS_LIVE_GG_CAPTURE` | Capture GG randomized reactive color packet via Frida |
 | Check for undocumented readbacks on FW `1.11.4` | Currently treated as write-only except battery/FW | `NEEDS_LIVE_GG_CAPTURE` | Observe GG startup sync packets on `0x1852`/`0x1854` via Frida |
@@ -131,10 +131,10 @@
 | Bluetooth Default Power-up (`0x06 0xB2 <0\|1>`) | **Implemented (Stage 2B):** `setBluetoothStartup`, `SafetyFirewall` `0..1`, HeroUI v3 toggle | `VERIFIED_IMPLEMENTED` | Live-confirm on hardware |
 | Bluetooth Call Auto-Mute (`0x06 0xB3 <0\|1\|2>`) | **Implemented (Stage 2B):** `setBluetoothCallAutoMode` (`none`/`attenuate12db`/`mute`), `SafetyFirewall` `0..2`, HeroUI v3 selector | `VERIFIED_IMPLEMENTED` | Live-confirm on hardware |
 | Base Station Home Screen Type (`0x06 0x89 <0\|1>`) | **Implemented (Stage 2B):** `setHomeScreenType` (`detailed`/`simple`), `SafetyFirewall` `0..1`, HeroUI v3 toggle | `VERIFIED_IMPLEMENTED` | Live-confirm on hardware |
-| Line-Out Stream Mix Volumes (`0x06 0x47 <L> <R> <aux> <mic>`) | **Implemented (Stage 2B):** `setLineOutStreamMix`, `SafetyFirewall` `0..100`, HeroUI v3 sliders when `line_out == stream` | `VERIFIED_IMPLEMENTED` | Live-confirm on hardware |
+| Line-Out Stream Mix Volumes (`0x06 0x47 <main> 0x00 <aux> <mic>`) | **Verified (Stage 3):** Live GG capture confirmed `06 47 64 00 64 64`; fixed byte 2 (`0x00`) in `NovaProDriver.setLineOutStreamMix` | `VERIFIED_IMPLEMENTED` | Keep |
 | UX Settings Readback (`0x06 0x80`) | **Implemented (Stage 2B):** `readStatus()` queries `0x80` (`oledDimTimer`, `oledBrightness`, `homeScreenType`), `SafetyFirewall` allowlisted | `VERIFIED_IMPLEMENTED` | Live-confirm on hardware |
-| OLED Screen Idle Dim Timeout write opcode | Visible in GG `settings.html` (`screenIdleProps`) and `0x80` readback byte `1`, write opcode not in ASM settings list | `NEEDS_LIVE_GG_CAPTURE` | Capture GG Screen Idle Timeout change via Frida |
-| Save/commit opcode (`0x06 0x09` if used) & Sonar off | Ensure DAC stays in hardware mode without triggering Sonar hijack | `NEEDS_LIVE_GG_CAPTURE` | Confirm via Frida whether `0x06 0x09` is sent by GG on setting changes |
+| OLED Screen Idle Dim Timeout (`0x06 0x83 <0..10>`) | **Verified & Implemented (Stage 3):** Implemented `setOledDimTimeout` in `NovaProDriver`, allowlisted `0x83` (`0..10`) in `SafetyFirewall`, wired into `NovaProControlPanel` | `VERIFIED_IMPLEMENTED` | Keep |
+| Onboard Save (`0x06 0x09 0x00`) | **Verified & Implemented (Stage 3):** Confirmed in live GG (`06 09`); implemented `saveOnboard()` in `NovaProDriver` & allowlisted `0x09` | `VERIFIED_IMPLEMENTED` | Keep |
 | Sonar / ChatMix Hijack (`0x8D 0x01`, `0x49 0x01`) | Denied by `SafetyFirewall` (`SONAR_HIJACK_BLOCKED`) | `BLOCKED_BY_SAFETY` | Never allow |
 
 ---
@@ -149,27 +149,26 @@
 | Feature / GG Control | Current Wire / Codec Status | Tag | Phase 2 Action |
 | --- | --- | --- | --- |
 | Dual-zone RGB static & software animations | Sends 524 B `0x0E` feature packet (`zone1` + `zone2`) followed by `0x0D` output commit | `VERIFIED_IMPLEMENTED` | Keep |
-| Global Brightness (`0..255`) | Present in GG `settings.html` (`global_brightness`); OpenRGB always writes full color without separate brightness field | `NEEDS_LIVE_GG_CAPTURE` | Capture GG Global Brightness slider packets on `0x150D` via Frida |
-| Native Onboard ColorShift / Gradient (`effect_0`, `effect_1`: `type`, `speed`, multi-stop `colors`, `positions`) | Present in GG `qck_prism_cloth.migration` & `settings.html`; `QckPrismDriver` currently simulates effects only in browser software scheduler | `NEEDS_LIVE_GG_CAPTURE` | Capture `0x0E` feature report diffs across ColorShift / Steady / Multi-color Gradient in GG via Frida and add hardware-native codec |
-| Any opcode other than `0x0E` (feature) / `0x0D` (output) | Locked down in `SafetyFirewall` (`checkQckPrismWrite`) | `BLOCKED_BY_SAFETY` | Expand only after verified live GG capture |
+| Global Brightness (`0x00 0x0C 0x00 <0..255>` + `0x0D`) | **Verified & Implemented (Stage 3):** Live GG capture confirmed `00 0c 00 {00,55,aa,ff}` + `0x0d`; implemented `QckPrismDriver.setGlobalBrightness`, `SafetyFirewall` `0x0C`, & HeroUI buttons | `VERIFIED_IMPLEMENTED` | Keep |
+| Native Onboard ColorShift / Gradient (`effect_0`, `effect_1`) | Present in GG `qck_prism_cloth.migration` & `settings.html`; software animations active | `NEEDS_LIVE_GG_CAPTURE` | Capture `0x0E` gradient payload in a future isolated ColorShift toggle |
+| Any opcode other than `0x0E` (feature) / `0x0C`/`0x0D` (output) | Locked down in `SafetyFirewall` (`checkQckPrismWrite`) | `BLOCKED_BY_SAFETY` | Expand only after verified live GG capture |
 
 ---
 
 ## 6. Arena 9
 
-- **PID:** `0x1A05` (Runtime USB, listed as `fw_incompatible=1` in GG DB snapshot!) / `0x1A02` (alt)
+- **PID:** `0x1A05` (Runtime USB, `ReportID 0x06`) / `0x1A02` (alt)
 - **Local Installed FW (GG DB):** `2.7.11/2.2.17/2.0.76/2.0.35/0.0.0/2.16.3/0.0.0`
 - **Bootloader (`BLOCKED_BY_SAFETY`):** `0x1A06`
-- **Current Guard:** `WAVE3_WRITE_LOCKED` in `SafetyFirewall`; zero runtime protocol coverage in OSS repos.
+- **Driver:** `packages/drivers/src/arena9/arena9-driver.ts` (`Arena9Driver`, HeroUI `Arena9ControlPanel`)
 
-| Feature / GG Control (from GG `settings.html` & `arena_9.migration`) | Current Status | Tag | Phase 2 Action |
+| Feature / GG Control (from GG `settings.html` & Live Capture) | Current Status | Tag | Phase 2 / Stage 3 Status |
 | --- | --- | --- | --- |
-| Multi-zone Prism RGB Lighting (`lightingPalette`) | Locked (`WAVE3_WRITE_LOCKED`) | `NEEDS_LIVE_GG_CAPTURE` | Capture GG RGB color/effect writes on `0x1A05` via Frida |
-| 10-Band Hardware EQ | Locked (`WAVE3_WRITE_LOCKED`) | `NEEDS_LIVE_GG_CAPTURE` | Capture GG EQ sliders + preset writes via Frida |
-| Inactivity Lighting Timeout | Locked (`WAVE3_WRITE_LOCKED`) | `NEEDS_LIVE_GG_CAPTURE` | Capture GG lighting idle timeout changes via Frida |
-| OLED Screen Active Brightness & Idle Dim Timeout | Locked (`WAVE3_WRITE_LOCKED`) | `NEEDS_LIVE_GG_CAPTURE` | Capture GG OLED brightness & screen dim sliders via Frida |
-| Surround Upmix (`2.0` vs `5.1`) & Surround Channel Volumes | Locked (`WAVE3_WRITE_LOCKED`) | `NEEDS_LIVE_GG_CAPTURE` | Capture GG Surround Upmix toggle & channel volume sliders via Frida |
-| Read-only status/init handshake | Not implemented | `NEEDS_LIVE_GG_CAPTURE` | Capture GG startup queries on `0x1A05` and selectively unlock safe allowlisted opcodes in `SafetyFirewall` |
+| Readback telemetry (`0x06 0x10` FW, `0x06 0x20` EQ/Channels/Upmix, `0x06 0x80` UX) | **Verified & Implemented (Stage 3):** Decoded in `Arena9Driver.readStatus()` | `VERIFIED_IMPLEMENTED` | Keep |
+| 10-Band Hardware EQ (`0x06 0x33`, `0x06 0x2E <0..5>`) | **Verified & Implemented (Stage 3):** Live-captured & allowlisted in `SafetyFirewall` (`checkArena9`) | `VERIFIED_IMPLEMENTED` | Keep |
+| Surround Upmix (`0x06 0x51 <0\|1>`) & 6-Channel Volumes (`0x06 0x4B <6×0..100>`) | **Verified & Implemented (Stage 3):** Live-captured (`64 64 64 50 50 64`) & wired in `Arena9ControlPanel` | `VERIFIED_IMPLEMENTED` | Keep |
+| 4-Zone Prism RGB (`0x06 0xA7 0x0F <4×RGB>`) & Lighting Timeout (`0x06 0x8F <0..10>`) | **Verified & Implemented (Stage 3):** Live-captured & wired in `Arena9ControlPanel` | `VERIFIED_IMPLEMENTED` | Keep |
+| OLED Brightness (`0x06 0x85 <1..10>`), Idle Dim (`0x06 0x83 <0..10>`), Save (`0x06 0x09 0x00`) | **Verified & Implemented (Stage 3):** Live-captured & wired in `Arena9ControlPanel` | `VERIFIED_IMPLEMENTED` | Keep |
 | Bootloader (`0x1A06`) & firmware modification | Permanently blocked (`BOOTLOADER_PID_BLOCKED`, `fw_incompatible=1` observed) | `BLOCKED_BY_SAFETY` | Never allow |
 
 ---
