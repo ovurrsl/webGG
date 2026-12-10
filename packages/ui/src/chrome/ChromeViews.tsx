@@ -58,10 +58,86 @@ export function UnsupportedBrowserView({
   );
 }
 
+export interface SiblingCablePromptBannerProps {
+  readonly locale: Locale;
+  readonly deviceName: string;
+  readonly siblingMode: ConnectionMode;
+  readonly siblingPid: number;
+  readonly onAuthorize: () => void;
+  readonly onDismiss: () => void;
+}
+
+export function SiblingCablePromptBanner({
+  locale,
+  deviceName,
+  siblingMode,
+  siblingPid,
+  onAuthorize,
+  onDismiss,
+}: SiblingCablePromptBannerProps) {
+  const pidHex = `0x${siblingPid.toString(16).toUpperCase().padStart(4, "0")}`;
+  const isWiredSibling = siblingMode === "wired";
+  const title = isWiredSibling
+    ? translate(locale, "web.cablePromptTitle")
+    : locale === "tr"
+      ? "2.4 GHz Dongle Bağlı — Kablosuz Mod Mevcut"
+      : "2.4 GHz Dongle Detected — Wireless Mode Available";
+  const body = isWiredSibling
+    ? translate(locale, "web.cablePromptBody")
+    : locale === "tr"
+      ? "Cihazınızın 2.4 GHz kablosuz bağlantısı için tarayıcı izni gerekiyor."
+      : "Browser permission is needed to connect to your device's 2.4 GHz dongle.";
+  const actionLabel = isWiredSibling
+    ? translate(locale, "web.cablePromptAction")
+    : locale === "tr"
+      ? "2.4 GHz Dongle Bağla"
+      : "Connect 2.4 GHz Dongle";
+
+  return (
+    <section
+      aria-label={title}
+      className="webgg-glass-card webgg-cable-banner px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+    >
+      <div className="space-y-0.5 text-left">
+        <div className="flex flex-wrap items-center gap-2 font-semibold">
+          <span>{title}</span>
+          <StatusPill tone="local">
+            {deviceName} · {pidHex}
+          </StatusPill>
+        </div>
+        <p className="webgg-muted">{body}</p>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          className="webgg-btn px-3.5 py-1.5"
+          data-variant="primary"
+          onClick={onAuthorize}
+        >
+          {actionLabel}
+        </button>
+        <button type="button" className="webgg-btn px-3 py-1.5" onClick={onDismiss}>
+          {translate(locale, "web.cablePromptDismiss")}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+export interface PendingSiblingBannerPayload {
+  readonly displayName: string;
+  readonly siblingMode: ConnectionMode;
+  readonly siblingPid: number;
+}
+
 export function OnboardingHero({
   locale,
   theme,
   accent,
+  pendingSiblingPrompt,
+  onAuthorizeSibling,
+  onDismissSibling,
   onLocaleChange,
   onThemeChange,
   onAccentChange,
@@ -73,6 +149,9 @@ export function OnboardingHero({
   readonly locale: Locale;
   readonly theme: WebGGThemeMode;
   readonly accent: WebGGAccent;
+  readonly pendingSiblingPrompt?: PendingSiblingBannerPayload | null | undefined;
+  readonly onAuthorizeSibling?: (() => void) | undefined;
+  readonly onDismissSibling?: (() => void) | undefined;
   readonly onLocaleChange: (locale: Locale) => void;
   readonly onThemeChange: (theme: WebGGThemeMode) => void;
   readonly onAccentChange: (accent: WebGGAccent) => void;
@@ -97,6 +176,17 @@ export function OnboardingHero({
           onAccentChange={onAccentChange}
         />
       </header>
+
+      {pendingSiblingPrompt && (
+        <SiblingCablePromptBanner
+          locale={locale}
+          deviceName={pendingSiblingPrompt.displayName}
+          siblingMode={pendingSiblingPrompt.siblingMode}
+          siblingPid={pendingSiblingPrompt.siblingPid}
+          onAuthorize={onAuthorizeSibling ?? (() => undefined)}
+          onDismiss={onDismissSibling ?? (() => undefined)}
+        />
+      )}
 
       <GlassCard className="max-w-3xl mx-auto p-6 sm:p-10 space-y-6 text-center">
         <div className="flex flex-wrap justify-center gap-2">
@@ -170,6 +260,7 @@ export interface BentoDeviceCardItem {
   readonly queuedCount: number;
   readonly dirtyRam: boolean;
   readonly firstWriteConfirmed: boolean;
+  readonly requiresFirstWriteConfirm?: boolean | undefined;
 }
 
 export function BentoOverviewGrid({
@@ -177,6 +268,9 @@ export function BentoOverviewGrid({
   theme,
   accent,
   devices,
+  pendingSiblingPrompt,
+  onAuthorizeSibling,
+  onDismissSibling,
   onLocaleChange,
   onThemeChange,
   onAccentChange,
@@ -191,6 +285,9 @@ export function BentoOverviewGrid({
   readonly theme: WebGGThemeMode;
   readonly accent: WebGGAccent;
   readonly devices: readonly BentoDeviceCardItem[];
+  readonly pendingSiblingPrompt?: PendingSiblingBannerPayload | null | undefined;
+  readonly onAuthorizeSibling?: (() => void) | undefined;
+  readonly onDismissSibling?: (() => void) | undefined;
   readonly onLocaleChange: (locale: Locale) => void;
   readonly onThemeChange: (theme: WebGGThemeMode) => void;
   readonly onAccentChange: (accent: WebGGAccent) => void;
@@ -231,6 +328,17 @@ export function BentoOverviewGrid({
         </div>
       </header>
 
+      {pendingSiblingPrompt && (
+        <SiblingCablePromptBanner
+          locale={locale}
+          deviceName={pendingSiblingPrompt.displayName}
+          siblingMode={pendingSiblingPrompt.siblingMode}
+          siblingPid={pendingSiblingPrompt.siblingPid}
+          onAuthorize={onAuthorizeSibling ?? (() => undefined)}
+          onDismiss={onDismissSibling ?? (() => undefined)}
+        />
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {devices.map((dev) => {
           const lowBat = isLowBatteryWarning(dev.batteryPercent, dev.isCharging);
@@ -247,7 +355,11 @@ export function BentoOverviewGrid({
                     <StatusPill tone="danger">%{dev.batteryPercent} !</StatusPill>
                   ) : (
                     <StatusPill tone="ok">
-                      {dev.batteryPercent !== null ? `%${dev.batteryPercent}` : "HID OK"}
+                      {dev.batteryPercent !== null
+                        ? `%${dev.batteryPercent}${dev.isCharging ? " ⚡" : ""}`
+                        : dev.isCharging
+                          ? `${translate(locale, "web.chargingLabel")} ⚡`
+                          : "HID OK"}
                     </StatusPill>
                   )}
                 </div>
@@ -260,14 +372,18 @@ export function BentoOverviewGrid({
 
                 <div className="flex flex-wrap gap-1.5">
                   {dev.dirtyRam && <StatusPill tone="warn">RAM Uncommitted</StatusPill>}
-                  {(dev.family === "mouse-aerox3-gen2" ||
-                    dev.family === "mouse-aerox5-wireless") && (
-                    <StatusPill tone={dev.firstWriteConfirmed ? "local" : "warn"}>
-                      {dev.firstWriteConfirmed
-                        ? translate(locale, "web.localShadowBadge")
-                        : translate(locale, "web.needsConfirmBadge")}
-                    </StatusPill>
-                  )}
+                  {(dev.family === "mouse-aerox3-gen2" || dev.family === "mouse-aerox5-wireless") &&
+                    (dev.requiresFirstWriteConfirm === false ? (
+                      <StatusPill tone="ok">
+                        {translate(locale, "web.hardwareReadBadge")}
+                      </StatusPill>
+                    ) : (
+                      <StatusPill tone={dev.firstWriteConfirmed ? "local" : "warn"}>
+                        {dev.firstWriteConfirmed
+                          ? translate(locale, "web.localShadowBadge")
+                          : translate(locale, "web.needsConfirmBadge")}
+                      </StatusPill>
+                    ))}
                 </div>
               </div>
 
@@ -315,6 +431,9 @@ export function DeviceFocusLayout({
   dirtyRam,
   activeSlot,
   canUndo,
+  pendingSiblingPrompt,
+  onAuthorizeSibling,
+  onDismissSibling,
   onLocaleChange,
   onThemeChange,
   onAccentChange,
@@ -334,6 +453,9 @@ export function DeviceFocusLayout({
   readonly dirtyRam: boolean;
   readonly activeSlot: number;
   readonly canUndo: boolean;
+  readonly pendingSiblingPrompt?: PendingSiblingBannerPayload | null | undefined;
+  readonly onAuthorizeSibling?: (() => void) | undefined;
+  readonly onDismissSibling?: (() => void) | undefined;
   readonly onLocaleChange: (locale: Locale) => void;
   readonly onThemeChange: (theme: WebGGThemeMode) => void;
   readonly onAccentChange: (accent: WebGGAccent) => void;
@@ -362,10 +484,18 @@ export function DeviceFocusLayout({
             availableModes={device.availableModes}
             onSelectMode={onSelectTransportMode}
           />
-          {device.sleeping && (
+          {device.sleeping ? (
             <StatusPill tone="warn">
               {translate(locale, "web.sleepQueueBadge", { count: device.queuedCount })}
             </StatusPill>
+          ) : (
+            (device.batteryPercent !== null || device.isCharging) && (
+              <StatusPill tone={lowBat ? "danger" : "ok"}>
+                {device.batteryPercent !== null
+                  ? `%${device.batteryPercent}${device.isCharging ? " ⚡" : ""}`
+                  : `${translate(locale, "web.chargingLabel")} ⚡`}
+              </StatusPill>
+            )
           )}
           {device.queuedCount > 0 && (
             <button type="button" className="webgg-btn px-2.5 py-1" onClick={onFlushQueue}>
@@ -391,6 +521,17 @@ export function DeviceFocusLayout({
           />
         </div>
       </header>
+
+      {pendingSiblingPrompt && (
+        <SiblingCablePromptBanner
+          locale={locale}
+          deviceName={pendingSiblingPrompt.displayName}
+          siblingMode={pendingSiblingPrompt.siblingMode}
+          siblingPid={pendingSiblingPrompt.siblingPid}
+          onAuthorize={onAuthorizeSibling ?? (() => undefined)}
+          onDismiss={onDismissSibling ?? (() => undefined)}
+        />
+      )}
 
       <RamDirtyBanner
         locale={locale}

@@ -9,6 +9,8 @@ export interface MouseControlPanelProps {
   readonly firmware: string | null;
   readonly battery: BatteryState | null;
   readonly firstWriteConfirmed: boolean;
+  readonly requiresFirstWriteConfirm?: boolean | undefined;
+  readonly allowVariableStages?: boolean | undefined;
   readonly minDpi: number;
   readonly maxDpi: number;
   readonly supportedWirelessRatesHz: readonly number[];
@@ -43,12 +45,16 @@ const RGB_PRESETS: readonly {
   { id: "white", label: "Beyaz", color: { r: 245, g: 245, b: 245 } },
 ];
 
+const STAGE_SLOT_KEYS = ["s1", "s2", "s3", "s4", "s5"] as const;
+
 export function MouseControlPanel({
   locale,
   displayName,
   firmware,
   battery,
   firstWriteConfirmed,
+  requiresFirstWriteConfirm = true,
+  allowVariableStages = false,
   minDpi,
   maxDpi,
   supportedWirelessRatesHz,
@@ -69,7 +75,7 @@ export function MouseControlPanel({
   const [pendingAction, setPendingAction] = useState<(() => Promise<void> | void) | null>(null);
 
   const runWithGate = (action: () => Promise<void> | void) => {
-    if (!firstWriteConfirmed) {
+    if (requiresFirstWriteConfirm && !firstWriteConfirmed) {
       setPendingAction(() => action);
       setConfirmOpen(true);
       return;
@@ -116,37 +122,84 @@ export function MouseControlPanel({
               </div>
             </div>
 
-            <StatusPill tone={firstWriteConfirmed ? "local" : "warn"}>
-              {firstWriteConfirmed
-                ? translate(locale, "web.localShadowBadge")
-                : translate(locale, "web.needsConfirmBadge")}
-            </StatusPill>
+            {!requiresFirstWriteConfirm ? (
+              <StatusPill tone="ok">{translate(locale, "web.hardwareReadBadge")}</StatusPill>
+            ) : (
+              <StatusPill tone={firstWriteConfirmed ? "local" : "warn"}>
+                {firstWriteConfirmed
+                  ? translate(locale, "web.localShadowBadge")
+                  : translate(locale, "web.needsConfirmBadge")}
+              </StatusPill>
+            )}
           </div>
 
           <div className="space-y-2">
-            <div className="text-xs font-semibold">
-              {locale === "tr"
-                ? `5 Kademeli CPI (${minDpi} – ${maxDpi})`
-                : `5-Stage CPI (${minDpi} – ${maxDpi})`}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-semibold">
+                {allowVariableStages
+                  ? locale === "tr"
+                    ? `${dpiStages.length} Kademeli CPI (${minDpi} – ${maxDpi})`
+                    : `${dpiStages.length}-Stage CPI (${minDpi} – ${maxDpi})`
+                  : locale === "tr"
+                    ? `5 Kademeli CPI (${minDpi} – ${maxDpi})`
+                    : `5-Stage CPI (${minDpi} – ${maxDpi})`}
+              </div>
+              {allowVariableStages && dpiStages.length < 5 && (
+                <button
+                  type="button"
+                  className="webgg-btn px-2.5 py-1 text-xs"
+                  onClick={() => {
+                    const last = dpiStages[dpiStages.length - 1];
+                    const nextVal = Math.min(maxDpi, (last?.x ?? 800) + 400);
+                    const nextStages = [
+                      ...dpiStages,
+                      { x: nextVal, y: nextVal, lod: last?.lod ?? 0 },
+                    ];
+                    const nextActive = dpiStages.length === 0 ? 0 : activeDpiIndex;
+                    runWithGate(() => onWriteDpiStages(nextStages, nextActive));
+                  }}
+                >
+                  + {translate(locale, "web.addDpiStage")}
+                </button>
+              )}
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-              {(["s1", "s2", "s3", "s4", "s5"] as const).map((slotKey, idx) => {
-                const stage = dpiStages[idx];
-                if (!stage) return null;
+              {dpiStages.slice(0, 5).map((stage, idx) => {
+                const slotKey = STAGE_SLOT_KEYS[idx] ?? `s-${idx}`;
                 const active = idx === activeDpiIndex;
                 return (
                   <div
                     key={slotKey}
                     className="p-2.5 rounded-xl border border-current/20 space-y-2 text-xs"
                   >
-                    <button
-                      type="button"
-                      className="webgg-btn w-full py-1.5 font-mono tabular-nums"
-                      data-active={active ? "true" : "false"}
-                      onClick={() => runWithGate(() => onWriteDpiStages(dpiStages, idx))}
-                    >
-                      #{idx + 1} · {stage.x}
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        className="webgg-btn flex-1 py-1.5 font-mono tabular-nums"
+                        data-active={active ? "true" : "false"}
+                        onClick={() => runWithGate(() => onWriteDpiStages(dpiStages, idx))}
+                      >
+                        #{idx + 1} · {stage.x}
+                      </button>
+                      {allowVariableStages && dpiStages.length > 1 && (
+                        <button
+                          type="button"
+                          className="webgg-btn px-2 py-1.5 font-mono"
+                          aria-label={`${translate(locale, "web.removeDpiStage")} #${idx + 1}`}
+                          title={translate(locale, "web.removeDpiStage")}
+                          onClick={() => {
+                            const nextStages = dpiStages.filter((_, sIdx) => sIdx !== idx);
+                            const nextActive =
+                              activeDpiIndex > idx
+                                ? activeDpiIndex - 1
+                                : Math.min(activeDpiIndex, nextStages.length - 1);
+                            runWithGate(() => onWriteDpiStages(nextStages, nextActive));
+                          }}
+                        >
+                          -
+                        </button>
+                      )}
+                    </div>
                     <label className="block space-y-1">
                       <span className="webgg-muted">X/Y CPI</span>
                       <input

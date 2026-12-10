@@ -235,7 +235,21 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
           const op = payload[0] ?? 0;
           if (op === 0xd0) emit(0x00, new Uint8Array([0xd0, 0x31, 0x2e, 0x31]));
           else if (op === 0xd2) emit(0x00, new Uint8Array([0xd2, 0x00, 14]));
-          else if (op === 0xeb) emit(0x00, new Uint8Array([0xeb, 0x00, 0x02]));
+          else if (op === 0xed) {
+            const out = new Uint8Array(64);
+            const v = new DataView(out.buffer);
+            out[0] = 0xed;
+            out[1] = 4;
+            out[2] = 1;
+            const stages = [1000, 1600, 2400, 3000];
+            for (let i = 0; i < stages.length; i++) {
+              const dpi = stages[i] ?? 1000;
+              v.setUint16(3 + i * 5, dpi, true);
+              v.setUint16(5 + i * 5, dpi, true);
+              out[7 + i * 5] = 0;
+            }
+            emit(0x00, out);
+          } else if (op === 0xeb) emit(0x00, new Uint8Array([0xeb, 0x00, 0x02]));
           else if (op === 0xea) emit(0x00, new Uint8Array([0xea]));
         },
       });
@@ -301,23 +315,244 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
     await page.getByRole("button", { name: /Uyandığında Gönder/i }).click();
     await expect(page.getByText(/Bekleyen Kuyruk/i)).toHaveCount(0);
 
-    // Switch to Aerox 3 Gen 2 -> First-write confirmation dialog + Yerel kayıt badge
+    // Switch to Aerox 3 Gen 2 -> 0xED 4-stage readback + Donanımdan okundu badge (no confirm modal)
     await page.getByRole("button", { name: /Tüm Cihazlar/i }).click();
     await page
       .getByRole("button", { name: /Düzenle/i })
       .nth(1)
       .click();
-    await expect(page.getByText(/İlk Yazma Onayı Gerekli/i)).toBeVisible();
+    await expect(page.getByText(/Donanımdan okundu/i)).toBeVisible();
+    await expect(page.getByRole("button", { name: /#2 · 1600/i })).toHaveAttribute(
+      "data-active",
+      "true",
+    );
+    await expect(page.getByRole("button", { name: /#4 · 3000/i })).toBeVisible();
     await page.getByRole("button", { name: /4000 Hz/i }).click();
-    await expect(page.getByText(/Tek Seferlik Fare Yazma Onayı/i)).toBeVisible();
-    await page.getByRole("button", { name: /Onayla ve Uygula/i }).click();
-    await expect(page.getByText(/Yerel kayıt \(IndexedDB\)/i)).toBeVisible();
+    await expect(page.getByText(/Tek Seferlik Fare Yazma Onayı/i)).toHaveCount(0);
 
     // Verify 0 CSP violations and 0 console errors
     const cspErrors = await page.evaluate(
       () => (window as unknown as { __GET_CSP__?: () => string[] }).__GET_CSP__?.() ?? [],
     );
     expect(cspErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test("verifies Apex Pro 0x05 (%20) and 4-Topology dual-PID hot-plug with SiblingCablePromptBanner and zero CSP violations", async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") consoleErrors.push(msg.text());
+    });
+
+    await page.addInitScript(() => {
+      const cspList: string[] = [];
+      window.addEventListener("securitypolicyviolation", (e) => {
+        cspList.push(`${e.violatedDirective}:${e.blockedURI}`);
+      });
+      (window as unknown as { __GET_CSP_HP__?: () => string[] }).__GET_CSP_HP__ = () => cspList;
+
+      function makeHidDevice(opts: {
+        productId: number;
+        productName: string;
+        onOutput: (payload: Uint8Array, emit: (id: number, data: Uint8Array) => void) => void;
+      }) {
+        let opened = false;
+        const listeners: Record<string, Set<(ev: unknown) => void>> = {};
+        const emit = (reportId: number, data: Uint8Array) => {
+          const buf = new Uint8Array(64);
+          buf.set(data.subarray(0, 64));
+          const ev = { reportId, data: new DataView(buf.buffer), device: dev };
+          for (const fn of [...(listeners.inputreport ?? [])]) {
+            fn(ev);
+          }
+        };
+        const dev = {
+          vendorId: 0x1038,
+          productId: opts.productId,
+          productName: opts.productName,
+          get opened() {
+            return opened;
+          },
+          collections: [
+            {
+              usagePage: 0xffc0,
+              usage: 0x0001,
+              inputReports: [{ reportId: 0x00, items: [{ reportSize: 8, reportCount: 64 }] }],
+              outputReports: [{ reportId: 0x00, items: [{ reportSize: 8, reportCount: 64 }] }],
+              featureReports: [{ reportId: 0x00, items: [{ reportSize: 8, reportCount: 512 }] }],
+              children: [],
+            },
+          ],
+          open: async () => {
+            opened = true;
+          },
+          close: async () => {
+            opened = false;
+          },
+          sendReport: async (_id: number, data: ArrayBufferView | ArrayBuffer) => {
+            const bytes =
+              data instanceof ArrayBuffer
+                ? new Uint8Array(data)
+                : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+            opts.onOutput(bytes, emit);
+          },
+          sendFeatureReport: async (_id: number, data: ArrayBufferView | ArrayBuffer) => {
+            const bytes =
+              data instanceof ArrayBuffer
+                ? new Uint8Array(data)
+                : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+            if ((bytes[0] ?? 0) === 0x83) {
+              emit(0x00, new Uint8Array([0x83, 0x01]));
+            }
+          },
+          receiveFeatureReport: async () => new DataView(new ArrayBuffer(512)),
+          addEventListener: (type: string, fn: (ev: unknown) => void) => {
+            listeners[type] = listeners[type] ?? new Set();
+            listeners[type].add(fn);
+          },
+          removeEventListener: (type: string, fn: (ev: unknown) => void) => {
+            listeners[type]?.delete(fn);
+          },
+        };
+        return dev;
+      }
+
+      const encodeDpi = (op: number) => {
+        const out = new Uint8Array(64);
+        const v = new DataView(out.buffer);
+        out[0] = op;
+        out[1] = 4;
+        out[2] = 1;
+        const stages = [1000, 1600, 2400, 3000];
+        for (let i = 0; i < stages.length; i++) {
+          const dpi = stages[i] ?? 1000;
+          v.setUint16(3 + i * 5, dpi, true);
+          v.setUint16(5 + i * 5, dpi, true);
+          out[7 + i * 5] = 0;
+        }
+        return out;
+      };
+
+      const apexDongle = makeHidDevice({
+        productId: 0x1644,
+        productName: "Apex Pro TKL Gen 3 Dongle",
+        onOutput: (payload, emit) => {
+          const op = payload[0] ?? 0;
+          if (op === 0xbc) emit(0x00, new Uint8Array([0xbc, 0x01]));
+          else if (op === 0xd2) emit(0x00, new Uint8Array([0xd2, 0x05]));
+        },
+      });
+      const apexWired = makeHidDevice({
+        productId: 0x1646,
+        productName: "Apex Pro TKL Gen 3 Wired",
+        onOutput: (payload, emit) => {
+          const op = payload[0] ?? 0;
+          if (op === 0x92) emit(0x00, new Uint8Array([0x92, 0x85]));
+        },
+      });
+      const aeroxDongle = makeHidDevice({
+        productId: 0x1890,
+        productName: "Aerox 3 Wireless Gen 2",
+        onOutput: (payload, emit) => {
+          const op = payload[0] ?? 0;
+          if (op === 0xd0) emit(0x00, new Uint8Array([0xd0, 0x31, 0x2e, 0x31]));
+          else if (op === 0xd2) emit(0x00, new Uint8Array([0xd2, 0x00, 62]));
+          else if (op === 0xed) emit(0x00, encodeDpi(0xed));
+          else if (op === 0xeb) emit(0x00, new Uint8Array([0xeb, 0x00, 0x02]));
+          else if (op === 0xea) emit(0x00, new Uint8Array([0xea]));
+        },
+      });
+      const aeroxWired = makeHidDevice({
+        productId: 0x1892,
+        productName: "Aerox 3 Wired Gen 2",
+        onOutput: (payload, emit) => {
+          const op = payload[0] ?? 0;
+          if (op === 0x90) emit(0x00, new Uint8Array([0x90, 0x31, 0x2e, 0x31]));
+          else if (op === 0x92) emit(0x00, new Uint8Array([0x92, 0x01, 65]));
+          else if (op === 0xad) emit(0x00, encodeDpi(0xad));
+          else if (op === 0xab) emit(0x00, new Uint8Array([0xab, 0x00, 0x02]));
+          else if (op === 0xaa) emit(0x00, new Uint8Array([0xaa]));
+        },
+      });
+
+      let granted = [apexDongle, apexWired, aeroxDongle];
+      const hidListeners: Record<string, Set<(ev: unknown) => void>> = {};
+      const fakeHid = {
+        getDevices: async () => granted,
+        requestDevice: async () => {
+          granted = [apexDongle, aeroxWired];
+          return [aeroxWired];
+        },
+        addEventListener: (type: string, fn: (ev: unknown) => void) => {
+          hidListeners[type] = hidListeners[type] ?? new Set();
+          hidListeners[type].add(fn);
+        },
+        removeEventListener: (type: string, fn: (ev: unknown) => void) => {
+          hidListeners[type]?.delete(fn);
+        },
+      };
+      Object.defineProperty(Navigator.prototype, "hid", {
+        get: () => fakeHid,
+        configurable: true,
+      });
+
+      (window as unknown as { __UNPLUG_APEX_WIRED__?: () => void }).__UNPLUG_APEX_WIRED__ = () => {
+        granted = [apexDongle, aeroxDongle];
+        for (const fn of [...(hidListeners.disconnect ?? [])]) {
+          fn({ device: apexWired });
+        }
+      };
+      (window as unknown as { __UNPLUG_AEROX_DONGLE__?: () => void }).__UNPLUG_AEROX_DONGLE__ =
+        () => {
+          granted = [apexDongle];
+          for (const fn of [...(hidListeners.disconnect ?? [])]) {
+            fn({ device: aeroxDongle });
+          }
+        };
+    });
+
+    await page.goto("/");
+
+    // Topology 1: Dual-PID Apex Pro auto-selects USB-C Kablo & displays %20 ⚡ (never %25)
+    await expect(page.getByText(/%20 ⚡/i)).toBeVisible();
+    await expect(page.getByText(/%25/)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /USB-C Kablo/i })).toHaveAttribute(
+      "data-active",
+      "true",
+    );
+
+    // Topology 3: Unplug Apex wired cable -> falls back to 2.4 GHz Dongle & reads %20
+    await page.evaluate(() =>
+      (window as unknown as { __UNPLUG_APEX_WIRED__?: () => void }).__UNPLUG_APEX_WIRED__?.(),
+    );
+    await expect(page.getByText(/%20/)).toBeVisible();
+    await expect(page.getByRole("button", { name: /USB-C Kablo/i })).toHaveCount(0);
+
+    // Topology 2 & 4: Focus Aerox 3, unplug dongle with ungranted cable -> banner -> 1-click authorize
+    await page
+      .getByRole("button", { name: /Düzenle/i })
+      .nth(1)
+      .click();
+    await expect(page.getByRole("button", { name: /#2 · 1600/i })).toBeVisible();
+
+    await page.evaluate(() =>
+      (window as unknown as { __UNPLUG_AEROX_DONGLE__?: () => void }).__UNPLUG_AEROX_DONGLE__?.(),
+    );
+    await expect(page.getByText(/USB-C Kablo Bağlı/i)).toBeVisible();
+
+    await page.getByRole("button", { name: /USB-C Bağla/i }).click();
+    await expect(page.getByText(/USB-C Kablo Bağlı/i)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /#2 · 1600/i })).toHaveAttribute(
+      "data-active",
+      "true",
+    );
+
+    const cspHp = await page.evaluate(
+      () => (window as unknown as { __GET_CSP_HP__?: () => string[] }).__GET_CSP_HP__?.() ?? [],
+    );
+    expect(cspHp).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
 });

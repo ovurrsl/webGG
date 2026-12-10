@@ -216,6 +216,10 @@
   border-left: 4px solid var(--status-warn);
 }
 
+.webgg-cable-banner {
+  border-left: 4px solid var(--status-local);
+}
+
 .webgg-dialog {
   background: var(--webgg-bg);
   color: var(--webgg-fg);

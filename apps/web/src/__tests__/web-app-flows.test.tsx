@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import {
   computeCrc32Ieee,
   SCHEMA19_BODY_END,
@@ -17,6 +17,131 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
 import { useWebStore } from "../store/web-store.js";
 
+function encodeAerox3DpiReply(
+  opcode: 0xad | 0xed,
+  stages: readonly { x: number; y: number; lod: number }[],
+  activeIndex: number,
+): Uint8Array {
+  const out = new Uint8Array(64);
+  const view = new DataView(out.buffer);
+  out[0] = opcode;
+  out[1] = stages.length;
+  out[2] = activeIndex;
+  for (let i = 0; i < stages.length; i++) {
+    const s = stages[i];
+    if (!s) continue;
+    const base = 3 + i * 5;
+    view.setUint16(base, s.x, true);
+    view.setUint16(base + 2, s.y, true);
+    out[base + 4] = s.lod;
+  }
+  return out;
+}
+
+function makeCollections(
+  channels: readonly ("control" | "asyncEvent" | "novaSync")[],
+): HIDCollectionInfo[] {
+  return channels.map((ch) => {
+    if (ch === "control") {
+      return {
+        usagePage: HID_USAGE_PAGE.CONTROL,
+        usage: HID_USAGE_VENDOR_DEFAULT,
+        inputReports: [{ reportId: 0x00, items: [{ reportSize: 8, reportCount: 64 }] }],
+        outputReports: [{ reportId: 0x00, items: [{ reportSize: 8, reportCount: 64 }] }],
+        featureReports: [{ reportId: 0x00, items: [{ reportSize: 8, reportCount: 512 }] }],
+        children: [],
+      };
+    }
+    if (ch === "asyncEvent") {
+      return {
+        usagePage: HID_USAGE_PAGE.ASYNC_EVENT,
+        usage: HID_USAGE_VENDOR_DEFAULT,
+        inputReports: [{ reportId: 0x00, items: [{ reportSize: 8, reportCount: 64 }] }],
+        outputReports: [],
+        featureReports: [],
+        children: [],
+      };
+    }
+    return {
+      usagePage: HID_USAGE_PAGE.NOVA_SYNC,
+      usage: 0x0001,
+      inputReports: [{ reportId: 0x07, items: [{ reportSize: 8, reportCount: 63 }] }],
+      outputReports: [],
+      featureReports: [],
+      children: [],
+    };
+  });
+}
+
+function createFakeHidDevice(opts: {
+  productId: number;
+  productName: string;
+  channels?: readonly ("control" | "asyncEvent" | "novaSync")[];
+  onOutput?: (payload: Uint8Array, emit: (reportId: number, data: Uint8Array) => void) => void;
+}): HIDDevice {
+  let opened = false;
+  const listeners = new Map<string, Set<EventListener>>();
+  const emit = (reportId: number, data: Uint8Array) => {
+    const padded = new Uint8Array(64);
+    padded.set(data.subarray(0, 64));
+    const evt = {
+      reportId,
+      data: new DataView(padded.buffer),
+      device: dev,
+    } as unknown as HIDInputReportEvent;
+    for (const fn of [...(listeners.get("inputreport") ?? [])]) {
+      fn(evt);
+    }
+  };
+  const dev = {
+    vendorId: STEELSERIES_VENDOR_ID,
+    productId: opts.productId,
+    productName: opts.productName,
+    get opened() {
+      return opened;
+    },
+    collections: makeCollections(opts.channels ?? ["control"]),
+    open: vi.fn(async () => {
+      opened = true;
+    }),
+    close: vi.fn(async () => {
+      opened = false;
+    }),
+    forget: vi.fn(async () => undefined),
+    sendReport: vi.fn(async (_reportId: number, data: BufferSource) => {
+      const view =
+        data instanceof ArrayBuffer
+          ? new Uint8Array(data)
+          : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+      opts.onOutput?.(view, emit);
+    }),
+    sendFeatureReport: vi.fn(async (_reportId: number, data: BufferSource) => {
+      const view =
+        data instanceof ArrayBuffer
+          ? new Uint8Array(data)
+          : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+      const op = view[0] ?? 0;
+      if (op === 0x83) {
+        emit(0x00, new Uint8Array([0x83, 0x01]));
+      }
+    }),
+    receiveFeatureReport: vi.fn(async () => new DataView(new ArrayBuffer(512))),
+    addEventListener: (type: string, fn: EventListener) => {
+      let set = listeners.get(type);
+      if (!set) {
+        set = new Set();
+        listeners.set(type, set);
+      }
+      set.add(fn);
+    },
+    removeEventListener: (type: string, fn: EventListener) => {
+      listeners.get(type)?.delete(fn);
+    },
+    dispatchEvent: () => true,
+  } as unknown as HIDDevice;
+  return dev;
+}
+
 function makeValidSchema19Blob(name: string): Uint8Array {
   const blob = new Uint8Array(SCHEMA19_PROFILE_SIZE);
   const view = new DataView(blob.buffer);
@@ -33,7 +158,9 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
     await useWebStore.getState().resetForTests(`web-test-${crypto.randomUUID()}`);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    cleanup();
+    await useWebStore.getState().resetForTests();
     vi.restoreAllMocks();
   });
 
@@ -94,11 +221,18 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
       output: { reportId: 0x00, byteLength: 64 },
       feature: { reportId: 0x00, byteLength: 512 },
     });
+    const aeroxStages = [
+      { x: 1000, y: 1000, lod: 0 },
+      { x: 1600, y: 1600, lod: 0 },
+      { x: 2400, y: 2400, lod: 0 },
+      { x: 3000, y: 3000, lod: 0 },
+    ];
     aeroxMock.setAutoResponder((report, emit) => {
       const op = report.payload[0] ?? 0;
       if (op === 0xd0) emit(0x00, new Uint8Array([0xd0, 0x31, 0x2e, 0x31]));
       else if (op === 0xd2)
         emit(0x00, new Uint8Array([0xd2, 0x00, 14])); // Low battery <15%!
+      else if (op === 0xed) emit(0x00, encodeAerox3DpiReply(0xed, aeroxStages, 1));
       else if (op === 0xeb) emit(0x00, new Uint8Array([0xeb, 0x00, 0x02]));
       else if (op === 0xea) emit(0x00, new Uint8Array([0xea]));
     });
@@ -109,9 +243,10 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
       await useWebStore.getState().attachCustomTransport(aeroxMock);
     });
 
-    // Bento shows both cards + low battery alert on Aerox 3 (14%)
+    // Bento shows both cards + low battery alert on Aerox 3 (14%) + Donanımdan okundu badge
     expect(screen.getByText(/Apex Pro TKL Wireless Gen 3/i)).toBeTruthy();
     expect(screen.getByText(/Düşük Pil Uyarısı/i)).toBeTruthy();
+    expect(screen.getByText(/Donanımdan okundu/i)).toBeTruthy();
 
     // Enter Apex Pro Focus Mode
     const openBtns = screen.getAllByRole("button", { name: /Düzenle/i });
@@ -131,7 +266,7 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
     );
     expect(screen.getByText(/Canlı RAM Önizleme Aktif/i)).toBeTruthy();
 
-    // Return to Bento -> Enter Aerox 3 -> Verify one-time mouse confirmation dialog gates write
+    // Return to Bento -> Enter Aerox 3 -> Verify 0xED 4-stage readback & direct write WITHOUT confirm modal
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /Tüm Cihazlar/i }));
     });
@@ -142,16 +277,356 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
       fireEvent.click(secondOpenBtn);
     });
 
-    await waitFor(() => expect(screen.getByText(/İlk Yazma Onayı Gerekli/i)).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /#2 · 1600/i }).getAttribute("data-active")).toBe(
+        "true",
+      ),
+    );
+    expect(screen.getByText(/Donanımdan okundu/i)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /#4 · 3000/i })).toBeTruthy();
+    expect(screen.queryByText(/İlk Yazma Onayı Gerekli/i)).toBeNull();
+
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /4000 Hz/i }));
     });
-    expect(screen.getByText(/Tek Seferlik Fare Yazma Onayı/i)).toBeTruthy();
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /Onayla ve Uygula/i }));
-    });
-    await waitFor(() => expect(screen.getByText(/Yerel kayıt \(IndexedDB\)/i)).toBeTruthy());
+    expect(screen.queryByText(/Tek Seferlik Fare Yazma Onayı/i)).toBeNull();
+    await waitFor(() =>
+      expect(aeroxMock.sentOutputs.some((f) => f.payload[0] === 0x6b)).toBe(true),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 350));
     expect(view.container.querySelector("[style]")).toBeNull();
+  });
+
+  it("decodes Apex Pro Gen 3 battery byte 0x05 as %20 (never %25) and applies 0xFFC1 + 0xFF00 async events live", async () => {
+    const apexMock = new MockTransport({
+      vendorId: STEELSERIES_VENDOR_ID,
+      productId: 0x1644,
+      productName: "Apex Pro TKL Gen 3",
+      channel: "control",
+      usagePage: HID_USAGE_PAGE.CONTROL,
+      usage: HID_USAGE_VENDOR_DEFAULT,
+      input: { reportId: 0x00, byteLength: 64 },
+      output: { reportId: 0x00, byteLength: 64 },
+      feature: { reportId: 0x00, byteLength: 641 },
+    });
+    const slot2 = makeValidSchema19Blob("Default 1");
+    apexMock.setAutoResponder((report, emit) => {
+      const op = report.payload[0] ?? 0;
+      if (op === 0xbc) emit(0x00, new Uint8Array([0xbc, 0x01]));
+      else if (op === 0xd2)
+        emit(0x00, new Uint8Array([0xd2, 0x05])); // 0x05 -> 20%!
+      else if (op === 0x83) {
+        const offset = new DataView(
+          report.payload.buffer,
+          report.payload.byteOffset,
+          report.payload.byteLength,
+        ).getUint32(5, true);
+        const feat = new Uint8Array(641);
+        feat[0] = 0x83;
+        feat[1] = 0x00;
+        feat.set(slot2.subarray(offset, offset + 512), 2);
+        apexMock.enqueueFeatureResponse(feat);
+        emit(0x00, new Uint8Array([0x83, 0x00]));
+      }
+    });
+
+    const aeroxMock = new MockTransport({
+      vendorId: STEELSERIES_VENDOR_ID,
+      productId: 0x1890,
+      productName: "Aerox 3 Wireless Gen 2",
+      channel: "control",
+      usagePage: HID_USAGE_PAGE.CONTROL,
+      usage: HID_USAGE_VENDOR_DEFAULT,
+      input: { reportId: 0x00, byteLength: 64 },
+      output: { reportId: 0x00, byteLength: 64 },
+      feature: { reportId: 0x00, byteLength: 512 },
+    });
+    aeroxMock.setAutoResponder((report, emit) => {
+      const op = report.payload[0] ?? 0;
+      if (op === 0xd0) emit(0x00, new Uint8Array([0xd0, 0x31, 0x2e, 0x31]));
+      else if (op === 0xd2) emit(0x00, new Uint8Array([0xd2, 0x00, 62]));
+      else if (op === 0xed)
+        emit(
+          0x00,
+          encodeAerox3DpiReply(
+            0xed,
+            [
+              { x: 1000, y: 1000, lod: 0 },
+              { x: 1600, y: 1600, lod: 0 },
+              { x: 2400, y: 2400, lod: 0 },
+              { x: 3000, y: 3000, lod: 0 },
+            ],
+            1,
+          ),
+        );
+      else if (op === 0xeb) emit(0x00, new Uint8Array([0xeb, 0x00, 0x02]));
+      else if (op === 0xea) emit(0x00, new Uint8Array([0xea]));
+    });
+
+    const aeroxAsync = new MockTransport({
+      vendorId: STEELSERIES_VENDOR_ID,
+      productId: 0x1890,
+      productName: "Aerox 3 Async",
+      channel: "asyncEvent",
+      usagePage: HID_USAGE_PAGE.ASYNC_EVENT,
+      usage: HID_USAGE_VENDOR_DEFAULT,
+      input: { reportId: 0x00, byteLength: 64 },
+      output: null,
+      feature: null,
+    });
+
+    const novaMock = new MockTransport({
+      vendorId: STEELSERIES_VENDOR_ID,
+      productId: 0x12e0,
+      productName: "Arctis Nova Pro",
+      channel: "control",
+      usagePage: HID_USAGE_PAGE.CONTROL,
+      usage: HID_USAGE_VENDOR_DEFAULT,
+      input: { reportId: 0x06, byteLength: 63 },
+      output: { reportId: 0x06, byteLength: 63 },
+      feature: null,
+    });
+    novaMock.setAutoResponder((report, emit) => {
+      const op = report.payload[0] ?? 0;
+      if (op === 0xb0) {
+        const b0 = new Uint8Array(63);
+        b0[0] = 0xb0;
+        b0[5] = 6;
+        b0[6] = 8;
+        b0[14] = 0x08;
+        emit(0x06, b0);
+      } else if (op === 0x20) {
+        const eq = new Uint8Array(63);
+        eq[0] = 0x20;
+        eq[2] = 32;
+        emit(0x06, eq);
+      }
+    });
+
+    const novaSync = new MockTransport({
+      vendorId: STEELSERIES_VENDOR_ID,
+      productId: 0x12e0,
+      productName: "Arctis Nova Pro Sync",
+      channel: "novaSync",
+      usagePage: HID_USAGE_PAGE.NOVA_SYNC,
+      usage: 0x0001,
+      input: { reportId: 0x07, byteLength: 63 },
+      output: null,
+      feature: null,
+    });
+
+    render(<App webHidSupportedOverride={true} />);
+    await act(async () => {
+      await useWebStore.getState().attachCustomTransport(apexMock);
+      await useWebStore.getState().attachCustomTransport(aeroxMock);
+      await useWebStore.getState().attachCustomTransport(aeroxAsync);
+      await useWebStore.getState().attachCustomTransport(novaMock);
+      await useWebStore.getState().attachCustomTransport(novaSync);
+    });
+
+    expect(screen.getByText(/%20/)).toBeTruthy();
+    expect(screen.queryByText(/%25/)).toBeNull();
+
+    // Emit 0xFFC1 DPI stage change -> #3 active & battery 0x12 -> 77% charging
+    await act(async () => {
+      await useWebStore.getState().openFocus("mouse-aerox3-gen2");
+      aeroxAsync.emitInputReport(0x00, new Uint8Array([0x2e, 0x02]));
+      aeroxAsync.emitInputReport(0x00, new Uint8Array([0x12, 0x01, 77]));
+    });
+    expect(screen.getByRole("button", { name: /#3 · 2400/i }).getAttribute("data-active")).toBe(
+      "true",
+    );
+    expect(screen.getAllByText(/%77 ⚡/i).length).toBeGreaterThanOrEqual(1);
+
+    // Focus Nova Pro, then emit 0xFF00 battery + volume sync and verify live update
+    await act(async () => {
+      await useWebStore.getState().openFocus("headset-nova-pro");
+    });
+    await act(async () => {
+      novaSync.emitInputReport(0x07, new Uint8Array([0xb7, 0x04])); // 4/8 = 50%
+      novaSync.emitInputReport(0x07, new Uint8Array([0x25, 0x33])); // wheel vol = 51
+    });
+    expect(
+      useWebStore.getState().devices.find((d) => d.logicalId === "headset-nova-pro")
+        ?.batteryPercent,
+    ).toBe(50);
+    expect(useWebStore.getState().activeNovaStatus.headsetBatteryPercent).toBe(50);
+    expect(useWebStore.getState().activeNovaStatus.wheelVolumeByte).toBe(51);
+  });
+
+  it("handles 4-Topology hot-plug (dual-PID wired priority, 350ms wireless fallback, ungranted sibling banner 1-click authorize, and idempotent scan)", async () => {
+    const hidListeners = new Map<string, Set<(e: HIDConnectionEvent) => void>>();
+    let grantedDevices: HIDDevice[] = [];
+    let pendingRequestDevices: HIDDevice[] = [];
+
+    const apexDongle = createFakeHidDevice({
+      productId: 0x1644,
+      productName: "Apex Pro TKL Gen 3 Dongle",
+      onOutput: (payload, emit) => {
+        const op = payload[0] ?? 0;
+        if (op === 0xbc) emit(0x00, new Uint8Array([0x40, 0x0f])); // Initially sleeping on dongle
+      },
+    });
+    let apexWirelessAwake = false;
+    const apexDongleWithWake = createFakeHidDevice({
+      productId: 0x1644,
+      productName: "Apex Pro TKL Gen 3 Dongle",
+      onOutput: (payload, emit) => {
+        const op = payload[0] ?? 0;
+        if (op === 0xbc) {
+          emit(
+            0x00,
+            apexWirelessAwake ? new Uint8Array([0xbc, 0x01]) : new Uint8Array([0x40, 0x0f]),
+          );
+        } else if (op === 0xd2) {
+          emit(0x00, new Uint8Array([0xd2, 0x05])); // 20%
+        }
+      },
+    });
+    void apexDongle;
+
+    const apexWired = createFakeHidDevice({
+      productId: 0x1646,
+      productName: "Apex Pro TKL Gen 3 Wired",
+      onOutput: (payload, emit) => {
+        const op = payload[0] ?? 0;
+        if (op === 0x92) emit(0x00, new Uint8Array([0x92, 0x85])); // 20% charging!
+      },
+    });
+
+    const aeroxStages = [
+      { x: 1000, y: 1000, lod: 0 },
+      { x: 1600, y: 1600, lod: 0 },
+      { x: 2400, y: 2400, lod: 0 },
+      { x: 3000, y: 3000, lod: 0 },
+    ];
+    const aeroxDongle = createFakeHidDevice({
+      productId: 0x1890,
+      productName: "Aerox 3 Wireless Gen 2",
+      channels: ["control", "asyncEvent"],
+      onOutput: (payload, emit) => {
+        const op = payload[0] ?? 0;
+        if (op === 0xd0) emit(0x00, new Uint8Array([0xd0, 0x31, 0x2e, 0x31]));
+        else if (op === 0xd2) emit(0x00, new Uint8Array([0xd2, 0x00, 64]));
+        else if (op === 0xed) emit(0x00, encodeAerox3DpiReply(0xed, aeroxStages, 1));
+        else if (op === 0xeb) emit(0x00, new Uint8Array([0xeb, 0x00, 0x02]));
+        else if (op === 0xea) emit(0x00, new Uint8Array([0xea]));
+      },
+    });
+    const aeroxWired = createFakeHidDevice({
+      productId: 0x1892,
+      productName: "Aerox 3 Wired Gen 2",
+      channels: ["control", "asyncEvent"],
+      onOutput: (payload, emit) => {
+        const op = payload[0] ?? 0;
+        if (op === 0x90) emit(0x00, new Uint8Array([0x90, 0x31, 0x2e, 0x31]));
+        else if (op === 0x92) emit(0x00, new Uint8Array([0x92, 0x01, 65]));
+        else if (op === 0xad) emit(0x00, encodeAerox3DpiReply(0xad, aeroxStages, 1));
+        else if (op === 0xab) emit(0x00, new Uint8Array([0xab, 0x00, 0x02]));
+        else if (op === 0xaa) emit(0x00, new Uint8Array([0xaa]));
+      },
+    });
+
+    grantedDevices = [apexDongleWithWake, apexWired, aeroxDongle];
+
+    const requestDeviceMock = vi.fn(async () => pendingRequestDevices);
+    const fakeNavigatorHid = {
+      getDevices: vi.fn(async () => grantedDevices),
+      requestDevice: requestDeviceMock,
+      addEventListener: (type: string, fn: (e: HIDConnectionEvent) => void) => {
+        let set = hidListeners.get(type);
+        if (!set) {
+          set = new Set();
+          hidListeners.set(type, set);
+        }
+        set.add(fn);
+      },
+      removeEventListener: (type: string, fn: (e: HIDConnectionEvent) => void) => {
+        hidListeners.get(type)?.delete(fn);
+      },
+    };
+
+    Object.defineProperty(Navigator.prototype, "hid", {
+      get: () => fakeNavigatorHid,
+      configurable: true,
+    });
+
+    const emitHidEvent = (type: "connect" | "disconnect", device: HIDDevice) => {
+      const evt = { device } as unknown as HIDConnectionEvent;
+      for (const fn of [...(hidListeners.get(type) ?? [])]) {
+        fn(evt);
+      }
+    };
+
+    render(<App />);
+
+    // Topology 1: Dongle + Cable both plugged -> wired active (%20 ⚡), NEVER sleeping!
+    await waitFor(() => expect(screen.getByText(/%20 ⚡/i)).toBeTruthy());
+    const apexCard = useWebStore
+      .getState()
+      .devices.find((d) => d.logicalId === "keyboard-apex-pro-gen3");
+    expect(apexCard?.activeMode).toBe("wired");
+    expect(apexCard?.sleeping).toBe(false);
+
+    // Idempotency check: scanning again does not re-open already-attached HIDDevice channels
+    const openCountBefore = (apexWired.open as ReturnType<typeof vi.fn>).mock.calls.length;
+    await act(async () => {
+      await useWebStore.getState().scanGrantedDevices();
+    });
+    expect((apexWired.open as ReturnType<typeof vi.fn>).mock.calls.length).toBe(openCountBefore);
+
+    // Topology 3: Unplug Apex wired cable -> falls back to wireless, hits sleeping, 350ms retry wakes!
+    grantedDevices = [apexDongleWithWake, aeroxDongle];
+    await act(async () => {
+      emitHidEvent("disconnect", apexWired);
+    });
+    await waitFor(() => {
+      const card = useWebStore
+        .getState()
+        .devices.find((d) => d.logicalId === "keyboard-apex-pro-gen3");
+      expect(card?.activeMode).toBe("wireless");
+      expect(card?.sleeping).toBe(true);
+    });
+
+    apexWirelessAwake = true;
+    await new Promise((resolve) => setTimeout(resolve, 420));
+    await waitFor(() => {
+      const card = useWebStore
+        .getState()
+        .devices.find((d) => d.logicalId === "keyboard-apex-pro-gen3");
+      expect(card?.sleeping).toBe(false);
+      expect(card?.batteryPercent).toBe(20);
+    });
+
+    // Topology 2 & 4: Focus on Aerox 3 wireless, unplug dongle with ungranted cable -> banner + 1-click authorize!
+    await act(async () => {
+      await useWebStore.getState().openFocus("mouse-aerox3-gen2");
+    });
+    expect(useWebStore.getState().focusedLogicalId).toBe("mouse-aerox3-gen2");
+
+    grantedDevices = [apexDongleWithWake]; // 0x1892 NOT granted!
+    await act(async () => {
+      emitHidEvent("disconnect", aeroxDongle);
+    });
+
+    await waitFor(() => expect(screen.getByText(/USB-C Kablo Bağlı/i)).toBeTruthy());
+    expect(useWebStore.getState().focusedLogicalId).toBeNull();
+
+    pendingRequestDevices = [aeroxWired];
+    grantedDevices = [apexDongleWithWake, aeroxWired];
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /USB-C Bağla/i }));
+    });
+
+    await waitFor(() => expect(useWebStore.getState().focusedLogicalId).toBe("mouse-aerox3-gen2"));
+    expect(useWebStore.getState().pendingSiblingPrompt).toBeNull();
+    expect(requestDeviceMock).toHaveBeenCalledWith({
+      filters: [
+        { vendorId: STEELSERIES_VENDOR_ID, usagePage: 0xffc0, usage: 0x0001, productId: 0x1892 },
+      ],
+    });
+    expect(screen.getByRole("button", { name: /#2 · 1600/i }).getAttribute("data-active")).toBe(
+      "true",
+    );
   });
 });

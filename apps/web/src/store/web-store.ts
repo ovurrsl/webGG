@@ -3,6 +3,7 @@ import {
   type AuditLogRecord,
   ChannelGate,
   type ConnectionMode,
+  type DeviceFamilyId,
   type DeviceShadowStateRecord,
   diffSchema19Profiles,
   exportSchema19BackupJson,
@@ -15,6 +16,7 @@ import {
   parseAndVerifyBackupJson,
   requestPersistentStorage,
   resolveDeviceByPid,
+  resolveSiblingModePid,
   SafetyFirewall,
   type Schema19VisualDiff,
   SleepCommandQueue,
@@ -41,10 +43,13 @@ import {
 } from "@webgg/drivers";
 import { Oled128x40Buffer } from "@webgg/effects";
 import {
-  detectBestChannelKind,
   getGrantedSteelSeriesDevices,
+  type HidChannelKind,
   type ITransport,
+  isWebHidSupported,
+  listDeviceChannels,
   requestSteelSeriesDevice,
+  subscribeWebHidHotplug,
   WebHidTransport,
 } from "@webgg/transport";
 import type { BentoDeviceCardItem, WebGGAccent, WebGGThemeMode } from "@webgg/ui";
@@ -58,6 +63,14 @@ declare global {
   interface Window {
     __WEBGG_E2E_MOCKS__?: WebGGE2EMockRegistry;
   }
+}
+
+export interface PendingSiblingPrompt {
+  readonly family: DeviceFamilyId;
+  readonly displayName: string;
+  readonly siblingMode: ConnectionMode;
+  readonly siblingPid: number;
+  readonly triggerReason: "disconnected" | "radioSleeping";
 }
 
 interface AttachedRuntime {
@@ -111,12 +124,26 @@ const DEFAULT_NOVA_STATUS: NovaProStatus = {
   gainMode: "high",
 };
 
+let hidChannelRuntimes = new WeakMap<HIDDevice, Map<HidChannelKind, string>>();
+const transportIdToHid = new Map<
+  string,
+  { readonly hidDevice: HIDDevice; readonly channel: HidChannelKind }
+>();
 const attachedRuntimes = new Map<string, AttachedRuntime>();
 const asyncChannels = new Map<string, ITransport>(); // keyed by family
+const asyncTransportsByFamily = new Map<string, Map<string, ITransport>>();
+const asyncChannelsByTransportId = new Map<string, ITransport>();
+const asyncUnsubscribers = new Map<string, () => void>(); // keyed by family
+const asyncSubscribedTransportIds = new Map<string, string>(); // family -> transportId
 const logicalRuntimes = new Map<string, LogicalRuntime>();
 const logicalManager = new LogicalDeviceManager();
 const firewall = new SafetyFirewall();
 let localStore = new WebGGLocalStore();
+let hotplugUnsubscribe: (() => void) | null = null;
+let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+let heartbeatInFlight = false;
+let lastFocusedLogicalId: string | null = null;
+const disconnectRetryTimers = new Set<ReturnType<typeof setTimeout>>();
 
 function getOrCreateLogicalRuntime(logicalId: string): LogicalRuntime {
   let rt = logicalRuntimes.get(logicalId);
@@ -147,22 +174,32 @@ function getOrCreateLogicalRuntime(logicalId: string): LogicalRuntime {
 function buildDeviceCards(): BentoDeviceCardItem[] {
   return logicalManager.listLogicalDevices().map((snap) => {
     const rt = getOrCreateLogicalRuntime(snap.logicalId);
+    const family = snap.catalog?.family ?? null;
+    const isWired = snap.activeMode === "wired";
     const batteryPercent = rt.novaStatus
       ? rt.novaStatus.headsetBatteryPercent
       : (rt.battery?.percent ?? null);
     return {
       logicalId: snap.logicalId,
       displayName: snap.displayName,
-      family: snap.catalog?.family ?? null,
+      family,
       activeMode: snap.activeMode,
       availableModes: snap.availableModes,
       batteryPercent,
       isCharging: rt.battery?.isCharging ?? false,
-      sleeping:
-        rt.battery?.connectionState === "connected_sleeping" || rt.sleepQueue.getPendingCount() > 0,
-      queuedCount: rt.sleepQueue.getPendingCount(),
+      sleeping: isWired
+        ? false
+        : rt.battery?.connectionState === "connected_sleeping" ||
+          rt.sleepQueue.getPendingCount() > 0,
+      queuedCount: isWired ? 0 : rt.sleepQueue.getPendingCount(),
       dirtyRam: rt.dirtyRam,
       firstWriteConfirmed: rt.mouseShadow?.firstWriteConfirmed ?? false,
+      requiresFirstWriteConfirm:
+        family === "mouse-aerox5-wireless"
+          ? true
+          : family === "mouse-aerox3-gen2"
+            ? false
+            : undefined,
     };
   });
 }
@@ -210,6 +247,7 @@ export interface WebAppState {
   readonly activeShadow: DeviceShadowStateRecord | null;
   readonly activeButtons: readonly Aerox3ButtonSlotBinding[] | null;
   readonly activeNovaStatus: NovaProStatus;
+  readonly pendingSiblingPrompt: PendingSiblingPrompt | null;
   readonly statusMessage: string;
 
   setLocale(locale: Locale): void;
@@ -221,6 +259,8 @@ export interface WebAppState {
   connectNovaSyncChannel(): Promise<void>;
   scanGrantedDevices(): Promise<void>;
   attachCustomTransport(transport: ITransport): Promise<void>;
+  authorizeSiblingPid(): Promise<void>;
+  dismissSiblingPrompt(): void;
   selectTransportMode(logicalId: string, mode: ConnectionMode): Promise<void>;
   openFocus(logicalId: string): Promise<void>;
   closeFocus(): void;
@@ -302,12 +342,77 @@ export const useWebStore = create<WebAppState>((set, get) => {
     });
   };
 
+  const checkAndSurfaceSiblingPrompt = async (
+    productId: number,
+    triggerReason: PendingSiblingPrompt["triggerReason"],
+  ): Promise<void> => {
+    const sibling = resolveSiblingModePid(productId);
+    if (!sibling) return;
+    const existingSnap = logicalManager.getLogicalDevice(sibling.entry.family);
+    if (existingSnap?.availableModes.includes(sibling.siblingMode)) {
+      return;
+    }
+    const granted = await getGrantedSteelSeriesDevices().catch(() => []);
+    const alreadyGranted = granted.some((d) => d.productId === sibling.siblingPid);
+    if (!alreadyGranted) {
+      set({
+        pendingSiblingPrompt: {
+          family: sibling.entry.family,
+          displayName: sibling.entry.displayName,
+          siblingMode: sibling.siblingMode,
+          siblingPid: sibling.siblingPid,
+          triggerReason,
+        },
+      });
+    }
+  };
+
+  const refreshBatteryAndConnection = async (logicalId: string): Promise<void> => {
+    const snap = logicalManager.getLogicalDevice(logicalId);
+    const driver = createDriverForSnapshot(logicalId);
+    if (!snap || !driver) return;
+    const rt = getOrCreateLogicalRuntime(logicalId);
+    const family = snap.catalog?.family;
+    const prevConnectionState = rt.battery?.connectionState;
+    if (snap.activeMode === "wired" && rt.battery?.connectionState === "connected_sleeping") {
+      rt.battery = null;
+    }
+
+    if (family === "keyboard-apex-pro-gen3" && driver instanceof ApexProGen3Driver) {
+      rt.battery = await driver.readConnectionAndBattery().catch(() => null);
+    } else if (
+      (family === "mouse-aerox3-gen2" || family === "mouse-aerox5-wireless") &&
+      (driver instanceof Aerox3Gen2Driver || driver instanceof Aerox5Driver)
+    ) {
+      rt.battery = await driver.readBattery().catch(() => null);
+    } else if (family === "headset-nova-pro" && driver instanceof NovaProDriver) {
+      rt.novaStatus = await driver.readStatus().catch(() => rt.novaStatus ?? DEFAULT_NOVA_STATUS);
+    }
+
+    if (
+      snap.activeMode === "wireless" &&
+      prevConnectionState === "connected" &&
+      rt.battery?.connectionState === "connected_sleeping"
+    ) {
+      await checkAndSurfaceSiblingPrompt(
+        snap.activeTransport.getSummary().productId,
+        "radioSleeping",
+      );
+    }
+
+    syncViewState();
+  };
+
   const refreshDeviceState = async (logicalId: string): Promise<void> => {
     const snap = logicalManager.getLogicalDevice(logicalId);
     const driver = createDriverForSnapshot(logicalId);
     if (!snap || !driver) return;
     const rt = getOrCreateLogicalRuntime(logicalId);
     const family = snap.catalog?.family;
+    const prevConnectionState = rt.battery?.connectionState;
+    if (snap.activeMode === "wired" && rt.battery?.connectionState === "connected_sleeping") {
+      rt.battery = null;
+    }
 
     if (family === "keyboard-apex-pro-gen3" && driver instanceof ApexProGen3Driver) {
       rt.battery = await driver.readConnectionAndBattery().catch(() => null);
@@ -335,6 +440,22 @@ export const useWebStore = create<WebAppState>((set, get) => {
       rt.firmware = await driver.readFirmware().catch(() => null);
       rt.battery = await driver.readBattery().catch(() => null);
       if (driver instanceof Aerox3Gen2Driver) {
+        rt.mouseShadow = {
+          ...(rt.mouseShadow ?? defaultShadowFor(logicalId, family)),
+          firstWriteConfirmed: true,
+        };
+        const dpiInfo =
+          typeof driver.readDpiStages === "function"
+            ? await driver.readDpiStages().catch(() => null)
+            : null;
+        if (dpiInfo) {
+          rt.mouseShadow = {
+            ...(rt.mouseShadow ?? defaultShadowFor(logicalId, family)),
+            firstWriteConfirmed: true,
+            dpiStages: dpiInfo.stages,
+            activeDpiIndex: dpiInfo.activeIndex,
+          };
+        }
         const polling = await driver.readPollingRate().catch(() => null);
         if (polling) {
           rt.mouseShadow = {
@@ -349,20 +470,126 @@ export const useWebStore = create<WebAppState>((set, get) => {
       rt.novaStatus = await driver.readStatus().catch(() => DEFAULT_NOVA_STATUS);
     }
 
+    if (
+      snap.activeMode === "wireless" &&
+      prevConnectionState === "connected" &&
+      rt.battery?.connectionState === "connected_sleeping"
+    ) {
+      await checkAndSurfaceSiblingPrompt(
+        snap.activeTransport.getSummary().productId,
+        "radioSleeping",
+      );
+    }
+
     syncViewState();
+  };
+
+  const ensureFamilyAsyncSubscription = (family: DeviceFamilyId): void => {
+    const asyncTransport = asyncChannels.get(family);
+    if (!asyncTransport) return;
+    if (asyncSubscribedTransportIds.get(family) === asyncTransport.id) return;
+
+    const driver = createDriverForSnapshot(family);
+    if (!driver) return;
+
+    asyncUnsubscribers.get(family)?.();
+    asyncUnsubscribers.delete(family);
+    asyncSubscribedTransportIds.delete(family);
+
+    if (driver instanceof Aerox3Gen2Driver || driver instanceof ApexProGen3Driver) {
+      const unsub = driver.subscribeAsyncEvents((ev) => {
+        const rt = getOrCreateLogicalRuntime(family);
+        const snap = logicalManager.getLogicalDevice(family);
+        if (ev.kind === "dpiStageChanged") {
+          if (rt.mouseShadow && rt.mouseShadow.dpiStages.length > 0) {
+            const clamped = Math.max(
+              0,
+              Math.min(rt.mouseShadow.dpiStages.length - 1, ev.activeIndex),
+            );
+            rt.mouseShadow = {
+              ...rt.mouseShadow,
+              activeDpiIndex: clamped,
+            };
+            syncViewState();
+          }
+        } else if (ev.kind === "battery") {
+          rt.battery = {
+            connectionState: "connected",
+            percent: ev.percent,
+            isCharging: ev.isCharging,
+            rawStatus: ev.rawStatus,
+            dockBatteryBars: rt.battery?.dockBatteryBars ?? null,
+          };
+          syncViewState();
+        } else if (ev.kind === "pollingChanged") {
+          void refreshDeviceState(family);
+        } else if (ev.kind === "wirelessConnection") {
+          if (ev.connected) {
+            void (async () => {
+              await rt.sleepQueue.flush().catch(() => undefined);
+              await refreshDeviceState(family);
+            })();
+          } else if (snap?.activeMode === "wireless") {
+            rt.battery = {
+              connectionState: "connected_sleeping",
+              percent: rt.battery?.percent ?? null,
+              isCharging: false,
+              rawStatus: 0xff,
+              dockBatteryBars: rt.battery?.dockBatteryBars ?? null,
+            };
+            syncViewState();
+            void checkAndSurfaceSiblingPrompt(
+              snap.activeTransport.getSummary().productId,
+              "radioSleeping",
+            );
+          }
+        }
+      });
+      asyncUnsubscribers.set(family, unsub);
+      asyncSubscribedTransportIds.set(family, asyncTransport.id);
+    } else if (driver instanceof NovaProDriver) {
+      const unsub = driver.subscribeSyncEvents((event) => {
+        const rt = getOrCreateLogicalRuntime(family);
+        const current = rt.novaStatus ?? DEFAULT_NOVA_STATUS;
+        if (event.kind === "battery") {
+          const bars = event.value;
+          const percent =
+            bars <= 8
+              ? Math.min(100, Math.max(0, Math.round((bars / 8) * 100)))
+              : Math.min(100, Math.max(0, bars));
+          rt.novaStatus = {
+            ...current,
+            headsetBatteryBars: bars,
+            headsetBatteryPercent: percent,
+          };
+        } else if (event.kind === "volume") {
+          rt.novaStatus = {
+            ...current,
+            wheelVolumeByte: event.value,
+          };
+        }
+        syncViewState();
+      });
+      asyncUnsubscribers.set(family, unsub);
+      asyncSubscribedTransportIds.set(family, asyncTransport.id);
+    }
   };
 
   const ingestTransport = async (transport: ITransport): Promise<void> => {
     const summary = transport.getSummary();
     const match = resolveDeviceByPid(summary.productId);
-    if (summary.channel === "asyncEvent" && match) {
+    if ((summary.channel === "asyncEvent" || summary.channel === "novaSync") && match) {
       if (!transport.isOpen()) await transport.open();
-      asyncChannels.set(match.entry.family, transport);
-      return;
-    }
-    if (summary.channel === "novaSync" && match) {
-      if (!transport.isOpen()) await transport.open();
-      asyncChannels.set(match.entry.family, transport);
+      const family = match.entry.family;
+      let familyMap = asyncTransportsByFamily.get(family);
+      if (!familyMap) {
+        familyMap = new Map<string, ITransport>();
+        asyncTransportsByFamily.set(family, familyMap);
+      }
+      familyMap.set(transport.id, transport);
+      asyncChannels.set(family, transport);
+      asyncChannelsByTransportId.set(transport.id, transport);
+      ensureFamilyAsyncSubscription(family);
       return;
     }
     if (!transport.isOpen()) {
@@ -381,7 +608,30 @@ export const useWebStore = create<WebAppState>((set, get) => {
       );
       attachedRuntimes.set(transport.id, { transportId: transport.id, transport, demuxer, gate });
     }
+    const prevSnap = match ? logicalManager.getLogicalDevice(match.entry.family) : null;
     const snap = logicalManager.attachTransport(transport);
+    const rt = getOrCreateLogicalRuntime(snap.logicalId);
+
+    if (snap.activeMode === "wired" && prevSnap?.activeMode !== "wired") {
+      if (rt.battery?.connectionState === "connected_sleeping") {
+        rt.battery = null;
+      }
+    }
+
+    const currentPrompt = get().pendingSiblingPrompt;
+    if (
+      currentPrompt &&
+      currentPrompt.family === snap.logicalId &&
+      (match?.mode === currentPrompt.siblingMode ||
+        snap.availableModes.includes(currentPrompt.siblingMode))
+    ) {
+      set({ pendingSiblingPrompt: null });
+    }
+
+    if (match) {
+      ensureFamilyAsyncSubscription(match.entry.family);
+    }
+
     await localStore.appendAuditEntry({
       category: "device_connect",
       severity: "info",
@@ -390,6 +640,144 @@ export const useWebStore = create<WebAppState>((set, get) => {
       summary: `Connected ${snap.displayName} (${snap.activeMode})`,
     });
     await refreshDeviceState(snap.logicalId);
+  };
+
+  const ingestHidDevice = async (hidDevice: HIDDevice): Promise<void> => {
+    const channels = listDeviceChannels(hidDevice);
+    if (channels.length === 0) return;
+
+    let channelMap = hidChannelRuntimes.get(hidDevice);
+    if (!channelMap) {
+      channelMap = new Map<HidChannelKind, string>();
+      hidChannelRuntimes.set(hidDevice, channelMap);
+    }
+
+    for (const channel of channels) {
+      if (channelMap.has(channel)) {
+        continue;
+      }
+      const transport = new WebHidTransport(hidDevice, channel);
+      channelMap.set(channel, transport.id);
+      transportIdToHid.set(transport.id, { hidDevice, channel });
+      try {
+        await ingestTransport(transport);
+      } catch (err) {
+        channelMap.delete(channel);
+        transportIdToHid.delete(transport.id);
+        throw err;
+      }
+    }
+  };
+
+  const handleHotplugConnect = async (hidDevice: HIDDevice): Promise<void> => {
+    const match = resolveDeviceByPid(hidDevice.productId);
+    const logicalId = match?.entry.family ?? null;
+    const promptBefore = get().pendingSiblingPrompt;
+    const focusedBefore = get().focusedLogicalId;
+
+    await ingestHidDevice(hidDevice);
+
+    if (logicalId) {
+      const shouldRestoreFocus =
+        focusedBefore === null &&
+        (promptBefore?.family === logicalId || lastFocusedLogicalId === logicalId);
+      if (promptBefore?.family === logicalId) {
+        set({ pendingSiblingPrompt: null });
+      }
+      if (shouldRestoreFocus) {
+        set({ focusedLogicalId: logicalId });
+      }
+      syncViewState();
+    }
+  };
+
+  const handleHotplugDisconnect = async (hidDevice: HIDDevice): Promise<void> => {
+    const channelMap = hidChannelRuntimes.get(hidDevice);
+    const match = resolveDeviceByPid(hidDevice.productId);
+    const affectedLogicalIds = new Set<string>();
+
+    if (channelMap) {
+      for (const [channel, transportId] of channelMap.entries()) {
+        transportIdToHid.delete(transportId);
+        if (channel === "control") {
+          for (const dev of logicalManager.listLogicalDevices()) {
+            if (Object.values(dev.transportsByMode).some((t) => t?.id === transportId)) {
+              affectedLogicalIds.add(dev.logicalId);
+            }
+          }
+          const att = attachedRuntimes.get(transportId);
+          if (att) {
+            att.demuxer.dispose();
+            attachedRuntimes.delete(transportId);
+            await att.transport.close().catch(() => undefined);
+          }
+          logicalManager.detachTransport(transportId);
+        } else {
+          const asyncT = asyncChannelsByTransportId.get(transportId);
+          asyncChannelsByTransportId.delete(transportId);
+          if (match) {
+            const family = match.entry.family;
+            const familyMap = asyncTransportsByFamily.get(family);
+            familyMap?.delete(transportId);
+            if (asyncChannels.get(family)?.id === transportId) {
+              asyncUnsubscribers.get(family)?.();
+              asyncUnsubscribers.delete(family);
+              asyncSubscribedTransportIds.delete(family);
+              const nextAsync = familyMap ? familyMap.values().next().value : undefined;
+              if (nextAsync) {
+                asyncChannels.set(family, nextAsync);
+                ensureFamilyAsyncSubscription(family);
+              } else {
+                asyncChannels.delete(family);
+              }
+            }
+          }
+          if (asyncT) {
+            await asyncT.close().catch(() => undefined);
+          }
+        }
+      }
+      hidChannelRuntimes.delete(hidDevice);
+    }
+
+    for (const logicalId of affectedLogicalIds) {
+      const remaining = logicalManager.getLogicalDevice(logicalId);
+      if (!remaining) {
+        if (get().focusedLogicalId === logicalId) {
+          lastFocusedLogicalId = logicalId;
+          set({ focusedLogicalId: null, drawerOpen: false });
+        }
+        asyncUnsubscribers.get(logicalId)?.();
+        asyncUnsubscribers.delete(logicalId);
+        asyncSubscribedTransportIds.delete(logicalId);
+        await checkAndSurfaceSiblingPrompt(hidDevice.productId, "disconnected");
+      } else {
+        const currentPrompt = get().pendingSiblingPrompt;
+        if (
+          currentPrompt &&
+          currentPrompt.family === logicalId &&
+          match &&
+          currentPrompt.siblingMode === match.mode
+        ) {
+          set({ pendingSiblingPrompt: null });
+        }
+        await refreshDeviceState(logicalId);
+        if (remaining.activeMode === "wireless") {
+          const rt = getOrCreateLogicalRuntime(logicalId);
+          if (!rt.battery || rt.battery.connectionState === "connected_sleeping") {
+            const timer = setTimeout(() => {
+              disconnectRetryTimers.delete(timer);
+              if (logicalManager.getLogicalDevice(logicalId)) {
+                void refreshDeviceState(logicalId);
+              }
+            }, 350);
+            disconnectRetryTimers.add(timer);
+          }
+        }
+      }
+    }
+
+    syncViewState();
   };
 
   return {
@@ -417,6 +805,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
     activeShadow: null,
     activeButtons: null,
     activeNovaStatus: DEFAULT_NOVA_STATUS,
+    pendingSiblingPrompt: null,
     statusMessage: "",
 
     setLocale: (locale) => set({ locale }),
@@ -425,6 +814,16 @@ export const useWebStore = create<WebAppState>((set, get) => {
 
     initStorageAndReconnect: async () => {
       await requestPersistentStorage();
+      if (isWebHidSupported() && !hotplugUnsubscribe) {
+        hotplugUnsubscribe = subscribeWebHidHotplug({
+          onConnect: (hidDevice) => {
+            void handleHotplugConnect(hidDevice);
+          },
+          onDisconnect: (hidDevice) => {
+            void handleHotplugDisconnect(hidDevice);
+          },
+        });
+      }
       const mocks =
         typeof window !== "undefined" ? window.__WEBGG_E2E_MOCKS__?.getTransports() : undefined;
       if (mocks && mocks.length > 0) {
@@ -434,19 +833,41 @@ export const useWebStore = create<WebAppState>((set, get) => {
         return;
       }
       await get().scanGrantedDevices();
+      if (heartbeatTimer === null) {
+        heartbeatTimer = setInterval(() => {
+          if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+            return;
+          }
+          if (heartbeatInFlight) {
+            return;
+          }
+          heartbeatInFlight = true;
+          void (async () => {
+            try {
+              for (const snap of logicalManager.listLogicalDevices()) {
+                if (snap.activeMode === "wireless" || snap.activeMode === "baseStation") {
+                  await refreshBatteryAndConnection(snap.logicalId);
+                }
+              }
+            } finally {
+              heartbeatInFlight = false;
+            }
+          })();
+        }, 10_000);
+      }
     },
 
     connectControlDevices: async () => {
       const hidDevices = await requestSteelSeriesDevice("control");
       for (const hid of hidDevices) {
-        await ingestTransport(new WebHidTransport(hid, "control"));
+        await ingestHidDevice(hid);
       }
     },
 
     connectAsyncChannel: async () => {
       const hidDevices = await requestSteelSeriesDevice("asyncEvent");
       for (const hid of hidDevices) {
-        await ingestTransport(new WebHidTransport(hid, "asyncEvent"));
+        await ingestHidDevice(hid);
       }
       syncViewState("0xFFC1 Olay Akışı bağlandı");
     },
@@ -454,7 +875,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
     connectNovaSyncChannel: async () => {
       const hidDevices = await requestSteelSeriesDevice("novaSync");
       for (const hid of hidDevices) {
-        await ingestTransport(new WebHidTransport(hid, "novaSync"));
+        await ingestHidDevice(hid);
       }
       syncViewState("Nova Pro 0xFF00 Sync bağlandı");
     },
@@ -470,16 +891,35 @@ export const useWebStore = create<WebAppState>((set, get) => {
       }
       const hidDevices = await getGrantedSteelSeriesDevices();
       for (const hid of hidDevices) {
-        const channel = detectBestChannelKind(hid.collections);
-        if (channel === "control") {
-          await ingestTransport(new WebHidTransport(hid, "control"));
-        }
+        await ingestHidDevice(hid);
       }
     },
 
     attachCustomTransport: async (transport) => {
+      if (transport instanceof WebHidTransport) {
+        await ingestHidDevice(transport.rawDevice);
+        return;
+      }
       await ingestTransport(transport);
     },
+
+    authorizeSiblingPid: async () => {
+      const prompt = get().pendingSiblingPrompt;
+      if (!prompt) return;
+      const hidDevices = await requestSteelSeriesDevice("control", prompt.siblingPid);
+      for (const hid of hidDevices) {
+        await ingestHidDevice(hid);
+      }
+      const snap = logicalManager.getLogicalDevice(prompt.family);
+      if (snap) {
+        set({ pendingSiblingPrompt: null, focusedLogicalId: prompt.family });
+        syncViewState();
+      } else if (hidDevices.length > 0) {
+        set({ pendingSiblingPrompt: null });
+      }
+    },
+
+    dismissSiblingPrompt: () => set({ pendingSiblingPrompt: null }),
 
     selectTransportMode: async (logicalId, mode) => {
       logicalManager.selectTransportMode(logicalId, mode);
@@ -487,11 +927,16 @@ export const useWebStore = create<WebAppState>((set, get) => {
     },
 
     openFocus: async (logicalId) => {
+      lastFocusedLogicalId = logicalId;
       set({ focusedLogicalId: logicalId });
+      syncViewState();
       await refreshDeviceState(logicalId);
     },
 
-    closeFocus: () => set({ focusedLogicalId: null, drawerOpen: false }),
+    closeFocus: () => {
+      lastFocusedLogicalId = null;
+      set({ focusedLogicalId: null, drawerOpen: false });
+    },
 
     openDrawer: async (open) => {
       const logs = open ? await localStore.listAuditEntries(200) : get().auditLogs;
@@ -906,12 +1351,33 @@ export const useWebStore = create<WebAppState>((set, get) => {
     },
 
     resetForTests: async (dbName) => {
+      hotplugUnsubscribe?.();
+      hotplugUnsubscribe = null;
+      if (heartbeatTimer !== null) {
+        clearInterval(heartbeatTimer);
+        heartbeatTimer = null;
+      }
+      heartbeatInFlight = false;
+      for (const timer of disconnectRetryTimers) {
+        clearTimeout(timer);
+      }
+      disconnectRetryTimers.clear();
+      for (const unsub of asyncUnsubscribers.values()) {
+        unsub();
+      }
+      asyncUnsubscribers.clear();
+      asyncSubscribedTransportIds.clear();
       for (const att of attachedRuntimes.values()) {
         att.demuxer.dispose();
       }
       attachedRuntimes.clear();
       asyncChannels.clear();
+      asyncTransportsByFamily.clear();
+      asyncChannelsByTransportId.clear();
+      transportIdToHid.clear();
+      hidChannelRuntimes = new WeakMap<HIDDevice, Map<HidChannelKind, string>>();
       logicalRuntimes.clear();
+      lastFocusedLogicalId = null;
       for (const dev of logicalManager.listLogicalDevices()) {
         for (const t of Object.values(dev.transportsByMode)) {
           if (t) logicalManager.detachTransport(t.id);
@@ -930,6 +1396,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
         canUndo: false,
         timeline: [],
         auditLogs: [],
+        pendingSiblingPrompt: null,
         statusMessage: "",
       });
     },

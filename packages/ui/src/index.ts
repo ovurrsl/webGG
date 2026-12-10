@@ -4,6 +4,9 @@ export {
   BentoOverviewGrid,
   DeviceFocusLayout,
   OnboardingHero,
+  type PendingSiblingBannerPayload,
+  SiblingCablePromptBanner,
+  type SiblingCablePromptBannerProps,
   UnsupportedBrowserView,
 } from "./chrome/ChromeViews.js";
 export {

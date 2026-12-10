@@ -84,7 +84,7 @@ export const ApexProIsoUkShowcase: StoryObj = {
   },
 };
 
-export const Aerox3ShadowStatePanel: StoryObj = {
+export const Aerox3HardwareReadPanel: StoryObj = {
   render: () => (
     <WebGGStage theme="dark" accent="cyan">
       <MouseControlPanel
@@ -98,14 +98,53 @@ export const Aerox3ShadowStatePanel: StoryObj = {
           rawStatus: 0,
           dockBatteryBars: null,
         }}
-        firstWriteConfirmed={false}
+        firstWriteConfirmed={true}
+        requiresFirstWriteConfirm={false}
+        allowVariableStages={true}
         minDpi={100}
         maxDpi={26000}
         supportedWirelessRatesHz={[4000, 2000, 1000, 500, 250, 125]}
         supportedWiredRatesHz={[1000, 500, 250, 125]}
+        dpiStages={DEFAULT_AEROX3_STAGES.slice(0, 4)}
+        activeDpiIndex={1}
+        pollingWirelessHz={4000}
+        pollingWiredHz={1000}
+        rgbZones={DEFAULT_AEROX3_RGB}
+        buttonSlots={null}
+        onConfirmFirstWrite={() => undefined}
+        onWriteDpiStages={() => undefined}
+        onWritePollingRate={() => undefined}
+        onWriteRgbZones={() => undefined}
+        onCommitFlash={() => undefined}
+      />
+    </WebGGStage>
+  ),
+};
+
+export const Aerox5ShadowStatePanel: StoryObj = {
+  render: () => (
+    <WebGGStage theme="dark" accent="cyan">
+      <MouseControlPanel
+        locale="tr"
+        displayName="Aerox 5 Wireless"
+        firmware={null}
+        battery={{
+          connectionState: "connected",
+          percent: 65,
+          isCharging: false,
+          rawStatus: 0,
+          dockBatteryBars: null,
+        }}
+        firstWriteConfirmed={false}
+        requiresFirstWriteConfirm={true}
+        allowVariableStages={false}
+        minDpi={100}
+        maxDpi={18000}
+        supportedWirelessRatesHz={[1000, 500, 250, 125]}
+        supportedWiredRatesHz={[1000, 500, 250, 125]}
         dpiStages={DEFAULT_AEROX3_STAGES}
         activeDpiIndex={2}
-        pollingWirelessHz={4000}
+        pollingWirelessHz={1000}
         pollingWiredHz={1000}
         rgbZones={DEFAULT_AEROX3_RGB}
         buttonSlots={null}
