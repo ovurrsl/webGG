@@ -1,6 +1,11 @@
+import { CSPProvider } from "@base-ui/react/csp-provider";
 import { type ConnectionMode, type Locale, translate } from "@webgg/core";
 import type { StreamingPolicyMode } from "@webgg/effects";
 import { type ReactNode, useEffect, useId, useRef } from "react";
+import { Badge } from "../components/ui/badge.js";
+import { Button } from "../components/ui/button.js";
+import { Card } from "../components/ui/card.js";
+import { cn } from "../lib/utils.js";
 import type { StudioQualityTier } from "../studio3d/types.js";
 import { LiquidGlassDefs } from "./LiquidGlassDefs.js";
 
@@ -36,8 +41,10 @@ export function WebGGStage({
       data-typo={typography}
       data-quality={quality}
     >
-      <LiquidGlassDefs />
-      <div className="max-w-7xl mx-auto space-y-5">{children}</div>
+      <CSPProvider disableStyleElements>
+        <LiquidGlassDefs />
+        <div className="max-w-7xl mx-auto space-y-5">{children}</div>
+      </CSPProvider>
     </div>
   );
 }
@@ -49,7 +56,7 @@ export function GlassCard({
   readonly children: ReactNode;
   readonly className?: string;
 }) {
-  return <section className={`webgg-glass-card p-4 sm:p-5 ${className}`}>{children}</section>;
+  return <Card className={className}>{children}</Card>;
 }
 
 export function StatusPill({
@@ -59,11 +66,7 @@ export function StatusPill({
   readonly tone?: StatusTone | undefined;
   readonly children: ReactNode;
 }) {
-  return (
-    <span className="webgg-pill" data-tone={tone}>
-      {children}
-    </span>
-  );
+  return <Badge variant={tone}>{children}</Badge>;
 }
 
 export interface RamDirtyBannerProps {
@@ -132,35 +135,30 @@ export function RamDirtyBanner({
         )}
 
         {onUndo && (
-          <button
-            type="button"
-            className="webgg-btn px-3 py-1.5"
+          <Button
+            size="default"
+            className="px-3 py-1.5"
             disabled={!canUndo || busy}
             onClick={onUndo}
           >
             {translate(locale, "web.undoStep")}
-          </button>
+          </Button>
         )}
 
         {dirty && (
           <>
-            <button
-              type="button"
-              className="webgg-btn px-3 py-1.5"
-              disabled={busy}
-              onClick={onRevert}
-            >
+            <Button size="default" className="px-3 py-1.5" disabled={busy} onClick={onRevert}>
               {translate(locale, "web.ramRevert")}
-            </button>
-            <button
-              type="button"
-              className="webgg-btn px-3.5 py-1.5"
+            </Button>
+            <Button
+              size="default"
+              className="px-3.5 py-1.5"
               data-variant="primary"
               disabled={busy}
               onClick={onCommitFlash}
             >
               {translate(locale, "web.ramCommitFlash", { slot: activeSlot })}
-            </button>
+            </Button>
           </>
         )}
       </div>
@@ -222,17 +220,12 @@ export function NativeConfirmDialog({
       </h2>
       <p className="webgg-muted text-sm">{body}</p>
       <div className="flex justify-end gap-2 pt-2">
-        <button type="button" className="webgg-btn px-3.5 py-2" onClick={onCancel}>
+        <Button size="lg" className="px-3.5 py-2 text-xs" onClick={onCancel}>
           {cancelLabel}
-        </button>
-        <button
-          type="button"
-          className="webgg-btn px-4 py-2"
-          data-variant="primary"
-          onClick={onApprove}
-        >
+        </Button>
+        <Button size="lg" className="px-4 py-2 text-xs" data-variant="primary" onClick={onApprove}>
           {approveLabel}
-        </button>
+        </Button>
       </div>
     </dialog>
   );
@@ -272,15 +265,15 @@ export function TransportSwitchPill({
 
   const pairButton =
     pairLabel && onPairSibling ? (
-      <button
-        type="button"
-        className="webgg-btn px-2 py-1"
+      <Button
+        size="xs"
+        className="px-2 py-1"
         aria-label={siblingAriaLabel}
         title={siblingAriaLabel}
         onClick={onPairSibling}
       >
         {pairLabel}
-      </button>
+      </Button>
     ) : null;
 
   if (availableModes.length <= 1) {
@@ -302,15 +295,15 @@ export function TransportSwitchPill({
         aria-label={translate(locale, "device.activeTransport")}
       >
         {availableModes.map((mode) => (
-          <button
+          <Button
             key={mode}
-            type="button"
-            className="webgg-btn px-2.5 py-1"
+            size="sm"
+            className="px-2.5 py-1"
             data-active={activeMode === mode ? "true" : "false"}
             onClick={() => onSelectMode(mode)}
           >
             {labelFor(mode)}
-          </button>
+          </Button>
         ))}
       </fieldset>
       {pairButton}
@@ -348,41 +341,41 @@ export function ThemeAndLocaleToolbar({
         className="inline-flex gap-1 border-0 p-0 m-0"
         aria-label={translate(locale, "app.languageToggle")}
       >
-        <button
-          type="button"
-          className="webgg-btn px-2.5 py-1"
+        <Button
+          size="sm"
+          className="px-2.5 py-1"
           data-active={locale === "tr" ? "true" : "false"}
           onClick={() => onLocaleChange("tr")}
         >
           TR
-        </button>
-        <button
-          type="button"
-          className="webgg-btn px-2.5 py-1"
+        </Button>
+        <Button
+          size="sm"
+          className="px-2.5 py-1"
           data-active={locale === "en" ? "true" : "false"}
           onClick={() => onLocaleChange("en")}
         >
           EN
-        </button>
+        </Button>
       </fieldset>
 
       <fieldset className="inline-flex gap-1 border-0 p-0 m-0" aria-label="Tema">
-        <button
-          type="button"
-          className="webgg-btn px-2.5 py-1"
+        <Button
+          size="sm"
+          className="px-2.5 py-1"
           data-active={theme === "dark" ? "true" : "false"}
           onClick={() => onThemeChange("dark")}
         >
           {translate(locale, "web.themeDark")}
-        </button>
-        <button
-          type="button"
-          className="webgg-btn px-2.5 py-1"
+        </Button>
+        <Button
+          size="sm"
+          className="px-2.5 py-1"
           data-active={theme === "light" ? "true" : "false"}
           onClick={() => onThemeChange("light")}
         >
           {translate(locale, "web.themeLight")}
-        </button>
+        </Button>
       </fieldset>
 
       <label className="inline-flex items-center gap-1.5">
@@ -431,7 +424,7 @@ export function StudioTabBar<T extends string = string>({
   const prefix = idPrefix ?? autoPrefix;
 
   return (
-    <div role="tablist" aria-label={ariaLabel} className="webgg-tablist">
+    <div role="tablist" aria-label={ariaLabel} className={cn("webgg-tablist")}>
       {tabs.map((tab, idx) => {
         const selected = tab.id === activeTab;
         return (
@@ -443,7 +436,7 @@ export function StudioTabBar<T extends string = string>({
             aria-selected={selected}
             aria-controls={`${prefix}-panel-${tab.id}`}
             tabIndex={selected ? 0 : -1}
-            className="webgg-tab"
+            className={cn("webgg-tab")}
             onClick={() => onChange(tab.id)}
             onKeyDown={(e) => {
               if (e.key === "ArrowRight") {
@@ -516,23 +509,23 @@ export function StreamingPolicyBar({
             aria-label={translate(locale, "web.streamPolicyLabel")}
           >
             {STREAMING_POLICIES.map((mode) => (
-              <button
+              <Button
                 key={mode}
-                type="button"
-                className="webgg-btn px-2.5 py-1"
+                size="sm"
+                className="px-2.5 py-1"
                 data-active={policy === mode ? "true" : "false"}
                 onClick={() => onChangePolicy(mode)}
               >
                 {streamPolicyLabel(locale, mode)}
-              </button>
+              </Button>
             ))}
           </fieldset>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            className="webgg-btn px-3 py-1.5"
+          <Button
+            size="default"
+            className="px-3 py-1.5"
             data-variant={streamingActive ? undefined : "primary"}
             data-active={streamingActive ? "true" : "false"}
             onClick={() => onToggleStreaming(!streamingActive)}
@@ -544,12 +537,12 @@ export function StreamingPolicyBar({
               : locale === "tr"
                 ? "Canlı Akışı Başlat"
                 : "Start Live Stream"}
-          </button>
+          </Button>
           {onReleaseToHardware && (
-            <button type="button" className="webgg-btn px-3 py-1.5" onClick={onReleaseToHardware}>
+            <Button size="default" className="px-3 py-1.5" onClick={onReleaseToHardware}>
               {releaseLabel ??
                 (locale === "tr" ? "Donanıma Bırak (0x62/0x4B)" : "Release to Hardware")}
-            </button>
+            </Button>
           )}
         </div>
       </div>

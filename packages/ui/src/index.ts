@@ -15,6 +15,35 @@ export {
   UnsupportedBrowserView,
 } from "./chrome/ChromeViews.js";
 export {
+  Alert,
+  AlertDescription,
+  type AlertProps,
+  AlertTitle,
+  alertVariants,
+} from "./components/ui/alert.js";
+export { Badge, type BadgeProps, badgeVariants } from "./components/ui/badge.js";
+export { Button, type ButtonProps, buttonVariants } from "./components/ui/button.js";
+export {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "./components/ui/card.js";
+export { Separator, type SeparatorProps } from "./components/ui/separator.js";
+export { Switch, type SwitchProps } from "./components/ui/switch.js";
+export {
+  Tabs,
+  TabsContent,
+  type TabsContentProps,
+  TabsList,
+  type TabsListProps,
+  type TabsProps,
+  TabsTrigger,
+  type TabsTriggerProps,
+} from "./components/ui/tabs.js";
+export {
   ApexAnalogAndOledPanel,
   type ApexAnalogAndOledPanelProps,
   type ApexStudioTabId,
@@ -59,6 +88,7 @@ export {
   Wave3StudioPreviewPanel,
   type Wave3StudioPreviewPanelProps,
 } from "./hardware/Wave3StudioPreviewPanel.js";
+export { cn } from "./lib/utils.js";
 export {
   GlassCard,
   NativeConfirmDialog,

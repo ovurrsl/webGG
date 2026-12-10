@@ -10,6 +10,8 @@ import {
 } from "@webgg/core";
 import type { StreamingPolicyMode } from "@webgg/effects";
 import { type ReactNode, useState } from "react";
+import { Button } from "../components/ui/button.js";
+import { Separator } from "../components/ui/separator.js";
 import {
   GlassCard,
   RamDirtyBanner,
@@ -43,22 +45,22 @@ export function UnsupportedBrowserView({
         <div className="flex items-center justify-between gap-2">
           <StatusPill tone="danger">WebHID Required</StatusPill>
           <div className="flex gap-1">
-            <button
-              type="button"
-              className="webgg-btn px-2.5 py-1"
+            <Button
+              size="sm"
+              className="px-2.5 py-1"
               data-active={locale === "tr" ? "true" : "false"}
               onClick={() => onLocaleChange("tr")}
             >
               TR
-            </button>
-            <button
-              type="button"
-              className="webgg-btn px-2.5 py-1"
+            </Button>
+            <Button
+              size="sm"
+              className="px-2.5 py-1"
               data-active={locale === "en" ? "true" : "false"}
               onClick={() => onLocaleChange("en")}
             >
               EN
-            </button>
+            </Button>
           </div>
         </div>
         <h1 className="text-xl font-bold">{translate(locale, "unsupported.title")}</h1>
@@ -121,17 +123,17 @@ export function SiblingCablePromptBanner({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          className="webgg-btn px-3.5 py-1.5"
+        <Button
+          size="default"
+          className="px-3.5 py-1.5"
           data-variant="primary"
           onClick={onAuthorize}
         >
           {actionLabel}
-        </button>
-        <button type="button" className="webgg-btn px-3 py-1.5" onClick={onDismiss}>
+        </Button>
+        <Button size="default" className="px-3 py-1.5" onClick={onDismiss}>
           {translate(locale, "web.cablePromptDismiss")}
-        </button>
+        </Button>
       </div>
     </section>
   );
@@ -218,26 +220,26 @@ export function OnboardingHero({
         </div>
 
         <div className="flex flex-wrap items-center justify-center gap-3">
-          <button
-            type="button"
-            className="webgg-btn px-5 py-2.5 text-sm"
+          <Button
+            size="lg"
+            className="px-5 py-2.5 text-sm"
             data-variant="primary"
             onClick={onConnectPrimary}
           >
             {translate(locale, "web.connectPrimary")}
-          </button>
-          <button type="button" className="webgg-btn px-4 py-2.5" onClick={onScanGranted}>
+          </Button>
+          <Button size="default" className="px-4 py-2.5" onClick={onScanGranted}>
             {translate(locale, "web.scanGranted")}
-          </button>
+          </Button>
           {onConnectAsync && (
-            <button type="button" className="webgg-btn px-3.5 py-2.5" onClick={onConnectAsync}>
+            <Button size="default" className="px-3.5 py-2.5" onClick={onConnectAsync}>
               {translate(locale, "web.syncAsync")}
-            </button>
+            </Button>
           )}
           {onConnectNovaSync && (
-            <button type="button" className="webgg-btn px-3.5 py-2.5" onClick={onConnectNovaSync}>
+            <Button size="default" className="px-3.5 py-2.5" onClick={onConnectNovaSync}>
               {translate(locale, "web.syncNova")}
-            </button>
+            </Button>
           )}
         </div>
 
@@ -359,22 +361,22 @@ function OverviewModeSwitcher({
       className="inline-flex items-center gap-1 border-0 p-0 m-0"
       aria-label={locale === "tr" ? "Görünüm Modu" : "View Mode"}
     >
-      <button
-        type="button"
-        className="webgg-btn px-2.5 py-1.5"
+      <Button
+        size="sm"
+        className="px-2.5 py-1.5"
         data-active={overviewMode === "desk" ? "true" : "false"}
         onClick={() => onChange("desk")}
       >
         {translate(locale, "web.viewDesk3d")}
-      </button>
-      <button
-        type="button"
-        className="webgg-btn px-2.5 py-1.5"
+      </Button>
+      <Button
+        size="sm"
+        className="px-2.5 py-1.5"
         data-active={overviewMode === "bento" ? "true" : "false"}
         onClick={() => onChange("bento")}
       >
         {translate(locale, "web.viewBento")}
-      </button>
+      </Button>
     </fieldset>
   );
 }
@@ -394,15 +396,15 @@ function StudioQualityPills({
       aria-label={locale === "tr" ? "3B Kalite" : "3D Quality"}
     >
       {QUALITY_TIERS.map((tier) => (
-        <button
+        <Button
           key={tier}
-          type="button"
-          className="webgg-btn px-2 py-1"
+          size="xs"
+          className="px-2 py-1"
           data-active={quality === tier ? "true" : "false"}
           onClick={() => onChange(tier)}
         >
           {qualityLabel(locale, tier)}
-        </button>
+        </Button>
       ))}
     </fieldset>
   );
@@ -511,15 +513,15 @@ export function ScenePresetsBar({
           aria-label={translate(locale, "web.scenePresetTitle")}
         >
           {SCENE_PRESETS.map((preset) => (
-            <button
+            <Button
               key={preset.id}
-              type="button"
-              className="webgg-btn px-3 py-1.5"
+              size="default"
+              className="px-3 py-1.5"
               data-active={activePreset === preset.id ? "true" : "false"}
               onClick={() => onApplyScenePreset(preset.id)}
             >
               {translate(locale, preset.labelKey)}
-            </button>
+            </Button>
           ))}
         </fieldset>
       </div>
@@ -641,15 +643,15 @@ export function DeskStageOverview({
           {onQualityChange && (
             <StudioQualityPills locale={locale} quality={quality} onChange={onQualityChange} />
           )}
-          <button type="button" className="webgg-btn px-3 py-1.5" onClick={onConnectPrimary}>
+          <Button size="default" className="px-3 py-1.5" onClick={onConnectPrimary}>
             {translate(locale, "web.connectPrimary")}
-          </button>
-          <button type="button" className="webgg-btn px-3 py-1.5" onClick={onScanGranted}>
+          </Button>
+          <Button size="default" className="px-3 py-1.5" onClick={onScanGranted}>
             {translate(locale, "web.scanGranted")}
-          </button>
-          <button type="button" className="webgg-btn px-3 py-1.5" onClick={onOpenDrawer}>
+          </Button>
+          <Button size="default" className="px-3 py-1.5" onClick={onOpenDrawer}>
             {translate(locale, "web.drawerToggle")}
-          </button>
+          </Button>
           <ThemeAndLocaleToolbar
             locale={locale}
             theme={theme}
@@ -841,15 +843,15 @@ export function BentoOverviewGrid({
           {onQualityChange && (
             <StudioQualityPills locale={locale} quality={quality} onChange={onQualityChange} />
           )}
-          <button type="button" className="webgg-btn px-3 py-1.5" onClick={onConnectPrimary}>
+          <Button size="default" className="px-3 py-1.5" onClick={onConnectPrimary}>
             {translate(locale, "web.connectPrimary")}
-          </button>
-          <button type="button" className="webgg-btn px-3 py-1.5" onClick={onScanGranted}>
+          </Button>
+          <Button size="default" className="px-3 py-1.5" onClick={onScanGranted}>
             {translate(locale, "web.scanGranted")}
-          </button>
-          <button type="button" className="webgg-btn px-3 py-1.5" onClick={onOpenDrawer}>
+          </Button>
+          <Button size="default" className="px-3 py-1.5" onClick={onOpenDrawer}>
             {translate(locale, "web.drawerToggle")}
-          </button>
+          </Button>
           <ThemeAndLocaleToolbar
             locale={locale}
             theme={theme}
@@ -885,7 +887,8 @@ export function BentoOverviewGrid({
           <GlassCard key={dev.logicalId} className="flex flex-col justify-between space-y-4">
             <DeviceStatusAndBatteryBlock locale={locale} dev={dev} />
 
-            <div className="space-y-3 pt-2 border-t border-current/10">
+            <Separator className="my-1" />
+            <div className="space-y-3 pt-1">
               <TransportSwitchPill
                 locale={locale}
                 activeMode={dev.activeMode}
@@ -897,22 +900,22 @@ export function BentoOverviewGrid({
               />
 
               <div className="flex gap-2">
-                <button
-                  type="button"
-                  className="webgg-btn flex-1 py-2"
+                <Button
+                  size="default"
+                  className="flex-1 py-2"
                   data-variant="primary"
                   onClick={() => onOpenFocus(dev.logicalId)}
                 >
                   {translate(locale, "web.openFocus")}
-                </button>
+                </Button>
                 {dev.queuedCount > 0 && (
-                  <button
-                    type="button"
-                    className="webgg-btn px-3 py-2"
+                  <Button
+                    size="default"
+                    className="px-3 py-2"
                     onClick={() => onFlushQueue(dev.logicalId)}
                   >
                     {translate(locale, "web.flushQueue")}
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
@@ -1006,9 +1009,9 @@ export function DeviceFocusLayout({
     <div className="space-y-4" data-quality={activeQuality}>
       <header className="webgg-glass-card px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex flex-wrap items-center gap-2.5">
-          <button type="button" className="webgg-btn px-3 py-1.5" onClick={onBackToBento}>
+          <Button size="default" className="px-3 py-1.5" onClick={onBackToBento}>
             ← {translate(locale, "web.navAllDevices")}
-          </button>
+          </Button>
           <span className="font-bold text-sm">{device.displayName}</span>
           <TransportSwitchPill
             locale={locale}
@@ -1039,9 +1042,9 @@ export function DeviceFocusLayout({
             )
           )}
           {device.queuedCount > 0 && (
-            <button type="button" className="webgg-btn px-2.5 py-1" onClick={onFlushQueue}>
+            <Button size="sm" className="px-2.5 py-1" onClick={onFlushQueue}>
               {translate(locale, "web.flushQueue")}
-            </button>
+            </Button>
           )}
           {lowBat && (
             <StatusPill tone="danger">{translate(locale, "web.lowBatteryAlert")}</StatusPill>
@@ -1049,9 +1052,9 @@ export function DeviceFocusLayout({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className="webgg-btn px-3 py-1.5" onClick={onOpenDrawer}>
+          <Button size="default" className="px-3 py-1.5" onClick={onOpenDrawer}>
             {translate(locale, "web.drawerToggle")}
-          </button>
+          </Button>
           <ThemeAndLocaleToolbar
             locale={locale}
             theme={theme}

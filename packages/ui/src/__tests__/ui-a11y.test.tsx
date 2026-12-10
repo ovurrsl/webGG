@@ -8,17 +8,34 @@ import {
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
   ApexAnalogAndOledPanel,
   AuditDiffUndoDrawer,
+  Badge,
   BentoOverviewGrid,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
   DeskStageOverview,
   DeviceFocusLayout,
   MouseControlPanel,
   NovaProControlPanel,
   OnboardingHero,
   QckPrismControlPanel,
+  Separator,
   SiblingCablePromptBanner,
   StreamingPolicyBar,
+  Switch,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
   TransportSwitchPill,
   UnsupportedBrowserView,
   Wave3StudioPreviewPanel,
@@ -870,5 +887,86 @@ describe("@webgg/ui WCAG AA accessibility & strict zero-inline-style CSP complia
       </WebGGStage>,
     );
     expect(screen.getByLabelText(/Kalkış Mesafesi \(LOD\)/i)).toBeTruthy();
+  });
+
+  it("renders strict-CSP shadcn/ui + Base UI components with 0 [style], 0 injected <style>, and 0 axe violations in Dark & Light modes", async () => {
+    const onSwitchChange = vi.fn();
+
+    for (const theme of ["dark", "light"] as const) {
+      const view = render(
+        <WebGGStage theme={theme} accent="cyan">
+          <Card>
+            <CardHeader>
+              <CardTitle>shadcn/ui Liquid Glass Foundation</CardTitle>
+              <CardDescription>Zero inline style CSP verification</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="default">Default</Button>
+                <Button variant="primary">Primary</Button>
+                <Button variant="secondary">Secondary</Button>
+                <Button variant="outline">Outline</Button>
+                <Button variant="ghost">Ghost</Button>
+                <Button variant="destructive">Destructive</Button>
+                <Button variant="glass">Glass</Button>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Badge variant="default">Default</Badge>
+                <Badge variant="ok">OK</Badge>
+                <Badge variant="warn">Warn</Badge>
+                <Badge variant="local">Local</Badge>
+                <Badge variant="danger">Danger</Badge>
+                <Badge variant="outline">Outline</Badge>
+              </div>
+              <Separator />
+              <div className="flex items-center gap-2">
+                <Switch
+                  aria-label="Hızlı Tetikleme Anahtarı"
+                  defaultChecked={false}
+                  onCheckedChange={onSwitchChange}
+                />
+                <span>Hızlı Tetikleme Anahtarı</span>
+              </div>
+              <Alert variant="warn">
+                <AlertTitle>RAM Önizleme</AlertTitle>
+                <AlertDescription>
+                  Kalıcı Flash kaydı için kullanıcı onayı gerekir.
+                </AlertDescription>
+              </Alert>
+              <Tabs defaultValue="cpi">
+                <TabsList aria-label="Donanım Modülleri">
+                  <TabsTrigger value="cpi">CPI</TabsTrigger>
+                  <TabsTrigger value="rgb">RGB</TabsTrigger>
+                </TabsList>
+                <TabsContent value="cpi">CPI Panel İçeriği</TabsContent>
+                <TabsContent value="rgb">RGB Panel İçeriği</TabsContent>
+              </Tabs>
+            </CardContent>
+            <CardFooter>
+              <Button variant="primary" size="sm">
+                Hazır
+              </Button>
+            </CardFooter>
+          </Card>
+        </WebGGStage>,
+      );
+
+      expect(view.container.querySelector("[style]")).toBeNull();
+      expect(document.head.querySelectorAll("style")).toHaveLength(0);
+      await runAxe(view.container);
+
+      const switchEl = screen.getByRole("switch", { name: /Hızlı Tetikleme Anahtarı/i });
+      expect(switchEl.getAttribute("aria-checked")).toBe("false");
+      fireEvent.click(switchEl);
+      expect(switchEl.getAttribute("aria-checked")).toBe("true");
+      expect(onSwitchChange).toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole("tab", { name: "RGB" }));
+      expect(screen.getByText("RGB Panel İçeriği")).toBeTruthy();
+
+      expect(view.container.querySelector("[style]")).toBeNull();
+      expect(document.head.querySelectorAll("style")).toHaveLength(0);
+      view.unmount();
+    }
   });
 });

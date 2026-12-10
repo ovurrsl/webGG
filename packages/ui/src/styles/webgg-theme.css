@@ -1,5 +1,31 @@
 @import "tailwindcss";
 
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
 :root {
   --in-oklab: ;
 }
@@ -39,6 +65,28 @@
   --status-danger: #fb7185;
   --webgg-motion-ms: 180ms;
 
+  /* shadcn/ui semantic bridge mapped dynamically to webGG dark/light + 6 WCAG AA accents */
+  --background: var(--webgg-bg);
+  --foreground: var(--webgg-fg);
+  --card: var(--webgg-glass);
+  --card-foreground: var(--webgg-fg);
+  --popover: var(--webgg-glass);
+  --popover-foreground: var(--webgg-fg);
+  --primary: var(--webgg-accent);
+  --primary-foreground: var(--webgg-accent-fg);
+  --secondary: var(--webgg-surface-alt);
+  --secondary-foreground: var(--webgg-fg);
+  --muted: var(--webgg-surface-alt);
+  --muted-foreground: var(--webgg-muted);
+  --accent: var(--webgg-surface-alt);
+  --accent-foreground: var(--webgg-fg);
+  --destructive: var(--status-danger);
+  --destructive-foreground: #0b0e14;
+  --border: var(--webgg-glass-border);
+  --input: var(--webgg-glass-border);
+  --ring: var(--status-local);
+  --radius: 0.75rem;
+
   color-scheme: only dark;
   min-height: 100vh;
   background:
@@ -75,6 +123,25 @@
   --status-warn: #b45309;
   --status-local: #0e7490;
   --status-danger: #be123c;
+  --background: var(--webgg-bg);
+  --foreground: var(--webgg-fg);
+  --card: var(--webgg-glass);
+  --card-foreground: var(--webgg-fg);
+  --popover: var(--webgg-glass);
+  --popover-foreground: var(--webgg-fg);
+  --primary: var(--webgg-accent);
+  --primary-foreground: var(--webgg-accent-fg);
+  --secondary: var(--webgg-surface-alt);
+  --secondary-foreground: var(--webgg-fg);
+  --muted: var(--webgg-surface-alt);
+  --muted-foreground: var(--webgg-muted);
+  --accent: var(--webgg-surface-alt);
+  --accent-foreground: var(--webgg-fg);
+  --destructive: var(--status-danger);
+  --destructive-foreground: #0b0e14;
+  --border: var(--webgg-glass-border);
+  --input: var(--webgg-glass-border);
+  --ring: var(--status-local);
   color-scheme: only light;
 }
 
@@ -731,4 +798,13 @@
   to {
     opacity: 1;
   }
+}
+
+/* Base UI CSPProvider disableStyleElements fallback class (zero runtime <style> tags) */
+.base-ui-disable-scrollbar {
+  scrollbar-width: none;
+}
+
+.base-ui-disable-scrollbar::-webkit-scrollbar {
+  display: none;
 }
