@@ -23,6 +23,7 @@ import {
   Wave3StudioPreviewPanel,
   WebGGStage,
 } from "../index.js";
+import { computeNeutralLensMapRgba } from "../primitives/LiquidGlassDefs.js";
 
 const SAMPLE_KEYS: readonly DecodedSchema19KeyState[] = Array.from({ length: 68 }, (_, idx) => ({
   physicalIndex: idx,
@@ -738,5 +739,34 @@ describe("@webgg/ui WCAG AA accessibility & strict zero-inline-style CSP complia
       await runAxe(focusStage.container);
       focusStage.unmount();
     }
+
+    // Verify L_4 Superellipse (Squircle) + Fresnel optical lens math:
+    // neutral center reading zone (128,128,128,255) & symmetric pure-neutral bevel bend (B === 128)
+    const width = 256;
+    const height = 96;
+    const rgba = computeNeutralLensMapRgba({
+      width,
+      height,
+      cornerRadiusPx: 16,
+      bezelPx: 16,
+      yAspectGain: 1.6,
+      superellipseExponent: 4,
+    });
+    const centerIdx = ((height >> 1) * width + (width >> 1)) * 4;
+    expect(Array.from(rgba.slice(centerIdx, centerIdx + 4))).toEqual([128, 128, 128, 255]);
+
+    const leftEdgeIdx = ((height >> 1) * width + 2) * 4;
+    const rightEdgeIdx = ((height >> 1) * width + (width - 3)) * 4;
+    expect(rgba[leftEdgeIdx]).toBeGreaterThan(128);
+    expect(rgba[rightEdgeIdx]).toBeLessThan(128);
+    expect(rgba[leftEdgeIdx + 2]).toBe(128);
+    expect(rgba[rightEdgeIdx + 2]).toBe(128);
+
+    const topEdgeIdx = (2 * width + (width >> 1)) * 4;
+    const bottomEdgeIdx = ((height - 3) * width + (width >> 1)) * 4;
+    expect(rgba[topEdgeIdx + 1]).toBeGreaterThan(128);
+    expect(rgba[bottomEdgeIdx + 1]).toBeLessThan(128);
+    expect(rgba[topEdgeIdx + 2]).toBe(128);
+    expect(rgba[bottomEdgeIdx + 2]).toBe(128);
   });
 });

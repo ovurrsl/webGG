@@ -11,6 +11,7 @@ export interface NeutralLensMapOptions {
   readonly cornerRadiusPx: number;
   readonly bezelPx: number;
   readonly yAspectGain: number;
+  readonly superellipseExponent?: number | undefined;
 }
 
 const PNG_SIGNATURE = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -156,12 +157,13 @@ function clampByte(v: number): number {
 }
 
 /**
- * Computes a neutral rounded-rectangle SDF meniscus displacement map.
- * Red encodes X displacement, Green encodes Y displacement, Blue is neutral 128.
- * Center interior pixels (`distInward >= bezelPx`) remain neutral (128, 128) for razor-sharp UI text.
+ * Computes raw RGBA pixels for an Apple HIG L_p Superellipse (Squircle) + Fresnel meniscus displacement map.
+ * Red encodes X displacement, Green encodes Y displacement, Blue is neutral 128 (zero chromatic dispersion).
+ * Center interior pixels (`distInward >= bezelPx`) remain strictly neutral (128, 128, 128, 255) for razor-sharp UI text.
  */
-export function buildNeutralLensMapDataUri(options: NeutralLensMapOptions): string {
+export function computeNeutralLensMapRgba(options: NeutralLensMapOptions): Uint8Array {
   const { width, height, cornerRadiusPx, bezelPx, yAspectGain } = options;
+  const p = Math.max(2, options.superellipseExponent ?? 4);
   const halfW = width / 2;
   const halfH = height / 2;
   const innerHalfW = Math.max(1, halfW - cornerRadiusPx);
@@ -181,7 +183,10 @@ export function buildNeutralLensMapDataUri(options: NeutralLensMapOptions): stri
 
       const mx = Math.max(qx, 0);
       const my = Math.max(qy, 0);
-      const outsideDist = Math.hypot(mx, my) + Math.min(Math.max(qx, qy), 0) - cornerRadiusPx;
+      const inCorner = mx > 0 || my > 0;
+      const outsideDist = inCorner
+        ? (mx ** p + my ** p) ** (1 / p) - cornerRadiusPx
+        : Math.max(qx, qy) - cornerRadiusPx;
       const distInward = -outsideDist;
 
       const idx = (py * width + px) * 4;
@@ -195,10 +200,12 @@ export function buildNeutralLensMapDataUri(options: NeutralLensMapOptions): stri
 
       let nx = 0;
       let ny = 0;
-      if (mx > 0 || my > 0) {
-        const len = Math.hypot(mx, my) || 1;
-        nx = (signX * mx) / len;
-        ny = (signY * my) / len;
+      if (inCorner) {
+        const gx = signX * mx ** (p - 1);
+        const gy = signY * my ** (p - 1);
+        const len = Math.hypot(gx, gy) || 1;
+        nx = gx / len;
+        ny = gy / len;
       } else if (qx >= qy) {
         nx = signX;
       } else {
@@ -206,7 +213,9 @@ export function buildNeutralLensMapDataUri(options: NeutralLensMapOptions): stri
       }
 
       const t = Math.min(1, Math.max(0, 1 - distInward / bezelPx));
-      const mag = t * t * (3 - 2 * t);
+      const convex = 1 - Math.sqrt(Math.max(0, 1 - t * t));
+      const fresnel = 0.04 + 0.96 * t ** 3.2;
+      const mag = 0.72 * convex + 0.28 * fresnel;
 
       rgba[idx] = clampByte(128 - nx * mag * 127);
       rgba[idx + 1] = clampByte(128 - ny * Math.min(1, mag * yAspectGain) * 127);
@@ -215,7 +224,15 @@ export function buildNeutralLensMapDataUri(options: NeutralLensMapOptions): stri
     }
   }
 
-  const pngBytes = encodeRgbaPng(width, height, rgba);
+  return rgba;
+}
+
+/**
+ * Generates an uncompressed RGBA PNG data URI from a Superellipse + Fresnel lens map.
+ */
+export function buildNeutralLensMapDataUri(options: NeutralLensMapOptions): string {
+  const rgba = computeNeutralLensMapRgba(options);
+  const pngBytes = encodeRgbaPng(options.width, options.height, rgba);
   return `data:image/png;base64,${uint8ToBase64(pngBytes)}`;
 }
 
@@ -223,16 +240,18 @@ const HUD_LENS_DATA_URI = buildNeutralLensMapDataUri({
   width: 256,
   height: 48,
   cornerRadiusPx: 14,
-  bezelPx: 13,
+  bezelPx: 14,
   yAspectGain: 2.2,
+  superellipseExponent: 4,
 });
 
 const DOCK_LENS_DATA_URI = buildNeutralLensMapDataUri({
   width: 256,
   height: 96,
   cornerRadiusPx: 16,
-  bezelPx: 15,
+  bezelPx: 16,
   yAspectGain: 1.6,
+  superellipseExponent: 4,
 });
 
 export function LiquidGlassDefs() {

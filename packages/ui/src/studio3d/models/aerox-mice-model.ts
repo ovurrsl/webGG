@@ -203,10 +203,14 @@ export function createAeroxMouseModel(
     shellGeom.computeVertexNormals();
   }
 
-  const shellMat = new THREE.MeshStandardMaterial({
+  const shellMat = new THREE.MeshPhysicalMaterial({
     color: 0x181c26,
     roughness: 0.48,
     metalness: 0.14,
+    ior: 1.48,
+    reflectivity: 0.25,
+    clearcoat: 0.08,
+    clearcoatRoughness: 0.55,
     alphaMap: honeycombAlpha,
     bumpMap: honeycombBump,
     bumpScale: 0.015,
@@ -217,6 +221,7 @@ export function createAeroxMouseModel(
   });
 
   const shellMesh = new THREE.Mesh(shellGeom, shellMat);
+  shellMesh.name = "aerox-shell";
   shellMesh.position.set(0, 0.24, 0);
   group.add(shellMesh);
 
@@ -331,6 +336,7 @@ export function createAeroxMouseModel(
 
   enableShadowSubtree(group, true, true);
   const tmpColor = new THREE.Color();
+  let lastXray: boolean | null = null;
 
   return {
     group,
@@ -349,20 +355,35 @@ export function createAeroxMouseModel(
         }
       }
 
-      // Translucent X-Ray cutaway toggle
+      // Translucent Fresnel polycarbonate X-Ray cutaway toggle (update only on state change)
       const isXray = ctx.cameraPreset === "xray";
-      if (isXray) {
-        shellMat.transparent = true;
-        shellMat.opacity = 0.26;
-        shellMat.alphaTest = 0.05;
-        shellMat.depthWrite = false;
-      } else {
-        shellMat.transparent = false;
-        shellMat.opacity = 1;
-        shellMat.alphaTest = 0.45;
-        shellMat.depthWrite = true;
+      if (isXray !== lastXray) {
+        lastXray = isXray;
+        if (isXray) {
+          shellMat.transparent = true;
+          shellMat.opacity = 0.24;
+          shellMat.roughness = 0.18;
+          shellMat.ior = 1.54;
+          shellMat.reflectivity = 0.65;
+          shellMat.specularIntensity = 0.9;
+          shellMat.clearcoat = 0.75;
+          shellMat.clearcoatRoughness = 0.12;
+          shellMat.alphaTest = 0.05;
+          shellMat.depthWrite = false;
+        } else {
+          shellMat.transparent = false;
+          shellMat.opacity = 1;
+          shellMat.roughness = 0.48;
+          shellMat.ior = 1.48;
+          shellMat.reflectivity = 0.25;
+          shellMat.specularIntensity = 1.0;
+          shellMat.clearcoat = 0.08;
+          shellMat.clearcoatRoughness = 0.55;
+          shellMat.alphaTest = 0.45;
+          shellMat.depthWrite = true;
+        }
+        shellMat.needsUpdate = true;
       }
-      shellMat.needsUpdate = true;
 
       // Live battery percentage color on internal pouch
       const pct = ctx.mouseState?.batteryPercent ?? ctx.device?.batteryPercent ?? 85;

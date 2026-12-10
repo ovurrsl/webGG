@@ -102,13 +102,16 @@ Real-world multi-peripheral Windows testing revealed four key edge cases address
 
 ---
 
-## 5. Clean-Room Neutral Apple Crystal Liquid Glass Surface Engine
+## 5. Clean-Room Neutral Apple Crystal Liquid Glass Surface Engine (Apple HIG + Squircle Fresnel)
 
 - **Zero External Packages & Strict CSP Compliance:**
-  - `packages/ui/src/primitives/LiquidGlassDefs.tsx` synthesizes deterministic, uncompressed RGBA PNG rounded-rect SDF meniscus displacement maps (`HUD_LENS_DATA_URI` & `DOCK_LENS_DATA_URI`) purely in TypeScript memory without calling `<canvas>` (so headless tests with `getContext() === null` pass) and without emitting any `style=` attribute (`img-src 'self' data: blob:` + `style-src 'self'`).
+  - `packages/ui/src/primitives/LiquidGlassDefs.tsx` synthesizes deterministic, uncompressed RGBA PNG **$L_4$ Superellipse (Squircle) + Schlick-Fresnel** meniscus displacement maps (`computeNeutralLensMapRgba`, `HUD_LENS_DATA_URI`, `DOCK_LENS_DATA_URI`) purely in TypeScript memory without calling `<canvas>` (so headless tests with `getContext() === null` pass) and without emitting any `style=` attribute (`img-src 'self' data: blob:` + `style-src 'self'`).
   - `WebGGStage` mounts `<LiquidGlassDefs />` (styled via `.webgg-liquid-svg-defs` in `packages/ui/src/styles/webgg-theme.css`) so `#webgg-liquid-refract-hud` and `#webgg-liquid-refract-dock` are always present across `apps/web`, `apps/lab`, and Storybook.
-- **Neutral Optical Refraction & Double-Bevel Crystal Surfaces:**
-  - **3D HUD & Dock (`.webgg-3d-hud-top`, `.webgg-3d-hud-bottom`, `.webgg-3d-dock`):** Apply Chromium hardware-accelerated `backdrop-filter: url(#webgg-liquid-refract-*) blur(...) saturate(155%)` with pure geometric SDF edge refraction (~18px equivalent outer bezel meniscus bend, zero RGB chromatic split, zero center distortion) and neutral white/silver double-bevel specular rim lighting.
-  - **`GlassCard` Panels & Headers (`.webgg-glass-card`):** Apply permanent neutral Apple-crystal frosted glass (`backdrop-filter: blur(18px) saturate(150%)`, `--in-oklab` interpolated top surface sheen, and double-bevel `inset` crystal rim highlights) with zero accent-color tinting.
-- **Automatic `Eko` & Reduced-Motion GPU Protection:**
-  - When `data-quality="eco"`, `data-motion="reduced"`, or `@media (prefers-reduced-motion: reduce)` is active, SVG `url(#webgg-liquid-refract-*)` displacement automatically falls back to lightweight `backdrop-filter: blur(8px)` on 3D HUD/Dock elements and `blur(10px)` on `.webgg-glass-card` while preserving crisp CSS crystal bevel borders at zero shader overhead.
+- **Apple HIG Navigation vs. Content Separation & Concentric Radii:**
+  - **Floating 3D HUD & Dock (`.webgg-3d-hud-top`, `.webgg-3d-hud-bottom`, `.webgg-3d-dock`):** Apply Chromium hardware-accelerated `backdrop-filter: url(#webgg-liquid-refract-*) blur(...)` with pure $L_4$ Squircle SDF edge refraction (zero RGB chromatic dispersion, zero interior reading-zone distortion), neutral white/silver multi-edge specular catchlights (`--webgg-crystal-rim-top`, `--webgg-crystal-rim-side`, `--webgg-crystal-rim-bottom`), concentric radii (`20px` outer stage/dock -> `14px` floating HUD -> capsule pill buttons), and progressive `@supports (corner-shape: squircle)` geometry.
+  - **`GlassCard` Panels & Headers (`.webgg-glass-card`):** Apply high-legibility Neutral Apple Crystal (`blur(20px) saturate(155%)`, `--in-oklab` interpolated top sheen, and multi-edge neutral bevel highlights) with zero displacement noise over interactive forms/tables, paired with capsule `.webgg-tablist` / `.webgg-tab` controls and subtle tactile press feedback (`scale(0.98)`).
+- **3D X-Ray Fresnel Polycarbonate Cutaway Materials:**
+  - `omnipoint-xray-housing` (`apex-pro-gen3-model.ts`), `aerox-shell` (`aerox-mice-model.ts`), and `nova-left-earcup-shell` (`nova-pro-and-wave3-models.ts`) use `THREE.MeshPhysicalMaterial` (`ior: 1.54–1.58`, `clearcoat: 0.72–0.78`, gated on `isXray !== lastXray` to prevent per-frame shader re-validation).
+- **Apple HIG Accessibility & GPU Fallbacks:**
+  - `data-quality="eco"`, `data-motion="reduced"`, and `@media (prefers-reduced-motion: reduce)` step down to lightweight `blur(8px)` / `blur(10px)` without SVG displacement overhead.
+  - `@media (prefers-reduced-transparency: reduce)` switches glass layers to high-opacity solid neutral surfaces (`backdrop-filter: none`), and `@media (prefers-contrast: more)` reinforces border and rim contrast.

@@ -20,11 +20,14 @@
   --webgg-liquid-dock-bg: rgba(16, 22, 34, 0.56);
   --webgg-glass-border: rgba(255, 255, 255, 0.14);
   --webgg-crystal-rim-top: rgba(255, 255, 255, 0.28);
+  --webgg-crystal-rim-side: rgba(255, 255, 255, 0.12);
   --webgg-crystal-rim-bottom: rgba(255, 255, 255, 0.08);
   --webgg-crystal-inner-ring: rgba(255, 255, 255, 0.06);
   --webgg-crystal-sheen-top: rgba(255, 255, 255, 0.075);
   --webgg-crystal-sheen-mid: rgba(255, 255, 255, 0.015);
   --webgg-crystal-shadow: rgba(2, 6, 14, 0.44);
+  --webgg-hud-backdrop-tail: saturate(165%) brightness(1.04);
+  --webgg-dock-backdrop-tail: saturate(160%) brightness(1.03);
   --webgg-surface-alt: rgba(15, 23, 42, 0.65);
   --webgg-accent: #ff6b2b;
   --webgg-accent-fg: #0b0e14;
@@ -58,11 +61,14 @@
   --webgg-liquid-dock-bg: rgba(255, 255, 255, 0.66);
   --webgg-glass-border: rgba(15, 23, 42, 0.13);
   --webgg-crystal-rim-top: rgba(255, 255, 255, 0.92);
+  --webgg-crystal-rim-side: rgba(255, 255, 255, 0.72);
   --webgg-crystal-rim-bottom: rgba(15, 23, 42, 0.07);
   --webgg-crystal-inner-ring: rgba(255, 255, 255, 0.55);
   --webgg-crystal-sheen-top: rgba(255, 255, 255, 0.52);
   --webgg-crystal-sheen-mid: rgba(255, 255, 255, 0.1);
   --webgg-crystal-shadow: rgba(15, 23, 42, 0.1);
+  --webgg-hud-backdrop-tail: saturate(160%) brightness(1.02);
+  --webgg-dock-backdrop-tail: saturate(155%) brightness(1.01);
   --webgg-surface-alt: rgba(241, 245, 249, 0.88);
   --webgg-glow2-rgb: 14, 116, 144;
   --status-ok: #047857;
@@ -170,12 +176,14 @@
     var(--webgg-crystal-sheen-mid) 38%,
     transparent 72%
   );
-  -webkit-backdrop-filter: blur(18px) saturate(150%);
-  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(155%);
+  backdrop-filter: blur(20px) saturate(155%);
   border: 1px solid var(--webgg-glass-border);
-  border-radius: 1rem;
+  border-radius: 1.25rem;
   box-shadow:
     inset 0 1px 0 0 var(--webgg-crystal-rim-top),
+    inset 1px 0 0 0 var(--webgg-crystal-rim-side),
+    inset -1px 0 0 0 var(--webgg-crystal-rim-side),
     inset 0 -1px 0 0 var(--webgg-crystal-rim-bottom),
     inset 0 0 0 1px var(--webgg-crystal-inner-ring),
     0 12px 32px -12px var(--webgg-crystal-shadow);
@@ -205,6 +213,11 @@
   cursor: not-allowed;
 }
 
+.webgg-3d-hud-top .webgg-btn,
+.webgg-3d-hud-bottom .webgg-btn {
+  border-radius: 9999px;
+}
+
 .webgg-btn:focus-visible {
   outline: 2px solid var(--status-local);
   outline-offset: 2px;
@@ -212,6 +225,11 @@
 
 .webgg-btn:hover:not(:disabled) {
   border-color: var(--webgg-accent);
+  box-shadow: inset 0 1px 0 0 var(--webgg-crystal-rim-top);
+}
+
+.webgg-btn:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
 .webgg-btn[data-variant="primary"],
@@ -219,6 +237,7 @@
   background: var(--webgg-accent);
   color: var(--webgg-accent-fg);
   border-color: var(--webgg-accent);
+  box-shadow: inset 0 1px 0 0 var(--webgg-crystal-rim-top);
 }
 
 .webgg-stage input:focus-visible,
@@ -340,24 +359,27 @@
 .webgg-tablist {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.375rem;
-  padding: 0.375rem;
-  border-radius: 0.875rem;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 9999px;
   background: var(--webgg-surface-alt);
   border: 1px solid var(--webgg-glass-border);
+  box-shadow:
+    inset 0 1px 0 0 var(--webgg-crystal-inner-ring),
+    inset 0 -1px 0 0 var(--webgg-crystal-rim-bottom);
 }
 
 .webgg-tab {
   background: transparent;
   color: var(--webgg-muted);
   border: 1px solid transparent;
-  border-radius: 0.625rem;
-  padding: 0.4375rem 0.875rem;
+  border-radius: 9999px;
+  padding: 0.4375rem 0.9375rem;
   font-size: 12px;
   line-height: 16px;
   font-weight: 600;
   cursor: pointer;
-  transition-property: background-color, color, border-color;
+  transition-property: background-color, color, border-color, transform, box-shadow;
   transition-duration: var(--webgg-motion-ms);
   transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -370,12 +392,18 @@
 .webgg-tab:hover:not(:disabled) {
   color: var(--webgg-fg);
   border-color: var(--webgg-glass-border);
+  box-shadow: inset 0 1px 0 0 var(--webgg-crystal-rim-top);
+}
+
+.webgg-tab:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
 .webgg-tab[aria-selected="true"] {
   background: var(--webgg-accent);
   color: var(--webgg-accent-fg);
   border-color: var(--webgg-accent);
+  box-shadow: inset 0 1px 0 0 var(--webgg-crystal-rim-top);
 }
 
 .webgg-inline-alert {
@@ -478,7 +506,7 @@
   contain-intrinsic-size: auto 384px;
   background: var(--webgg-surface-alt);
   border: 1px solid var(--webgg-glass-border);
-  border-radius: 1rem;
+  border-radius: 1.25rem;
 }
 
 .webgg-3d-studio.webgg-3d-studio-desk {
@@ -522,11 +550,13 @@
     var(--webgg-crystal-sheen-top) 0%,
     transparent 65%
   );
-  -webkit-backdrop-filter: blur(12px) saturate(155%);
-  backdrop-filter: url(#webgg-liquid-refract-hud) blur(10px) saturate(155%);
+  -webkit-backdrop-filter: blur(12px) var(--webgg-hud-backdrop-tail);
+  backdrop-filter: url(#webgg-liquid-refract-hud) blur(10px) var(--webgg-hud-backdrop-tail);
   border: 1px solid var(--webgg-glass-border);
   box-shadow:
     inset 0 1px 0 0 var(--webgg-crystal-rim-top),
+    inset 1px 0 0 0 var(--webgg-crystal-rim-side),
+    inset -1px 0 0 0 var(--webgg-crystal-rim-side),
     inset 0 -1px 0 0 var(--webgg-crystal-rim-bottom),
     inset 0 0 0 1px var(--webgg-crystal-inner-ring),
     0 10px 28px -10px var(--webgg-crystal-shadow);
@@ -552,11 +582,13 @@
     var(--webgg-crystal-sheen-top) 0%,
     transparent 65%
   );
-  -webkit-backdrop-filter: blur(12px) saturate(155%);
-  backdrop-filter: url(#webgg-liquid-refract-hud) blur(10px) saturate(155%);
+  -webkit-backdrop-filter: blur(12px) var(--webgg-hud-backdrop-tail);
+  backdrop-filter: url(#webgg-liquid-refract-hud) blur(10px) var(--webgg-hud-backdrop-tail);
   border: 1px solid var(--webgg-glass-border);
   box-shadow:
     inset 0 1px 0 0 var(--webgg-crystal-rim-top),
+    inset 1px 0 0 0 var(--webgg-crystal-rim-side),
+    inset -1px 0 0 0 var(--webgg-crystal-rim-side),
     inset 0 -1px 0 0 var(--webgg-crystal-rim-bottom),
     inset 0 0 0 1px var(--webgg-crystal-inner-ring),
     0 10px 28px -10px var(--webgg-crystal-shadow);
@@ -579,16 +611,28 @@
     var(--webgg-crystal-sheen-mid) 42%,
     transparent 78%
   );
-  -webkit-backdrop-filter: blur(16px) saturate(155%);
-  backdrop-filter: url(#webgg-liquid-refract-dock) blur(14px) saturate(155%);
+  -webkit-backdrop-filter: blur(16px) var(--webgg-dock-backdrop-tail);
+  backdrop-filter: url(#webgg-liquid-refract-dock) blur(14px) var(--webgg-dock-backdrop-tail);
   border: 1px solid var(--webgg-glass-border);
-  border-radius: 1rem;
+  border-radius: 1.25rem;
   box-shadow:
     inset 0 1px 0 0 var(--webgg-crystal-rim-top),
+    inset 1px 0 0 0 var(--webgg-crystal-rim-side),
+    inset -1px 0 0 0 var(--webgg-crystal-rim-side),
     inset 0 -1px 0 0 var(--webgg-crystal-rim-bottom),
     inset 0 0 0 1px var(--webgg-crystal-inner-ring),
     0 14px 34px -12px var(--webgg-crystal-shadow);
   padding: 0.875rem;
+}
+
+@supports (corner-shape: squircle) {
+  .webgg-glass-card,
+  .webgg-3d-studio,
+  .webgg-3d-dock,
+  .webgg-3d-hud-top,
+  .webgg-3d-hud-bottom {
+    corner-shape: squircle;
+  }
 }
 
 [data-quality="eco"] .webgg-glass-card,
@@ -618,6 +662,46 @@
   .webgg-3d-dock {
     -webkit-backdrop-filter: blur(8px);
     backdrop-filter: blur(8px);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .webgg-stage {
+    --webgg-glass: rgba(15, 20, 30, 0.96);
+    --webgg-liquid-hud-bg: rgba(15, 20, 30, 0.96);
+    --webgg-liquid-dock-bg: rgba(15, 20, 30, 0.96);
+  }
+
+  .webgg-stage[data-theme="light"] {
+    --webgg-glass: rgba(255, 255, 255, 0.97);
+    --webgg-liquid-hud-bg: rgba(255, 255, 255, 0.97);
+    --webgg-liquid-dock-bg: rgba(255, 255, 255, 0.97);
+  }
+
+  .webgg-glass-card,
+  .webgg-3d-hud-top,
+  .webgg-3d-hud-bottom,
+  .webgg-3d-dock {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .webgg-stage {
+    --webgg-glass: rgba(12, 16, 24, 0.88);
+    --webgg-liquid-hud-bg: rgba(12, 16, 24, 0.88);
+    --webgg-liquid-dock-bg: rgba(12, 16, 24, 0.9);
+    --webgg-glass-border: rgba(255, 255, 255, 0.42);
+    --webgg-crystal-rim-top: rgba(255, 255, 255, 0.58);
+  }
+
+  .webgg-stage[data-theme="light"] {
+    --webgg-glass: rgba(255, 255, 255, 0.92);
+    --webgg-liquid-hud-bg: rgba(255, 255, 255, 0.92);
+    --webgg-liquid-dock-bg: rgba(255, 255, 255, 0.94);
+    --webgg-glass-border: rgba(15, 23, 42, 0.42);
+    --webgg-crystal-rim-bottom: rgba(15, 23, 42, 0.28);
   }
 }
 

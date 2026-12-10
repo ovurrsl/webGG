@@ -433,6 +433,15 @@ describe("Heavy 3D Hardware Studio (studio3d)", () => {
     };
     apex.update(ctx);
 
+    const apexHousing = apex.group.getObjectByName("omnipoint-xray-housing") as
+      | THREE.Mesh
+      | undefined;
+    expect(apexHousing).toBeDefined();
+    expect(apexHousing?.material).toBeInstanceOf(THREE.MeshPhysicalMaterial);
+    const apexHousingMat = apexHousing?.material as THREE.MeshPhysicalMaterial;
+    expect(apexHousingMat.ior).toBeGreaterThanOrEqual(1.5);
+    expect(apexHousingMat.clearcoat).toBeGreaterThanOrEqual(0.7);
+
     // Simulate raycast click + Shift+click on analog key 'D'
     const dKeyMesh = apex.interactiveTargets.find((t) => t.userData.keyId === "D");
     expect(dKeyMesh).toBeDefined();
@@ -455,6 +464,11 @@ describe("Heavy 3D Hardware Studio (studio3d)", () => {
       accent: "amber",
       mouseState: { rgbZones: DEFAULT_AEROX3_RGB, batteryPercent: 18 },
     });
+    const aerox3Shell = aerox3.group.getObjectByName("aerox-shell") as THREE.Mesh | undefined;
+    expect(aerox3Shell?.material).toBeInstanceOf(THREE.MeshPhysicalMaterial);
+    expect((aerox3Shell?.material as THREE.MeshPhysicalMaterial | undefined)?.transparent).toBe(
+      false,
+    );
     aerox3.dispose();
 
     const aerox5 = createAeroxMouseModel("mouse-aerox5-wireless");
@@ -465,6 +479,12 @@ describe("Heavy 3D Hardware Studio (studio3d)", () => {
       accent: "emerald",
       mouseState: { rgbZones: DEFAULT_AEROX3_RGB, batteryPercent: 90 },
     });
+    const aerox5Shell = aerox5.group.getObjectByName("aerox-shell") as THREE.Mesh | undefined;
+    expect(aerox5Shell?.material).toBeInstanceOf(THREE.MeshPhysicalMaterial);
+    const aerox5ShellMat = aerox5Shell?.material as THREE.MeshPhysicalMaterial;
+    expect(aerox5ShellMat.transparent).toBe(true);
+    expect(aerox5ShellMat.ior).toBeGreaterThanOrEqual(1.5);
+    expect(aerox5ShellMat.clearcoat).toBeGreaterThanOrEqual(0.7);
     aerox5.dispose();
 
     const nova = createNovaProModel();
@@ -492,6 +512,14 @@ describe("Heavy 3D Hardware Studio (studio3d)", () => {
         },
       },
     });
+    const novaShell = nova.group.getObjectByName("nova-left-earcup-shell") as
+      | THREE.Mesh
+      | undefined;
+    expect(novaShell?.material).toBeInstanceOf(THREE.MeshPhysicalMaterial);
+    const novaShellMat = novaShell?.material as THREE.MeshPhysicalMaterial;
+    expect(novaShellMat.transparent).toBe(true);
+    expect(novaShellMat.ior).toBeGreaterThanOrEqual(1.5);
+    expect(novaShellMat.clearcoat).toBeGreaterThanOrEqual(0.7);
     nova.dispose();
 
     const arena = createArena9Model();

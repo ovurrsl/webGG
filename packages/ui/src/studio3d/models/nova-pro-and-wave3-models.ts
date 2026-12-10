@@ -16,7 +16,7 @@ import {
 
 function createHeadsetStandAndArc(): {
   readonly headsetGroup: THREE.Group;
-  readonly leftCupShellMat: THREE.MeshStandardMaterial;
+  readonly leftCupShellMat: THREE.MeshPhysicalMaterial;
   readonly leftPlateMat: THREE.MeshStandardMaterial;
   readonly micMuteLedMat: THREE.MeshStandardMaterial;
   readonly driverCoil: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
@@ -41,10 +41,14 @@ function createHeadsetStandAndArc(): {
     roughness: 0.52,
     metalness: 0.14,
   });
-  const leftCupShellMat = new THREE.MeshStandardMaterial({
+  const leftCupShellMat = new THREE.MeshPhysicalMaterial({
     color: 0x161a23,
     roughness: 0.45,
     metalness: 0.18,
+    ior: 1.48,
+    reflectivity: 0.25,
+    clearcoat: 0.08,
+    clearcoatRoughness: 0.5,
     transparent: false,
     opacity: 1,
   });
@@ -97,6 +101,9 @@ function createHeadsetStandAndArc(): {
       new THREE.CylinderGeometry(0.24, 0.26, 0.16, 32),
       side === -1 ? leftCupShellMat : earcupMat,
     );
+    if (side === -1) {
+      shell.name = "nova-left-earcup-shell";
+    }
     shell.rotation.z = Math.PI / 2;
     cupRoot.add(shell);
 
@@ -260,6 +267,7 @@ export function createNovaProModel(options?: {
 
   let lastStatusKey = "";
   let lastCustomOledRef: Uint8Array | null | undefined;
+  let lastXray: boolean | null = null;
 
   return {
     group,
@@ -291,15 +299,36 @@ export function createNovaProModel(options?: {
       }
 
       const isXray = ctx.cameraPreset === "xray";
-      leftCupShellMat.transparent = isXray;
-      leftCupShellMat.opacity = isXray ? 0.24 : 1;
-      leftCupShellMat.depthWrite = !isXray;
-      leftCupShellMat.needsUpdate = true;
+      if (isXray !== lastXray) {
+        lastXray = isXray;
+        if (isXray) {
+          leftCupShellMat.transparent = true;
+          leftCupShellMat.opacity = 0.22;
+          leftCupShellMat.roughness = 0.16;
+          leftCupShellMat.ior = 1.54;
+          leftCupShellMat.reflectivity = 0.65;
+          leftCupShellMat.specularIntensity = 0.9;
+          leftCupShellMat.clearcoat = 0.78;
+          leftCupShellMat.clearcoatRoughness = 0.12;
+          leftCupShellMat.depthWrite = false;
+        } else {
+          leftCupShellMat.transparent = false;
+          leftCupShellMat.opacity = 1;
+          leftCupShellMat.roughness = 0.45;
+          leftCupShellMat.ior = 1.48;
+          leftCupShellMat.reflectivity = 0.25;
+          leftCupShellMat.specularIntensity = 1.0;
+          leftCupShellMat.clearcoat = 0.08;
+          leftCupShellMat.clearcoatRoughness = 0.5;
+          leftCupShellMat.depthWrite = true;
+        }
+        leftCupShellMat.needsUpdate = true;
 
-      leftPlateMat.transparent = isXray;
-      leftPlateMat.opacity = isXray ? 0.22 : 1;
-      leftPlateMat.depthWrite = !isXray;
-      leftPlateMat.needsUpdate = true;
+        leftPlateMat.transparent = isXray;
+        leftPlateMat.opacity = isXray ? 0.22 : 1;
+        leftPlateMat.depthWrite = !isXray;
+        leftPlateMat.needsUpdate = true;
+      }
 
       if (isXray && !ctx.reducedMotion) {
         driverCoil.material.emissiveIntensity = 0.55 + 0.35 * Math.sin(ctx.elapsedSeconds * 3.8);

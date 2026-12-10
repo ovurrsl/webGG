@@ -398,20 +398,24 @@ export function createApexProGen3Model(options?: {
   hallSensorIc.position.set(0, 0.098, 0);
   cutawayGroup.add(hallSensorIc);
 
-  // Smoky-clear polycarbonate housing tuned below UnrealBloomPass threshold with crisp edge lines
+  // Smoky-clear optical polycarbonate housing tuned with Fresnel IOR below UnrealBloomPass threshold
   const housingMat = new THREE.MeshPhysicalMaterial({
     color: 0x64748b,
     transparent: true,
-    opacity: 0.22,
-    roughness: 0.28,
-    metalness: 0.05,
-    reflectivity: 0.3,
-    clearcoat: 0.35,
-    clearcoatRoughness: 0.25,
+    opacity: 0.24,
+    roughness: 0.18,
+    metalness: 0.02,
+    ior: 1.58,
+    reflectivity: 0.55,
+    specularIntensity: 0.85,
+    clearcoat: 0.72,
+    clearcoatRoughness: 0.14,
+    envMapIntensity: 1.15,
     depthWrite: false,
   });
   const housingGeom = new RoundedBoxGeometry(0.42, 0.38, 0.42, 3, 0.02);
   const switchHousing = new THREE.Mesh(housingGeom, housingMat);
+  switchHousing.name = "omnipoint-xray-housing";
   switchHousing.position.set(0, 0.29, 0);
   const housingEdgeMat = new THREE.LineBasicMaterial({
     color: 0x94a3b8,
