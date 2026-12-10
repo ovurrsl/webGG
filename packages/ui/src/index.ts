@@ -7,6 +7,9 @@ export {
   DeviceFocusLayout,
   OnboardingHero,
   type PendingSiblingBannerPayload,
+  type ScenePresetId,
+  ScenePresetsBar,
+  type ScenePresetsBarProps,
   SiblingCablePromptBanner,
   type SiblingCablePromptBannerProps,
   UnsupportedBrowserView,
@@ -14,13 +17,40 @@ export {
 export {
   ApexAnalogAndOledPanel,
   type ApexAnalogAndOledPanelProps,
+  type ApexStudioTabId,
 } from "./hardware/ApexAnalogAndOledPanel.js";
+export {
+  ApexKeybindingsTab,
+  ApexPerKeyRgbTab,
+} from "./hardware/ApexBindingsAndRgbPanels.js";
+export {
+  APEX_DUAL_ACTUATION_MAX_KEYS,
+  APEX_RAPID_TAP_MAX_PAIRS,
+  ApexDualActuationSection,
+  ApexRapidTapProtectionTab,
+  type DualActuationUpdate,
+  type RapidTapPair,
+} from "./hardware/ApexDualAndSocdPanels.js";
+export { ApexOledTab } from "./hardware/ApexOledTab.js";
 export { IsoUkKeyboardMap, type IsoUkKeyboardMapProps } from "./hardware/IsoUkKeyboardMap.js";
-export { MouseControlPanel, type MouseControlPanelProps } from "./hardware/MouseControlPanel.js";
+export {
+  MouseButtonsTab,
+  MouseRgbAndPowerTab,
+} from "./hardware/MouseButtonsAndPowerTabs.js";
+export {
+  MouseControlPanel,
+  type MouseControlPanelProps,
+  type MouseStudioTabId,
+} from "./hardware/MouseControlPanel.js";
 export {
   NovaProControlPanel,
   type NovaProControlPanelProps,
+  type NovaStudioTabId,
 } from "./hardware/NovaProControlPanel.js";
+export {
+  OledImageDitherUploader,
+  type OledImageDitherUploaderProps,
+} from "./hardware/OledImageDitherUploader.js";
 export {
   Wave3StudioPreviewPanel,
   type Wave3StudioPreviewPanelProps,
@@ -33,6 +63,11 @@ export {
   type RamDirtyBannerProps,
   StatusPill,
   type StatusTone,
+  StreamingPolicyBar,
+  type StreamingPolicyBarProps,
+  StudioTabBar,
+  type StudioTabBarProps,
+  type StudioTabItem,
   ThemeAndLocaleToolbar,
   TransportSwitchPill,
   type TransportSwitchPillProps,
@@ -66,5 +101,6 @@ export {
   type StudioOrbitState,
   type StudioQualityTier,
   type StudioViewMode,
+  unpackNovaProOled128x64ToRgba,
   unpackOledBitmapToRgba,
 } from "./studio3d/index.js";

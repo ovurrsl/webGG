@@ -1,5 +1,16 @@
 import type { IsoKeyDescriptor, NovaProStatus } from "@webgg/drivers";
-import { OLED_BYTE_SIZE, OLED_HEIGHT, OLED_WIDTH, Oled128x40Buffer } from "@webgg/effects";
+import {
+  NOVA_OLED_BYTE_SIZE,
+  NOVA_OLED_FEATURE_PAYLOAD_BYTES,
+  NOVA_OLED_HEIGHT,
+  NOVA_OLED_STRIP_BYTES,
+  NOVA_OLED_WIDTH,
+  OLED_BYTE_SIZE,
+  OLED_HEIGHT,
+  OLED_WIDTH,
+  Oled128x40Buffer,
+  Oled128x64Buffer,
+} from "@webgg/effects";
 import * as THREE from "three";
 
 export const DEFAULT_OLED_FG_RGBA: readonly [number, number, number, number] = [56, 189, 248, 255];
@@ -40,6 +51,127 @@ export function unpackOledBitmapToRgba(
       outRgba[offset + 3] = rgba[3];
     }
   }
+}
+
+/**
+ * Pure RGBA unpacker for 128x64 Nova Pro Base Station OLED bitmaps.
+ * Accepts row-major `Uint8Array(8192)` pixel flags, `1024 B` packed strip bytes (`512 + 512`),
+ * or `1034 B` paired `0x93` feature payloads.
+ */
+export function unpackNovaProOled128x64ToRgba(
+  bitmap128x64: Uint8Array | null | undefined,
+  outRgba: Uint8ClampedArray,
+  fgRgba: readonly [number, number, number, number] = DEFAULT_OLED_FG_RGBA,
+  bgRgba: readonly [number, number, number, number] = DEFAULT_OLED_BG_RGBA,
+): void {
+  const expectedBytes = NOVA_OLED_WIDTH * NOVA_OLED_HEIGHT * 4;
+  if (outRgba.length < expectedBytes) {
+    throw new Error(`Expected RGBA buffer of >= ${expectedBytes} bytes.`);
+  }
+
+  let buf: Oled128x64Buffer;
+  const pixelCount = NOVA_OLED_WIDTH * NOVA_OLED_HEIGHT;
+  if (bitmap128x64 && bitmap128x64.byteLength === pixelCount) {
+    buf = new Oled128x64Buffer();
+    for (let y = 0; y < NOVA_OLED_HEIGHT; y++) {
+      for (let x = 0; x < NOVA_OLED_WIDTH; x++) {
+        if ((bitmap128x64[y * NOVA_OLED_WIDTH + x] ?? 0) !== 0) {
+          buf.setPixel(x, y, true);
+        }
+      }
+    }
+  } else if (bitmap128x64 && bitmap128x64.byteLength === NOVA_OLED_BYTE_SIZE) {
+    const left = new Uint8Array(NOVA_OLED_FEATURE_PAYLOAD_BYTES);
+    left.set([0x93, 0, 0, 64, 64], 0);
+    left.set(bitmap128x64.subarray(0, NOVA_OLED_STRIP_BYTES), 5);
+    const right = new Uint8Array(NOVA_OLED_FEATURE_PAYLOAD_BYTES);
+    right.set([0x93, 64, 0, 64, 64], 0);
+    right.set(bitmap128x64.subarray(NOVA_OLED_STRIP_BYTES, NOVA_OLED_BYTE_SIZE), 5);
+    buf = Oled128x64Buffer.unpackNovaProFeatureStrips([left, right]);
+  } else if (bitmap128x64 && bitmap128x64.byteLength === NOVA_OLED_FEATURE_PAYLOAD_BYTES * 2) {
+    buf = Oled128x64Buffer.unpackNovaProFeatureStrips([
+      bitmap128x64.subarray(0, NOVA_OLED_FEATURE_PAYLOAD_BYTES),
+      bitmap128x64.subarray(NOVA_OLED_FEATURE_PAYLOAD_BYTES, NOVA_OLED_FEATURE_PAYLOAD_BYTES * 2),
+    ]);
+  } else {
+    buf = new Oled128x64Buffer();
+    buf.drawRect(0, 0, NOVA_OLED_WIDTH, NOVA_OLED_HEIGHT, false, true);
+    buf.drawBitmapText5x7("NOVA PRO DAC", 26, 20, true);
+    buf.drawBitmapText5x7("STANDBY", 42, 36, true);
+  }
+
+  outRgba.set(buf.toRgba(fgRgba, bgRgba));
+}
+
+export interface NovaOledTextureSurface {
+  readonly canvas: HTMLCanvasElement;
+  readonly texture: THREE.CanvasTexture;
+  updateFromBitmap128x64(bitmap128x64: Uint8Array | null | undefined): void;
+  updateNovaProStatus(status: NovaProStatus | null | undefined): void;
+  dispose(): void;
+}
+
+export function createNovaOledTextureSurface(): NovaOledTextureSurface {
+  const canvas = document.createElement("canvas");
+  canvas.width = NOVA_OLED_WIDTH;
+  canvas.height = NOVA_OLED_HEIGHT;
+  const ctx = canvas.getContext("2d");
+  const rgbaBuffer = new Uint8ClampedArray(NOVA_OLED_WIDTH * NOVA_OLED_HEIGHT * 4);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.minFilter = THREE.NearestFilter;
+  texture.magFilter = THREE.NearestFilter;
+  texture.generateMipmaps = false;
+  texture.colorSpace = THREE.SRGBColorSpace;
+
+  const paintRgba = (): void => {
+    if (ctx) {
+      const imgData = ctx.createImageData(NOVA_OLED_WIDTH, NOVA_OLED_HEIGHT);
+      imgData.data.set(rgbaBuffer);
+      ctx.putImageData(imgData, 0, 0);
+    }
+    texture.needsUpdate = true;
+  };
+
+  const updateFromBitmap128x64 = (bitmap128x64: Uint8Array | null | undefined): void => {
+    unpackNovaProOled128x64ToRgba(bitmap128x64, rgbaBuffer);
+    paintRgba();
+  };
+
+  const updateNovaProStatus = (status: NovaProStatus | null | undefined): void => {
+    const buf = new Oled128x64Buffer();
+    buf.drawRect(0, 0, NOVA_OLED_WIDTH, NOVA_OLED_HEIGHT, false, true);
+    if (!status) {
+      buf.drawBitmapText5x7("NOVA PRO DAC", 26, 20, true);
+      buf.drawBitmapText5x7("STANDBY", 42, 36, true);
+    } else {
+      const hs = `HS:${status.headsetBatteryBars}/8`;
+      const dk = `DK:${status.dockBatteryBars}/8`;
+      buf.drawBitmapText5x7(`${hs} ${dk}`, 6, 8, true);
+      buf.drawLine(4, 20, NOVA_OLED_WIDTH - 5, 20, true);
+      const anc =
+        status.ancMode === "anc" ? "ANC" : status.ancMode === "transparency" ? "TRN" : "OFF";
+      const vol = status.wheelVolumeByte ?? 0;
+      buf.drawBitmapText5x7(`${anc} VOL:${vol}`, 6, 28, true);
+      const gain = status.gainMode === "high" ? "HI" : "LO";
+      const mute = status.micMuted ? "MUTE" : "LIVE";
+      buf.drawBitmapText5x7(`GAIN:${gain} ${mute}`, 6, 44, true);
+    }
+    rgbaBuffer.set(buf.toRgba(DEFAULT_OLED_FG_RGBA, DEFAULT_OLED_BG_RGBA));
+    paintRgba();
+  };
+
+  updateNovaProStatus(null);
+
+  return {
+    canvas,
+    texture,
+    updateFromBitmap128x64,
+    updateNovaProStatus,
+    dispose() {
+      texture.dispose();
+    },
+  };
 }
 
 export interface OledTextureSurface {

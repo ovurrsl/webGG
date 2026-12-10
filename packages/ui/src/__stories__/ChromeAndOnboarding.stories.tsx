@@ -5,6 +5,7 @@ import {
   BentoOverviewGrid,
   DeskStageOverview,
   OnboardingHero,
+  type ScenePresetId,
   SiblingCablePromptBanner,
   type StudioQualityTier,
   UnsupportedBrowserView,
@@ -168,6 +169,7 @@ export const DeskStage3DDark: StoryObj = {
   render: () => {
     const [overviewMode, setOverviewMode] = useState<"desk" | "bento">("desk");
     const [quality, setQuality] = useState<StudioQualityTier>("balanced");
+    const [scenePreset, setScenePreset] = useState<ScenePresetId | null>("fps");
 
     return (
       <WebGGStage theme="dark" accent="amber">
@@ -182,8 +184,12 @@ export const DeskStage3DDark: StoryObj = {
           )}
           overviewMode={overviewMode}
           quality={quality}
+          activeScenePreset={scenePreset}
+          streamingPolicy="smartBattery"
           onOverviewModeChange={setOverviewMode}
           onQualityChange={setQuality}
+          onApplyScenePreset={setScenePreset}
+          onStreamingPolicyChange={() => undefined}
           onLocaleChange={() => undefined}
           onThemeChange={() => undefined}
           onAccentChange={() => undefined}

@@ -276,6 +276,84 @@
   cursor: crosshair;
 }
 
+.webgg-oled-canvas-64 {
+  width: 100%;
+  max-width: 512px;
+  aspect-ratio: 2 / 1;
+  height: auto;
+  image-rendering: pixelated;
+  border: 1px solid var(--webgg-glass-border);
+  border-radius: 0.5rem;
+  background: #020408;
+  cursor: crosshair;
+}
+
+.webgg-tablist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  padding: 0.375rem;
+  border-radius: 0.875rem;
+  background: var(--webgg-surface-alt);
+  border: 1px solid var(--webgg-glass-border);
+}
+
+.webgg-tab {
+  background: transparent;
+  color: var(--webgg-muted);
+  border: 1px solid transparent;
+  border-radius: 0.625rem;
+  padding: 0.4375rem 0.875rem;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  transition-property: background-color, color, border-color;
+  transition-duration: var(--webgg-motion-ms);
+  transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.webgg-tab:focus-visible {
+  outline: 2px solid var(--status-local);
+  outline-offset: 2px;
+}
+
+.webgg-tab:hover:not(:disabled) {
+  color: var(--webgg-fg);
+  border-color: var(--webgg-glass-border);
+}
+
+.webgg-tab[aria-selected="true"] {
+  background: var(--webgg-accent);
+  color: var(--webgg-accent-fg);
+  border-color: var(--webgg-accent);
+}
+
+.webgg-inline-alert {
+  border: 1px solid var(--status-danger);
+  background: rgba(251, 113, 133, 0.1);
+  color: var(--status-danger);
+  border-radius: 0.75rem;
+  padding: 0.5rem 0.75rem;
+}
+
+.webgg-policy-bar {
+  border: 1px solid var(--webgg-glass-border);
+  background: var(--webgg-surface-alt);
+  border-radius: 0.875rem;
+  padding: 0.75rem;
+}
+
+.webgg-color-input {
+  width: 2.25rem;
+  height: 1.875rem;
+  padding: 0.125rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--webgg-glass-border);
+  background: var(--webgg-surface-alt);
+  cursor: pointer;
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }

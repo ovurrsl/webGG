@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { DEFAULT_AEROX5_BUTTON_SLOTS } from "@webgg/core";
 import {
   DEFAULT_AEROX3_RGB,
   DEFAULT_AEROX3_STAGES,
@@ -16,6 +17,7 @@ import {
   NovaProControlPanel,
   OnboardingHero,
   SiblingCablePromptBanner,
+  StreamingPolicyBar,
   TransportSwitchPill,
   UnsupportedBrowserView,
   Wave3StudioPreviewPanel,
@@ -450,5 +452,210 @@ describe("@webgg/ui WCAG AA accessibility & strict zero-inline-style CSP complia
     expect(onboardingWithCode10.container.querySelector("[style]")).toBeNull();
     expect(screen.getByText(/Code 10/i)).toBeTruthy();
     await runAxe(onboardingWithCode10.container);
+  });
+
+  it("enforces Wave 2.5 5-tab Apex Studio (Dual Actuation 8-key limit, SOCD, Keybindings, Per-Key RGB, OLED), 3-tab Mouse (X/Y, LOD, Left-Click Guard), 3-tab Nova Pro, StreamingPolicyBar, and ScenePresetsBar with 0 inline styles & 0 axe violations", async () => {
+    const onApplyScenePreset = vi.fn();
+    const onChangePolicy = vi.fn();
+    const onToggleStream = vi.fn();
+    const onReleaseHardware = vi.fn();
+    const onWriteDpi = vi.fn();
+    const onWriteButtonMap = vi.fn();
+    const onRestoreNovaOled = vi.fn();
+
+    const eightDualKeys: DecodedSchema19KeyState[] = Array.from({ length: 68 }, (_, idx) => ({
+      physicalIndex: idx,
+      actuationTenthsMm: 20,
+      rtEnabled: idx === 16,
+      rtTenthsMm: 2,
+      protectionEnabled: true,
+      dualActuationEnabled: idx < 8,
+      secondaryActuationTenthsMm: 36,
+      dualConsumeFirst: false,
+    }));
+
+    const view = render(
+      <WebGGStage theme="dark" accent="amber">
+        <DeskStageOverview
+          locale="tr"
+          theme="dark"
+          accent="amber"
+          devices={[SAMPLE_DEVICE]}
+          activeScenePreset="fps"
+          streamingPolicy="smartBattery"
+          onApplyScenePreset={onApplyScenePreset}
+          onStreamingPolicyChange={() => undefined}
+          onLocaleChange={() => undefined}
+          onThemeChange={() => undefined}
+          onAccentChange={() => undefined}
+          onConnectPrimary={() => undefined}
+          onScanGranted={() => undefined}
+          onSelectTransportMode={() => undefined}
+          onOpenFocus={() => undefined}
+          onOpenDrawer={() => undefined}
+          onFlushQueue={() => undefined}
+        />
+        <StreamingPolicyBar
+          locale="tr"
+          policy="smartBattery"
+          streamingActive={true}
+          paused={true}
+          onChangePolicy={onChangePolicy}
+          onToggleStreaming={onToggleStream}
+          onReleaseToHardware={onReleaseHardware}
+        />
+        <ApexAnalogAndOledPanel
+          locale="tr"
+          activeSlot={2}
+          profileName="Wave 2.5"
+          selectedKeyIds={["W"]}
+          keyStates={eightDualKeys}
+          currentActuationTenthsMm={4}
+          currentRtEnabled={true}
+          currentRtTenthsMm={2}
+          currentProtectionEnabled={true}
+          rapidTapEnabled={true}
+          oledBitmap640={new Uint8Array(640)}
+          primaryBindings={[
+            { physicalIndex: 16, fnCode: 0x71, param0: 0x00, extraBytes: [0, 0, 0] },
+          ]}
+          onSelectKeys={() => undefined}
+          onChangeSlot={() => undefined}
+          onChangeActuation={() => undefined}
+          onChangeRapidTrigger={() => undefined}
+          onChangeProtection={() => undefined}
+          onToggleRapidTap={() => undefined}
+          onOledChange={() => undefined}
+        />
+        <MouseControlPanel
+          locale="tr"
+          displayName="Aerox 5 Wireless"
+          firmware="1.2.0"
+          battery={{
+            connectionState: "connected",
+            percent: 70,
+            isCharging: false,
+            rawStatus: 0,
+            dockBatteryBars: null,
+          }}
+          firstWriteConfirmed={true}
+          requiresFirstWriteConfirm={false}
+          allowVariableStages={true}
+          minDpi={100}
+          maxDpi={26000}
+          supportedWirelessRatesHz={[4000, 2000, 1000]}
+          supportedWiredRatesHz={[1000, 500]}
+          dpiStages={DEFAULT_AEROX3_STAGES}
+          activeDpiIndex={1}
+          pollingWirelessHz={4000}
+          pollingWiredHz={1000}
+          rgbZones={DEFAULT_AEROX3_RGB}
+          buttonSlots={DEFAULT_AEROX5_BUTTON_SLOTS}
+          onConfirmFirstWrite={() => undefined}
+          onWriteDpiStages={onWriteDpi}
+          onWritePollingRate={() => undefined}
+          onWriteRgbZones={() => undefined}
+          onWriteButtonMap={onWriteButtonMap}
+          onCommitFlash={() => undefined}
+        />
+        <NovaProControlPanel
+          locale="tr"
+          status={{
+            connectionState: "connected",
+            headsetBatteryBars: 6,
+            headsetBatteryPercent: 75,
+            dockBatteryBars: 8,
+            powerByte: 0x08,
+            micMuted: false,
+            ancMode: "transparency",
+            transparencyLevel: 7,
+            sidetoneLevel: 2,
+            wheelVolumeByte: 40,
+            eqBandsDb: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            autoOffMinutes: 30,
+            micVolume: 100,
+            micLedBrightness: 5,
+            gainMode: "high",
+          }}
+          onSetAncMode={() => undefined}
+          onSetSidetone={() => undefined}
+          onChangeEqBands={() => undefined}
+          onSetEqPreset={() => undefined}
+          onSetGainMode={() => undefined}
+          onRestoreBaseStationOled={onRestoreNovaOled}
+        />
+      </WebGGStage>,
+    );
+
+    expect(view.container.querySelector("[style]")).toBeNull();
+
+    // Scene Presets Bar
+    fireEvent.click(screen.getByRole("button", { name: /Üretkenlik & Yazım/i }));
+    expect(onApplyScenePreset).toHaveBeenCalledWith("productivity");
+    fireEvent.click(screen.getByRole("button", { name: /Sessiz Gece/i }));
+    expect(onApplyScenePreset).toHaveBeenCalledWith("silent");
+
+    // StreamingPolicyBar all 3 modes + paused hint + start/stop + release
+    expect(screen.getByText(/pil\/görünürlük politikası nedeniyle duraklatıldı/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Sürekli Akış/i }));
+    expect(onChangePolicy).toHaveBeenCalledWith("continuous");
+    fireEvent.click(screen.getByRole("button", { name: /Tek Kare/i }));
+    expect(onChangePolicy).toHaveBeenCalledWith("singleFrame");
+    fireEvent.click(screen.getByRole("button", { name: /Canlı Akışı Durdur/i }));
+    expect(onToggleStream).toHaveBeenCalledWith(false);
+    fireEvent.click(screen.getByRole("button", { name: /Donanıma Bırak/i }));
+    expect(onReleaseHardware).toHaveBeenCalledTimes(1);
+
+    // Apex Tab 1 preserves existing controls + enforces 8/8 Dual Actuation limit on W (physicalIndex 25 >= 8)
+    expect(screen.getByLabelText(/Actuation Noktası/i)).toBeTruthy();
+    expect(screen.getByText(/8\/8 Çift Actuation Tuşu/i)).toBeTruthy();
+    const dualToggle = screen.getByLabelText(/2'si 1 Arada Çift Actuation/i) as HTMLInputElement;
+    expect(dualToggle.disabled).toBe(true);
+
+    // Apex Tabs 2..5
+    fireEvent.click(screen.getByRole("tab", { name: /Rapid Tap \(SOCD\) & Protection/i }));
+    expect(screen.getByRole("button", { name: /SOCD Çifti Ekle/i })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("tab", { name: /Tuş Atamaları/i }));
+    expect(screen.getByText(/Makro Bölgesi Korumalı \(0x71\)/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("tab", { name: /Per-Key RGB & Sahneler/i }));
+    expect(screen.getByRole("button", { name: /Tactical WASD/i })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("tab", { name: /OLED 128×40 Stüdyo/i }));
+    expect(screen.getByLabelText(/Floyd-Steinberg Eşiği/i)).toBeTruthy();
+
+    // Mouse Tab 1: Unlink X/Y + change LOD
+    fireEvent.click(screen.getByLabelText(/X \/ Y CPI Kilitle/i));
+    expect(screen.getByLabelText(/Stage 1 X CPI/i)).toBeTruthy();
+    expect(screen.getByLabelText(/Stage 1 Y CPI/i)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Kalkış Mesafesi \(LOD\)/i), {
+      target: { value: "2" },
+    });
+    expect(onWriteDpi).toHaveBeenCalled();
+
+    // Mouse Tab 2: 11-slot mapper + Left Click Guard
+    fireEvent.click(screen.getByRole("tab", { name: /Tuş Haritası/i }));
+    expect(screen.getByLabelText(/Button 9 \(Sniper\)/i)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Button 1 \(Left\)/i), {
+      target: { value: "2:0" },
+    });
+    expect(screen.getByText(/En az bir tuşta Sol Tık \(0x01\) zorunludur/i)).toBeTruthy();
+    expect(onWriteButtonMap).not.toHaveBeenCalled();
+
+    // Mouse Tab 3: RGB & Güç
+    fireEvent.click(screen.getByRole("tab", { name: /RGB & Güç/i }));
+    expect(screen.getByLabelText(/Uyku Süresi \(dk\)/i)).toBeTruthy();
+
+    // Nova Pro Tab 1..3
+    expect(screen.getByLabelText(/Şeffaflık Seviyesi \(1–10\)/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: /Mikrofon & Güç/i }));
+    expect(screen.getByRole("button", { name: /Menzil \(Geniş Kapsama\)/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: /Baz İstasyonu OLED/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Varsayılan OLED'e Dön/i }));
+    expect(onRestoreNovaOled).toHaveBeenCalledTimes(1);
+
+    expect(view.container.querySelector("[style]")).toBeNull();
+    await runAxe(view.container);
   });
 });

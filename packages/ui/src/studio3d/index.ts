@@ -12,6 +12,7 @@ export { buildHardwareStudioSummary } from "./summary.js";
 export {
   DEFAULT_OLED_BG_RGBA,
   DEFAULT_OLED_FG_RGBA,
+  unpackNovaProOled128x64ToRgba,
   unpackOledBitmapToRgba,
 } from "./textures.js";
 export type {

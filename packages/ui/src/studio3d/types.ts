@@ -26,6 +26,9 @@ export interface ApexStudioState {
   readonly currentRtEnabled?: boolean | undefined;
   readonly currentRtTenthsMm?: number | undefined;
   readonly currentProtectionEnabled?: boolean | undefined;
+  readonly dualActuationEnabled?: boolean | undefined;
+  readonly secondaryActuationTenthsMm?: number | undefined;
+  readonly perKeyRgb?: Readonly<Record<string, RgbColor>> | undefined;
   readonly oledBitmap640?: Uint8Array | undefined;
   readonly onSelectKeys?: ((nextIds: readonly string[]) => void) | undefined;
 }
@@ -40,6 +43,15 @@ export interface MouseStudioState {
 
 export interface NovaProStudioState {
   readonly status?: NovaProStatus | null | undefined;
+  /**
+   * Optional custom Base Station 128x64 OLED bitmap for live 3D CanvasTexture sync.
+   * Accepts:
+   * - `Uint8Array(8192)`: row-major `128 * 64` pixel flags (`0` = off, non-zero = on)
+   * - `Uint8Array(1024)`: packed column-major LSB-first `64x64` left + right strip bytes (`64*64/8 * 2`)
+   * - `Uint8Array(1034)`: concatenated pair of 517-byte `0x93` feature payloads
+   * Falls back to `updateNovaProStatus(status)` when null or undefined.
+   */
+  readonly oledBitmap128x64?: Uint8Array | null | undefined;
 }
 
 export interface HardwareStudio3DCanvasProps {

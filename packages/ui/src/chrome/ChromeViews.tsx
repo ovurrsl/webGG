@@ -8,6 +8,7 @@ import {
   type TimelineUndoEntry,
   translate,
 } from "@webgg/core";
+import type { StreamingPolicyMode } from "@webgg/effects";
 import { type ReactNode, useState } from "react";
 import {
   GlassCard,
@@ -468,6 +469,81 @@ function DeviceStatusAndBatteryBlock({
   );
 }
 
+export type ScenePresetId = "fps" | "productivity" | "silent";
+
+const SCENE_PRESETS: readonly {
+  readonly id: ScenePresetId;
+  readonly labelKey: "web.sceneFpsCompetitive" | "web.sceneProductivity" | "web.sceneSilentNight";
+}[] = [
+  { id: "fps", labelKey: "web.sceneFpsCompetitive" },
+  { id: "productivity", labelKey: "web.sceneProductivity" },
+  { id: "silent", labelKey: "web.sceneSilentNight" },
+];
+
+export interface ScenePresetsBarProps {
+  readonly locale: Locale;
+  readonly activePreset?: ScenePresetId | null | undefined;
+  readonly streamingPolicy?: StreamingPolicyMode | undefined;
+  readonly onApplyScenePreset: (presetId: ScenePresetId) => void;
+  readonly onStreamingPolicyChange?: ((policy: StreamingPolicyMode) => void) | undefined;
+}
+
+/**
+ * Cross-device Scene Presets toolbar (`FPS Rekabetçi`, `Üretkenlik & Yazım`, `Sessiz Gece`)
+ * with optional compact Streaming Policy selector.
+ */
+export function ScenePresetsBar({
+  locale,
+  activePreset = null,
+  streamingPolicy,
+  onApplyScenePreset,
+  onStreamingPolicyChange,
+}: ScenePresetsBarProps) {
+  return (
+    <div className="webgg-glass-card px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-bold">{translate(locale, "web.scenePresetTitle")}:</span>
+        <fieldset
+          className="inline-flex flex-wrap items-center gap-1.5 border-0 p-0 m-0"
+          aria-label={translate(locale, "web.scenePresetTitle")}
+        >
+          {SCENE_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              className="webgg-btn px-3 py-1.5"
+              data-active={activePreset === preset.id ? "true" : "false"}
+              onClick={() => onApplyScenePreset(preset.id)}
+            >
+              {translate(locale, preset.labelKey)}
+            </button>
+          ))}
+        </fieldset>
+      </div>
+
+      {onStreamingPolicyChange && streamingPolicy && (
+        <label className="inline-flex items-center gap-1.5">
+          <span className="webgg-muted font-semibold">
+            {translate(locale, "web.streamPolicyLabel")}:
+          </span>
+          <select
+            aria-label={translate(locale, "web.streamPolicyLabel")}
+            className="webgg-btn px-2.5 py-1"
+            value={streamingPolicy}
+            onChange={(e) => onStreamingPolicyChange(e.target.value as StreamingPolicyMode)}
+          >
+            <option value="smartBattery">
+              {translate(locale, "web.streamPolicySmartBattery")}
+            </option>
+            <option value="continuous">{translate(locale, "web.streamPolicyContinuous")}</option>
+            <option value="singleFrame">{translate(locale, "web.streamPolicySingleFrame")}</option>
+          </select>
+        </label>
+      )}
+    </div>
+  );
+}
+
 export interface DeskStageOverviewProps {
   readonly locale: Locale;
   readonly theme: WebGGThemeMode;
@@ -475,6 +551,8 @@ export interface DeskStageOverviewProps {
   readonly devices: readonly BentoDeviceCardItem[];
   readonly overviewMode?: "desk" | "bento" | undefined;
   readonly quality?: StudioQualityTier | undefined;
+  readonly activeScenePreset?: ScenePresetId | null | undefined;
+  readonly streamingPolicy?: StreamingPolicyMode | undefined;
   readonly apexState?: ApexStudioState | undefined;
   readonly mouseState?: MouseStudioState | undefined;
   readonly novaProState?: NovaProStudioState | undefined;
@@ -484,6 +562,8 @@ export interface DeskStageOverviewProps {
   readonly onDismissSibling?: (() => void) | undefined;
   readonly onOverviewModeChange?: ((mode: "desk" | "bento") => void) | undefined;
   readonly onQualityChange?: ((quality: StudioQualityTier) => void) | undefined;
+  readonly onApplyScenePreset?: ((presetId: ScenePresetId) => void) | undefined;
+  readonly onStreamingPolicyChange?: ((policy: StreamingPolicyMode) => void) | undefined;
   readonly onLocaleChange: (locale: Locale) => void;
   readonly onThemeChange: (theme: WebGGThemeMode) => void;
   readonly onAccentChange: (accent: WebGGAccent) => void;
@@ -503,6 +583,8 @@ export function DeskStageOverview({
   devices,
   overviewMode = "desk",
   quality = "balanced",
+  activeScenePreset,
+  streamingPolicy,
   apexState,
   mouseState,
   novaProState,
@@ -512,6 +594,8 @@ export function DeskStageOverview({
   onDismissSibling,
   onOverviewModeChange,
   onQualityChange,
+  onApplyScenePreset,
+  onStreamingPolicyChange,
   onLocaleChange,
   onThemeChange,
   onAccentChange,
@@ -523,8 +607,14 @@ export function DeskStageOverview({
   onOpenDrawer,
   onFlushQueue,
 }: DeskStageOverviewProps) {
+  const [fallbackPreset, setFallbackPreset] = useState<ScenePresetId | null>(null);
   const deskDevices = devices.map(toStudioDeskDevice);
   const hasWave3 = devices.some(isWave3Device);
+  const resolvedPreset = activeScenePreset !== undefined ? activeScenePreset : fallbackPreset;
+  const handleApplyPreset = (presetId: ScenePresetId) => {
+    setFallbackPreset(presetId);
+    onApplyScenePreset?.(presetId);
+  };
 
   return (
     <div className="space-y-4">
@@ -576,6 +666,14 @@ export function DeskStageOverview({
           onDismiss={onDismissSibling ?? (() => undefined)}
         />
       )}
+
+      <ScenePresetsBar
+        locale={locale}
+        activePreset={resolvedPreset}
+        streamingPolicy={streamingPolicy}
+        onApplyScenePreset={handleApplyPreset}
+        onStreamingPolicyChange={onStreamingPolicyChange}
+      />
 
       <div className="relative">
         <HardwareStudio3DCanvas
@@ -664,11 +762,15 @@ export function BentoOverviewGrid({
   devices,
   overviewMode = "bento",
   quality = "balanced",
+  activeScenePreset,
+  streamingPolicy,
   pendingSiblingPrompt,
   onAuthorizeSibling,
   onDismissSibling,
   onOverviewModeChange,
   onQualityChange,
+  onApplyScenePreset,
+  onStreamingPolicyChange,
   onLocaleChange,
   onThemeChange,
   onAccentChange,
@@ -686,11 +788,15 @@ export function BentoOverviewGrid({
   readonly devices: readonly BentoDeviceCardItem[];
   readonly overviewMode?: "desk" | "bento" | undefined;
   readonly quality?: StudioQualityTier | undefined;
+  readonly activeScenePreset?: ScenePresetId | null | undefined;
+  readonly streamingPolicy?: StreamingPolicyMode | undefined;
   readonly pendingSiblingPrompt?: PendingSiblingBannerPayload | null | undefined;
   readonly onAuthorizeSibling?: (() => void) | undefined;
   readonly onDismissSibling?: (() => void) | undefined;
   readonly onOverviewModeChange?: ((mode: "desk" | "bento") => void) | undefined;
   readonly onQualityChange?: ((quality: StudioQualityTier) => void) | undefined;
+  readonly onApplyScenePreset?: ((presetId: ScenePresetId) => void) | undefined;
+  readonly onStreamingPolicyChange?: ((policy: StreamingPolicyMode) => void) | undefined;
   readonly onLocaleChange: (locale: Locale) => void;
   readonly onThemeChange: (theme: WebGGThemeMode) => void;
   readonly onAccentChange: (accent: WebGGAccent) => void;
@@ -702,6 +808,13 @@ export function BentoOverviewGrid({
   readonly onOpenDrawer: () => void;
   readonly onFlushQueue: (logicalId: string) => void;
 }) {
+  const [fallbackPreset, setFallbackPreset] = useState<ScenePresetId | null>(null);
+  const resolvedPreset = activeScenePreset !== undefined ? activeScenePreset : fallbackPreset;
+  const handleApplyPreset = (presetId: ScenePresetId) => {
+    setFallbackPreset(presetId);
+    onApplyScenePreset?.(presetId);
+  };
+
   return (
     <div className="space-y-5">
       <header className="webgg-glass-card px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
@@ -752,6 +865,14 @@ export function BentoOverviewGrid({
           onDismiss={onDismissSibling ?? (() => undefined)}
         />
       )}
+
+      <ScenePresetsBar
+        locale={locale}
+        activePreset={resolvedPreset}
+        streamingPolicy={streamingPolicy}
+        onApplyScenePreset={handleApplyPreset}
+        onStreamingPolicyChange={onStreamingPolicyChange}
+      />
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {devices.map((dev) => (

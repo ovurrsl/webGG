@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import {
   createBrushedMetalRoughnessTexture,
   createClothWeaveTextures,
+  createNovaOledTextureSurface,
   createOledTextureSurface,
   disposeObject3DResources,
 } from "../textures.js";
@@ -190,7 +191,7 @@ export function createNovaProModel(options?: {
   const group = new THREE.Group();
   group.name = "headset-nova-pro";
 
-  const oledSurface = createOledTextureSurface();
+  const oledSurface = createNovaOledTextureSurface();
   const { headsetGroup, leftCupShellMat, leftPlateMat, micMuteLedMat, driverCoil } =
     createHeadsetStandAndArc();
   if (isDesk) {
@@ -215,9 +216,9 @@ export function createNovaProModel(options?: {
   dacBody.position.set(0, 0.12, 0);
   baseStation.add(dacBody);
 
-  // Angled Front Face + Live 128x40 OLED Screen
+  // Angled Front Face + Live 128x64 OLED Screen
   const oledScreen = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.42, 0.132),
+    new THREE.PlaneGeometry(0.4, 0.2),
     new THREE.MeshStandardMaterial({
       map: oledSurface.texture,
       emissiveMap: oledSurface.texture,
@@ -258,18 +259,35 @@ export function createNovaProModel(options?: {
   enableShadowSubtree(group, true, true);
 
   let lastStatusKey = "";
+  let lastCustomOledRef: Uint8Array | null | undefined;
 
   return {
     group,
     interactiveTargets: [headsetGroup, baseStation],
     update(ctx: ModelUpdateContext) {
       const status = ctx.novaProState?.status ?? null;
-      const statusKey = status
-        ? `${status.headsetBatteryBars}|${status.dockBatteryBars}|${status.ancMode}|${status.wheelVolumeByte ?? ""}|${status.gainMode}|${status.micMuted}`
-        : "standby";
-      if (statusKey !== lastStatusKey) {
-        lastStatusKey = statusKey;
-        oledSurface.updateNovaProStatus(status);
+      const customOled = ctx.novaProState?.oledBitmap128x64;
+      const hasCustomOled = Boolean(
+        customOled &&
+          (customOled.byteLength === 8192 ||
+            customOled.byteLength === 1024 ||
+            customOled.byteLength === 1034),
+      );
+      if (hasCustomOled && customOled) {
+        if (customOled !== lastCustomOledRef) {
+          lastCustomOledRef = customOled;
+          lastStatusKey = "";
+          oledSurface.updateFromBitmap128x64(customOled);
+        }
+      } else {
+        lastCustomOledRef = null;
+        const statusKey = status
+          ? `${status.headsetBatteryBars}|${status.dockBatteryBars}|${status.ancMode}|${status.wheelVolumeByte ?? ""}|${status.gainMode}|${status.micMuted}`
+          : "standby";
+        if (statusKey !== lastStatusKey) {
+          lastStatusKey = statusKey;
+          oledSurface.updateNovaProStatus(status);
+        }
       }
 
       const isXray = ctx.cameraPreset === "xray";

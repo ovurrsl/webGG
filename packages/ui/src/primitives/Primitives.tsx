@@ -1,5 +1,6 @@
 import { type ConnectionMode, type Locale, translate } from "@webgg/core";
-import { type ReactNode, useEffect, useRef } from "react";
+import type { StreamingPolicyMode } from "@webgg/effects";
+import { type ReactNode, useEffect, useId, useRef } from "react";
 
 export type WebGGThemeMode = "dark" | "light";
 export type WebGGAccent = "amber" | "cyan" | "emerald" | "crimson" | "violet" | "ice";
@@ -393,6 +394,165 @@ export function ThemeAndLocaleToolbar({
           ))}
         </select>
       </label>
+    </div>
+  );
+}
+
+export interface StudioTabItem<T extends string = string> {
+  readonly id: T;
+  readonly label: string;
+}
+
+export interface StudioTabBarProps<T extends string = string> {
+  readonly ariaLabel: string;
+  readonly tabs: readonly StudioTabItem<T>[];
+  readonly activeTab: T;
+  readonly onChange: (tabId: T) => void;
+  readonly idPrefix?: string | undefined;
+}
+
+/**
+ * Accessible WAI-ARIA tablist shared across multi-tab hardware studios (zero inline CSS).
+ */
+export function StudioTabBar<T extends string = string>({
+  ariaLabel,
+  tabs,
+  activeTab,
+  onChange,
+  idPrefix,
+}: StudioTabBarProps<T>) {
+  const autoPrefix = useId();
+  const prefix = idPrefix ?? autoPrefix;
+
+  return (
+    <div role="tablist" aria-label={ariaLabel} className="webgg-tablist">
+      {tabs.map((tab, idx) => {
+        const selected = tab.id === activeTab;
+        return (
+          <button
+            key={tab.id}
+            id={`${prefix}-tab-${tab.id}`}
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            aria-controls={`${prefix}-panel-${tab.id}`}
+            tabIndex={selected ? 0 : -1}
+            className="webgg-tab"
+            onClick={() => onChange(tab.id)}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowRight") {
+                e.preventDefault();
+                const next = tabs[(idx + 1) % tabs.length];
+                if (next) onChange(next.id);
+              } else if (e.key === "ArrowLeft") {
+                e.preventDefault();
+                const prev = tabs[(idx - 1 + tabs.length) % tabs.length];
+                if (prev) onChange(prev.id);
+              }
+            }}
+          >
+            {tab.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export interface StreamingPolicyBarProps {
+  readonly locale: Locale;
+  readonly policy: StreamingPolicyMode;
+  readonly streamingActive: boolean;
+  readonly paused: boolean;
+  readonly onChangePolicy: (next: StreamingPolicyMode) => void;
+  readonly onToggleStreaming: (active: boolean) => void;
+  readonly onReleaseToHardware?: (() => void) | undefined;
+  readonly releaseLabel?: string | undefined;
+}
+
+const STREAMING_POLICIES: readonly StreamingPolicyMode[] = [
+  "smartBattery",
+  "continuous",
+  "singleFrame",
+];
+
+function streamPolicyLabel(locale: Locale, mode: StreamingPolicyMode): string {
+  switch (mode) {
+    case "smartBattery":
+      return translate(locale, "web.streamPolicySmartBattery");
+    case "continuous":
+      return translate(locale, "web.streamPolicyContinuous");
+    case "singleFrame":
+      return translate(locale, "web.streamPolicySingleFrame");
+  }
+}
+
+/**
+ * Reusable CSP-clean live RGB/OLED streaming policy selector and hardware release bar.
+ */
+export function StreamingPolicyBar({
+  locale,
+  policy,
+  streamingActive,
+  paused,
+  onChangePolicy,
+  onToggleStreaming,
+  onReleaseToHardware,
+  releaseLabel,
+}: StreamingPolicyBarProps) {
+  return (
+    <div className="webgg-policy-bar space-y-2 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-semibold">{translate(locale, "web.streamPolicyLabel")}:</span>
+          <fieldset
+            className="inline-flex flex-wrap items-center gap-1 border-0 p-0 m-0"
+            aria-label={translate(locale, "web.streamPolicyLabel")}
+          >
+            {STREAMING_POLICIES.map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                className="webgg-btn px-2.5 py-1"
+                data-active={policy === mode ? "true" : "false"}
+                onClick={() => onChangePolicy(mode)}
+              >
+                {streamPolicyLabel(locale, mode)}
+              </button>
+            ))}
+          </fieldset>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className="webgg-btn px-3 py-1.5"
+            data-variant={streamingActive ? undefined : "primary"}
+            data-active={streamingActive ? "true" : "false"}
+            onClick={() => onToggleStreaming(!streamingActive)}
+          >
+            {streamingActive
+              ? locale === "tr"
+                ? "Canlı Akışı Durdur"
+                : "Stop Live Stream"
+              : locale === "tr"
+                ? "Canlı Akışı Başlat"
+                : "Start Live Stream"}
+          </button>
+          {onReleaseToHardware && (
+            <button type="button" className="webgg-btn px-3 py-1.5" onClick={onReleaseToHardware}>
+              {releaseLabel ??
+                (locale === "tr" ? "Donanıma Bırak (0x62/0x4B)" : "Release to Hardware")}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {paused && (
+        <div className="flex items-center gap-2">
+          <StatusPill tone="warn">{translate(locale, "web.streamPolicyPausedHint")}</StatusPill>
+        </div>
+      )}
     </div>
   );
 }

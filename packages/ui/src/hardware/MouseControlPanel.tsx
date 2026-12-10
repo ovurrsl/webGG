@@ -1,7 +1,24 @@
-import { type Aerox3ButtonSlotBinding, type Locale, translate } from "@webgg/core";
+import {
+  type Aerox3ButtonSlotBinding,
+  DEFAULT_AEROX3_BUTTON_SLOTS,
+  DEFAULT_AEROX5_BUTTON_SLOTS,
+  type Locale,
+  type MouseButtonSlotWriteInput,
+  translate,
+} from "@webgg/core";
 import type { BatteryState, DpiStage, RgbColor } from "@webgg/drivers";
-import { useState } from "react";
-import { GlassCard, NativeConfirmDialog, StatusPill } from "../primitives/Primitives.js";
+import { type StreamingPolicyMode, shouldPauseLiveStream } from "@webgg/effects";
+import { useId, useState } from "react";
+import {
+  GlassCard,
+  NativeConfirmDialog,
+  StatusPill,
+  StudioTabBar,
+  type StudioTabItem,
+} from "../primitives/Primitives.js";
+import { MouseButtonsTab, MouseRgbAndPowerTab } from "./MouseButtonsAndPowerTabs.js";
+
+export type MouseStudioTabId = "dpi" | "buttons" | "rgbPower";
 
 export interface MouseControlPanelProps {
   readonly locale: Locale;
@@ -21,6 +38,15 @@ export interface MouseControlPanelProps {
   readonly pollingWiredHz: number;
   readonly rgbZones: readonly [RgbColor, RgbColor, RgbColor];
   readonly buttonSlots: readonly Aerox3ButtonSlotBinding[] | null;
+  readonly sleepMinutes?: number | undefined;
+  readonly dimSeconds?: number | undefined;
+  readonly highEfficiencyMode?: boolean | undefined;
+  readonly reactiveColor?: RgbColor | null | undefined;
+  readonly startupLighting?: number | undefined;
+  readonly rainbowEnabled?: boolean | undefined;
+  readonly streamingPolicy?: StreamingPolicyMode | undefined;
+  readonly streamingActive?: boolean | undefined;
+  readonly streamingPaused?: boolean | undefined;
   readonly onConfirmFirstWrite: () => Promise<void> | void;
   readonly onWriteDpiStages: (
     stages: readonly DpiStage[],
@@ -31,19 +57,18 @@ export interface MouseControlPanelProps {
     zones: readonly [RgbColor, RgbColor, RgbColor],
   ) => Promise<void> | void;
   readonly onCommitFlash: () => Promise<void> | void;
+  readonly onWriteButtonMap?:
+    | ((slots: readonly MouseButtonSlotWriteInput[]) => Promise<void> | void)
+    | undefined;
+  readonly onWriteDimTimerSeconds?: ((seconds: number) => Promise<void> | void) | undefined;
+  readonly onWriteHighEfficiencyMode?: ((enabled: boolean) => Promise<void> | void) | undefined;
+  readonly onWriteSleepTimerMinutes?: ((minutes: number) => Promise<void> | void) | undefined;
+  readonly onWriteRainbowEffect?: (() => Promise<void> | void) | undefined;
+  readonly onWriteReactiveColor?: ((color: RgbColor | null) => Promise<void> | void) | undefined;
+  readonly onWriteStartupLighting?: ((mode: number) => Promise<void> | void) | undefined;
+  readonly onChangeStreamingPolicy?: ((policy: StreamingPolicyMode) => void) | undefined;
+  readonly onToggleStreaming?: ((active: boolean) => void) | undefined;
 }
-
-const RGB_PRESETS: readonly {
-  readonly id: string;
-  readonly label: string;
-  readonly color: RgbColor;
-}[] = [
-  { id: "amber", label: "Amber", color: { r: 255, g: 107, b: 43 } },
-  { id: "cyan", label: "Cyan", color: { r: 34, g: 211, b: 238 } },
-  { id: "emerald", label: "Fosfor", color: { r: 52, g: 211, b: 153 } },
-  { id: "crimson", label: "Kızıl", color: { r: 251, g: 113, b: 133 } },
-  { id: "white", label: "Beyaz", color: { r: 245, g: 245, b: 245 } },
-];
 
 const STAGE_SLOT_KEYS = ["s1", "s2", "s3", "s4", "s5"] as const;
 
@@ -65,14 +90,61 @@ export function MouseControlPanel({
   pollingWiredHz,
   rgbZones,
   buttonSlots,
+  sleepMinutes,
+  dimSeconds,
+  highEfficiencyMode,
+  reactiveColor,
+  startupLighting,
+  rainbowEnabled,
+  streamingPolicy,
+  streamingActive,
+  streamingPaused,
   onConfirmFirstWrite,
   onWriteDpiStages,
   onWritePollingRate,
   onWriteRgbZones,
   onCommitFlash,
+  onWriteButtonMap,
+  onWriteDimTimerSeconds,
+  onWriteHighEfficiencyMode,
+  onWriteSleepTimerMinutes,
+  onWriteRainbowEffect,
+  onWriteReactiveColor,
+  onWriteStartupLighting,
+  onChangeStreamingPolicy,
+  onToggleStreaming,
 }: MouseControlPanelProps) {
+  const tabPrefix = useId();
+  const lodId = useId();
+  const [activeTab, setActiveTab] = useState<MouseStudioTabId>("dpi");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<(() => Promise<void> | void) | null>(null);
+  const [linkXy, setLinkXy] = useState(true);
+
+  const isAerox5 = !allowVariableStages || displayName.toLowerCase().includes("aerox 5");
+  const defaultSlots = isAerox5 ? DEFAULT_AEROX5_BUTTON_SLOTS : DEFAULT_AEROX3_BUTTON_SLOTS;
+
+  const [localSlots, setLocalSlots] = useState<readonly Aerox3ButtonSlotBinding[]>(defaultSlots);
+  const [localSleep, setLocalSleep] = useState(5);
+  const [localDim, setLocalDim] = useState(120);
+  const [localHighEff, setLocalHighEff] = useState(false);
+  const [localReactive, setLocalReactive] = useState<RgbColor | null>(null);
+  const [localStartup, setLocalStartup] = useState(1);
+  const [localRainbow, setLocalRainbow] = useState(false);
+  const [localPolicy, setLocalPolicy] = useState<StreamingPolicyMode>("smartBattery");
+  const [localStreamingActive, setLocalStreamingActive] = useState(false);
+
+  const effectiveSlots = buttonSlots && buttonSlots.length > 0 ? buttonSlots : localSlots;
+  const effectivePolicy = streamingPolicy ?? localPolicy;
+  const effectiveStreamingActive = streamingActive ?? localStreamingActive;
+  const effectivePaused =
+    streamingPaused ??
+    shouldPauseLiveStream({
+      policy: effectivePolicy,
+      documentHidden: typeof document !== "undefined" ? document.hidden : false,
+      batteryPercent: battery?.percent ?? null,
+      isCharging: battery?.isCharging ?? false,
+    });
 
   const runWithGate = (action: () => Promise<void> | void) => {
     if (requiresFirstWriteConfirm && !firstWriteConfirmed) {
@@ -82,6 +154,15 @@ export function MouseControlPanel({
     }
     void action();
   };
+
+  const tabs: readonly StudioTabItem<MouseStudioTabId>[] = [
+    { id: "dpi", label: translate(locale, "web.tabMouseDpi") },
+    { id: "buttons", label: translate(locale, "web.tabMouseButtons") },
+    { id: "rgbPower", label: translate(locale, "web.tabMouseRgbPower") },
+  ];
+
+  const activeStage = dpiStages[activeDpiIndex] ?? dpiStages[0];
+  const currentLod = activeStage?.lod ?? 0;
 
   return (
     <div className="space-y-4">
@@ -103,252 +184,391 @@ export function MouseControlPanel({
         }}
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <GlassCard className="lg:col-span-2 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-base font-bold">{displayName}</h2>
-              <div className="text-xs webgg-muted tabular-nums">
-                {firmware ? `FW ${firmware} · ` : ""}
-                {battery?.connectionState === "connected_sleeping"
-                  ? locale === "tr"
-                    ? "Uykuda / NACK"
-                    : "Sleeping"
-                  : battery?.percent !== null && battery?.percent !== undefined
-                    ? `${locale === "tr" ? "Pil" : "Battery"} %${battery.percent}${battery.isCharging ? " ⚡" : ""}`
-                    : locale === "tr"
-                      ? "Pil okunmadı"
-                      : "Battery unread"}
-              </div>
+      <GlassCard className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold">{displayName}</h2>
+            <div className="text-xs webgg-muted tabular-nums">
+              {firmware ? `FW ${firmware} · ` : ""}
+              {battery?.connectionState === "connected_sleeping"
+                ? locale === "tr"
+                  ? "Uykuda / NACK"
+                  : "Sleeping"
+                : battery?.percent !== null && battery?.percent !== undefined
+                  ? `${locale === "tr" ? "Pil" : "Battery"} %${battery.percent}${battery.isCharging ? " ⚡" : ""}`
+                  : locale === "tr"
+                    ? "Pil okunmadı"
+                    : "Battery unread"}
             </div>
-
-            {!requiresFirstWriteConfirm ? (
-              <StatusPill tone="ok">{translate(locale, "web.hardwareReadBadge")}</StatusPill>
-            ) : (
-              <StatusPill tone={firstWriteConfirmed ? "local" : "warn"}>
-                {firstWriteConfirmed
-                  ? translate(locale, "web.localShadowBadge")
-                  : translate(locale, "web.needsConfirmBadge")}
-              </StatusPill>
-            )}
           </div>
 
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs font-semibold">
-                {allowVariableStages
-                  ? locale === "tr"
-                    ? `${dpiStages.length} Kademeli CPI (${minDpi} – ${maxDpi})`
-                    : `${dpiStages.length}-Stage CPI (${minDpi} – ${maxDpi})`
-                  : locale === "tr"
-                    ? `5 Kademeli CPI (${minDpi} – ${maxDpi})`
-                    : `5-Stage CPI (${minDpi} – ${maxDpi})`}
+          {!requiresFirstWriteConfirm ? (
+            <StatusPill tone="ok">{translate(locale, "web.hardwareReadBadge")}</StatusPill>
+          ) : (
+            <StatusPill tone={firstWriteConfirmed ? "local" : "warn"}>
+              {firstWriteConfirmed
+                ? translate(locale, "web.localShadowBadge")
+                : translate(locale, "web.needsConfirmBadge")}
+            </StatusPill>
+          )}
+        </div>
+
+        <StudioTabBar
+          ariaLabel={locale === "tr" ? "Fare Stüdyo Sekmeleri" : "Mouse Studio Tabs"}
+          tabs={tabs}
+          activeTab={activeTab}
+          onChange={setActiveTab}
+          idPrefix={tabPrefix}
+        />
+      </GlassCard>
+
+      {activeTab === "dpi" && (
+        <div id={`${tabPrefix}-panel-dpi`} role="tabpanel" aria-labelledby={`${tabPrefix}-tab-dpi`}>
+          <GlassCard className="space-y-4">
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-semibold">
+                  {allowVariableStages
+                    ? locale === "tr"
+                      ? `${dpiStages.length} Kademeli CPI (${minDpi} – ${maxDpi})`
+                      : `${dpiStages.length}-Stage CPI (${minDpi} – ${maxDpi})`
+                    : locale === "tr"
+                      ? `5 Kademeli CPI (${minDpi} – ${maxDpi})`
+                      : `5-Stage CPI (${minDpi} – ${maxDpi})`}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  {allowVariableStages && (
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold">
+                      <input
+                        type="checkbox"
+                        checked={linkXy}
+                        onChange={(e) => setLinkXy(e.target.checked)}
+                      />
+                      <span>{translate(locale, "web.mouseLinkXy")}</span>
+                    </label>
+                  )}
+
+                  <label htmlFor={lodId} className="inline-flex items-center gap-1.5 font-semibold">
+                    <span>{translate(locale, "web.mouseLodLabel")}:</span>
+                    <select
+                      id={lodId}
+                      aria-label={translate(locale, "web.mouseLodLabel")}
+                      className="webgg-btn px-2 py-1"
+                      value={currentLod}
+                      onChange={(e) => {
+                        const nextLod = Number(e.target.value);
+                        const updated = dpiStages.map((s) => ({ ...s, lod: nextLod }));
+                        runWithGate(() => onWriteDpiStages(updated, activeDpiIndex));
+                      }}
+                    >
+                      <option value={0}>{translate(locale, "web.mouseLodLow")}</option>
+                      <option value={1}>{translate(locale, "web.mouseLodMedium")}</option>
+                      <option value={2}>{translate(locale, "web.mouseLodHigh")}</option>
+                    </select>
+                  </label>
+
+                  {allowVariableStages && dpiStages.length < 5 && (
+                    <button
+                      type="button"
+                      className="webgg-btn px-2.5 py-1 text-xs"
+                      onClick={() => {
+                        const last = dpiStages[dpiStages.length - 1];
+                        const nextVal = Math.min(maxDpi, (last?.x ?? 800) + 400);
+                        const nextStages = [
+                          ...dpiStages,
+                          { x: nextVal, y: nextVal, lod: last?.lod ?? 0 },
+                        ];
+                        const nextActive = dpiStages.length === 0 ? 0 : activeDpiIndex;
+                        runWithGate(() => onWriteDpiStages(nextStages, nextActive));
+                      }}
+                    >
+                      + {translate(locale, "web.addDpiStage")}
+                    </button>
+                  )}
+                </div>
               </div>
-              {allowVariableStages && dpiStages.length < 5 && (
-                <button
-                  type="button"
-                  className="webgg-btn px-2.5 py-1 text-xs"
-                  onClick={() => {
-                    const last = dpiStages[dpiStages.length - 1];
-                    const nextVal = Math.min(maxDpi, (last?.x ?? 800) + 400);
-                    const nextStages = [
-                      ...dpiStages,
-                      { x: nextVal, y: nextVal, lod: last?.lod ?? 0 },
-                    ];
-                    const nextActive = dpiStages.length === 0 ? 0 : activeDpiIndex;
-                    runWithGate(() => onWriteDpiStages(nextStages, nextActive));
-                  }}
-                >
-                  + {translate(locale, "web.addDpiStage")}
-                </button>
-              )}
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-              {dpiStages.slice(0, 5).map((stage, idx) => {
-                const slotKey = STAGE_SLOT_KEYS[idx] ?? `s-${idx}`;
-                const active = idx === activeDpiIndex;
-                return (
-                  <div
-                    key={slotKey}
-                    className="p-2.5 rounded-xl border border-current/20 space-y-2 text-xs"
-                  >
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        className="webgg-btn flex-1 py-1.5 font-mono tabular-nums"
-                        data-active={active ? "true" : "false"}
-                        onClick={() => runWithGate(() => onWriteDpiStages(dpiStages, idx))}
-                      >
-                        #{idx + 1} · {stage.x}
-                      </button>
-                      {allowVariableStages && dpiStages.length > 1 && (
+
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                {dpiStages.slice(0, 5).map((stage, idx) => {
+                  const slotKey = STAGE_SLOT_KEYS[idx] ?? `s-${idx}`;
+                  const active = idx === activeDpiIndex;
+                  return (
+                    <div
+                      key={slotKey}
+                      className="p-2.5 rounded-xl border border-current/20 space-y-2 text-xs"
+                    >
+                      <div className="flex items-center gap-1">
                         <button
                           type="button"
-                          className="webgg-btn px-2 py-1.5 font-mono"
-                          aria-label={`${translate(locale, "web.removeDpiStage")} #${idx + 1}`}
-                          title={translate(locale, "web.removeDpiStage")}
-                          onClick={() => {
-                            const nextStages = dpiStages.filter((_, sIdx) => sIdx !== idx);
-                            const nextActive =
-                              activeDpiIndex > idx
-                                ? activeDpiIndex - 1
-                                : Math.min(activeDpiIndex, nextStages.length - 1);
-                            runWithGate(() => onWriteDpiStages(nextStages, nextActive));
-                          }}
+                          className="webgg-btn flex-1 py-1.5 font-mono tabular-nums"
+                          data-active={active ? "true" : "false"}
+                          onClick={() => runWithGate(() => onWriteDpiStages(dpiStages, idx))}
                         >
-                          -
+                          #{idx + 1} · {stage.x}
                         </button>
+                        {allowVariableStages && dpiStages.length > 1 && (
+                          <button
+                            type="button"
+                            className="webgg-btn px-2 py-1.5 font-mono"
+                            aria-label={`${translate(locale, "web.removeDpiStage")} #${idx + 1}`}
+                            title={translate(locale, "web.removeDpiStage")}
+                            onClick={() => {
+                              const nextStages = dpiStages.filter((_, sIdx) => sIdx !== idx);
+                              const nextActive =
+                                activeDpiIndex > idx
+                                  ? activeDpiIndex - 1
+                                  : Math.min(activeDpiIndex, nextStages.length - 1);
+                              runWithGate(() => onWriteDpiStages(nextStages, nextActive));
+                            }}
+                          >
+                            -
+                          </button>
+                        )}
+                      </div>
+
+                      {!allowVariableStages || linkXy ? (
+                        <label className="block space-y-1">
+                          <span className="webgg-muted">X/Y CPI</span>
+                          <input
+                            type="number"
+                            aria-label={`Stage ${idx + 1} CPI`}
+                            min={minDpi}
+                            max={maxDpi}
+                            step={100}
+                            value={stage.x}
+                            onChange={(e) => {
+                              const val = Math.max(
+                                minDpi,
+                                Math.min(maxDpi, Math.round(Number(e.target.value) / 100) * 100),
+                              );
+                              const updated = dpiStages.map((s, sIdx) =>
+                                sIdx === idx ? { ...s, x: val, y: val } : s,
+                              );
+                              runWithGate(() => onWriteDpiStages(updated, activeDpiIndex));
+                            }}
+                            className="webgg-btn w-full px-2 py-1 font-mono tabular-nums"
+                          />
+                        </label>
+                      ) : (
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <label className="block space-y-1">
+                            <span className="webgg-muted">X CPI</span>
+                            <input
+                              type="number"
+                              aria-label={`Stage ${idx + 1} X CPI`}
+                              min={minDpi}
+                              max={maxDpi}
+                              step={100}
+                              value={stage.x}
+                              onChange={(e) => {
+                                const val = Math.max(
+                                  minDpi,
+                                  Math.min(maxDpi, Math.round(Number(e.target.value) / 100) * 100),
+                                );
+                                const updated = dpiStages.map((s, sIdx) =>
+                                  sIdx === idx ? { ...s, x: val } : s,
+                                );
+                                runWithGate(() => onWriteDpiStages(updated, activeDpiIndex));
+                              }}
+                              className="webgg-btn w-full px-1.5 py-1 font-mono tabular-nums"
+                            />
+                          </label>
+                          <label className="block space-y-1">
+                            <span className="webgg-muted">Y CPI</span>
+                            <input
+                              type="number"
+                              aria-label={`Stage ${idx + 1} Y CPI`}
+                              min={minDpi}
+                              max={maxDpi}
+                              step={100}
+                              value={stage.y}
+                              onChange={(e) => {
+                                const val = Math.max(
+                                  minDpi,
+                                  Math.min(maxDpi, Math.round(Number(e.target.value) / 100) * 100),
+                                );
+                                const updated = dpiStages.map((s, sIdx) =>
+                                  sIdx === idx ? { ...s, y: val } : s,
+                                );
+                                runWithGate(() => onWriteDpiStages(updated, activeDpiIndex));
+                              }}
+                              className="webgg-btn w-full px-1.5 py-1 font-mono tabular-nums"
+                            />
+                          </label>
+                        </div>
                       )}
                     </div>
-                    <label className="block space-y-1">
-                      <span className="webgg-muted">X/Y CPI</span>
-                      <input
-                        type="number"
-                        aria-label={`Stage ${idx + 1} CPI`}
-                        min={minDpi}
-                        max={maxDpi}
-                        step={100}
-                        value={stage.x}
-                        onChange={(e) => {
-                          const val = Math.max(
-                            minDpi,
-                            Math.min(maxDpi, Math.round(Number(e.target.value) / 100) * 100),
-                          );
-                          const updated = dpiStages.map((s, sIdx) =>
-                            sIdx === idx ? { ...s, x: val, y: val } : s,
-                          );
-                          runWithGate(() => onWriteDpiStages(updated, activeDpiIndex));
-                        }}
-                        className="webgg-btn w-full px-2 py-1 font-mono tabular-nums"
-                      />
-                    </label>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-current/10 text-xs">
-            <div className="space-y-2">
-              <div className="font-semibold">
-                {locale === "tr" ? "2.4 GHz Polling Rate" : "2.4 GHz Polling Rate"}
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {supportedWirelessRatesHz.map((hz) => (
-                  <button
-                    key={`wl-${hz}`}
-                    type="button"
-                    className="webgg-btn px-2.5 py-1.5 font-mono tabular-nums"
-                    data-active={pollingWirelessHz === hz ? "true" : "false"}
-                    onClick={() => runWithGate(() => onWritePollingRate(hz, pollingWiredHz))}
-                  >
-                    {hz} Hz
-                  </button>
-                ))}
+                  );
+                })}
               </div>
             </div>
 
-            <div className="space-y-2">
-              <div className="font-semibold">
-                {locale === "tr"
-                  ? "USB-C Kablolu Polling (Max 1000 Hz)"
-                  : "USB-C Wired Polling (Max 1000 Hz)"}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-current/10 text-xs">
+              <div className="space-y-2">
+                <div className="font-semibold">2.4 GHz Polling Rate</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {supportedWirelessRatesHz.map((hz) => (
+                    <button
+                      key={`wl-${hz}`}
+                      type="button"
+                      className="webgg-btn px-2.5 py-1.5 font-mono tabular-nums"
+                      data-active={pollingWirelessHz === hz ? "true" : "false"}
+                      onClick={() => runWithGate(() => onWritePollingRate(hz, pollingWiredHz))}
+                    >
+                      {hz} Hz
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {supportedWiredRatesHz.map((hz) => (
-                  <button
-                    key={`wd-${hz}`}
-                    type="button"
-                    className="webgg-btn px-2.5 py-1.5 font-mono tabular-nums"
-                    data-active={pollingWiredHz === hz ? "true" : "false"}
-                    onClick={() => runWithGate(() => onWritePollingRate(pollingWirelessHz, hz))}
-                  >
-                    {hz} Hz
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        </GlassCard>
 
-        <GlassCard className="space-y-4">
-          <h3 className="text-sm font-bold">
-            {locale === "tr" ? "3 Bölgeli RGB & Kalıcı Kayıt" : "3-Zone RGB & Flash Save"}
-          </h3>
-
-          {[0, 1, 2].map((zoneIdx) => {
-            const zone = rgbZones[zoneIdx] ?? { r: 255, g: 107, b: 43 };
-            return (
-              <div key={`rgb-z-${zoneIdx}`} className="space-y-1.5 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold">
-                    {locale === "tr" ? `Bölge ${zoneIdx + 1}` : `Zone ${zoneIdx + 1}`}
-                  </span>
-                  <span className="font-mono webgg-muted tabular-nums">
-                    rgb({zone.r}, {zone.g}, {zone.b})
-                  </span>
+              <div className="space-y-2">
+                <div className="font-semibold">
+                  {locale === "tr"
+                    ? "USB-C Kablolu Polling (Max 1000 Hz)"
+                    : "USB-C Wired Polling (Max 1000 Hz)"}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {RGB_PRESETS.map((p) => {
-                    const matched =
-                      zone.r === p.color.r && zone.g === p.color.g && zone.b === p.color.b;
-                    return (
-                      <button
-                        key={`${zoneIdx}-${p.id}`}
-                        type="button"
-                        className="webgg-btn px-2 py-1 flex items-center gap-1"
-                        data-active={matched ? "true" : "false"}
-                        onClick={() => {
-                          const nextZones: [RgbColor, RgbColor, RgbColor] = [
-                            zoneIdx === 0 ? p.color : rgbZones[0],
-                            zoneIdx === 1 ? p.color : rgbZones[1],
-                            zoneIdx === 2 ? p.color : rgbZones[2],
-                          ];
-                          runWithGate(() => onWriteRgbZones(nextZones));
-                        }}
-                      >
-                        <svg width="10" height="10" aria-hidden="true">
-                          <rect
-                            width="10"
-                            height="10"
-                            rx="3"
-                            fill={`rgb(${p.color.r}, ${p.color.g}, ${p.color.b})`}
-                          />
-                        </svg>
-                        <span>{p.label}</span>
-                      </button>
-                    );
-                  })}
+                  {supportedWiredRatesHz.map((hz) => (
+                    <button
+                      key={`wd-${hz}`}
+                      type="button"
+                      className="webgg-btn px-2.5 py-1.5 font-mono tabular-nums"
+                      data-active={pollingWiredHz === hz ? "true" : "false"}
+                      onClick={() => runWithGate(() => onWritePollingRate(pollingWirelessHz, hz))}
+                    >
+                      {hz} Hz
+                    </button>
+                  ))}
                 </div>
               </div>
-            );
-          })}
-
-          {buttonSlots && buttonSlots.length > 0 && (
-            <div className="pt-2 border-t border-current/10 space-y-1 text-xs">
-              <div className="font-semibold">
-                {locale === "tr" ? "Okunan Tuş Haritası" : "Readback Button Map"}
-              </div>
-              <div className="grid grid-cols-2 gap-1 font-mono webgg-muted">
-                {buttonSlots.map((slot) => (
-                  <div key={slot.slotIndex} className="truncate">
-                    S{slot.slotIndex + 1}: {slot.actionName}
-                  </div>
-                ))}
-              </div>
             </div>
-          )}
+          </GlassCard>
+        </div>
+      )}
 
-          <button
-            type="button"
-            className="webgg-btn w-full py-2.5"
-            data-variant="primary"
-            onClick={() => runWithGate(onCommitFlash)}
-          >
-            {locale === "tr" ? "Fare Flash Belleğine Kaydet" : "Commit Mouse Flash"}
-          </button>
-        </GlassCard>
-      </div>
+      {activeTab === "buttons" && (
+        <div
+          id={`${tabPrefix}-panel-buttons`}
+          role="tabpanel"
+          aria-labelledby={`${tabPrefix}-tab-buttons`}
+        >
+          <MouseButtonsTab
+            locale={locale}
+            slots={effectiveSlots}
+            onChangeButtonSlots={(nextSlots) => {
+              runWithGate(async () => {
+                if (onWriteButtonMap) {
+                  await onWriteButtonMap(nextSlots);
+                } else {
+                  setLocalSlots(
+                    effectiveSlots.map((prev, idx) => {
+                      const next = nextSlots[idx];
+                      if (!next) return prev;
+                      return {
+                        ...prev,
+                        actionCode: next.actionCode,
+                        paramBytes: next.paramBytes,
+                        rawBytes: [
+                          next.actionCode,
+                          next.paramBytes[0],
+                          next.paramBytes[1],
+                          next.paramBytes[2],
+                          next.paramBytes[3],
+                        ],
+                      };
+                    }),
+                  );
+                }
+              });
+            }}
+          />
+        </div>
+      )}
+
+      {activeTab === "rgbPower" && (
+        <div
+          id={`${tabPrefix}-panel-rgbPower`}
+          role="tabpanel"
+          aria-labelledby={`${tabPrefix}-tab-rgbPower`}
+        >
+          <MouseRgbAndPowerTab
+            locale={locale}
+            isAerox5={isAerox5}
+            rgbZones={rgbZones}
+            rainbowEnabled={rainbowEnabled ?? localRainbow}
+            reactiveColor={reactiveColor !== undefined ? reactiveColor : localReactive}
+            startupLighting={startupLighting ?? localStartup}
+            sleepMinutes={sleepMinutes ?? localSleep}
+            dimSeconds={dimSeconds ?? localDim}
+            highEfficiencyMode={highEfficiencyMode ?? localHighEff}
+            streamingPolicy={effectivePolicy}
+            streamingActive={effectiveStreamingActive}
+            streamingPaused={effectivePaused}
+            onWriteRgbZones={(zones) => runWithGate(() => onWriteRgbZones(zones))}
+            onWriteRainbowEffect={
+              onWriteRainbowEffect
+                ? () => runWithGate(onWriteRainbowEffect)
+                : isAerox5
+                  ? () => runWithGate(() => setLocalRainbow((v) => !v))
+                  : undefined
+            }
+            onWriteReactiveColor={(color) => {
+              runWithGate(() => {
+                if (onWriteReactiveColor) return onWriteReactiveColor(color);
+                setLocalReactive(color);
+              });
+            }}
+            onWriteStartupLighting={(mode) => {
+              runWithGate(() => {
+                if (onWriteStartupLighting) return onWriteStartupLighting(mode);
+                setLocalStartup(mode);
+              });
+            }}
+            onWriteSleepTimerMinutes={(min) => {
+              runWithGate(() => {
+                if (onWriteSleepTimerMinutes) return onWriteSleepTimerMinutes(min);
+                setLocalSleep(min);
+              });
+            }}
+            onWriteDimTimerSeconds={(sec) => {
+              runWithGate(() => {
+                if (onWriteDimTimerSeconds) return onWriteDimTimerSeconds(sec);
+                setLocalDim(sec);
+              });
+            }}
+            onWriteHighEfficiencyMode={(en) => {
+              runWithGate(() => {
+                if (onWriteHighEfficiencyMode) return onWriteHighEfficiencyMode(en);
+                setLocalHighEff(en);
+              });
+            }}
+            onChangeStreamingPolicy={(p) => {
+              if (onChangeStreamingPolicy) onChangeStreamingPolicy(p);
+              else setLocalPolicy(p);
+            }}
+            onToggleStreaming={(active) => {
+              if (onToggleStreaming) onToggleStreaming(active);
+              else setLocalStreamingActive(active);
+            }}
+          />
+        </div>
+      )}
+
+      <GlassCard className="flex flex-wrap items-center justify-between gap-3">
+        <span className="text-xs webgg-muted">
+          {locale === "tr"
+            ? "Değişiklikler önce canlı fare belleğine yazılır; kalıcı kayıt için Flash Commit kullanın."
+            : "Changes apply immediately to active mouse RAM; commit to Flash for persistence."}
+        </span>
+        <button
+          type="button"
+          className="webgg-btn px-4 py-2"
+          data-variant="primary"
+          onClick={() => runWithGate(onCommitFlash)}
+        >
+          {locale === "tr" ? "Fare Flash Belleğine Kaydet" : "Commit Mouse Flash"}
+        </button>
+      </GlassCard>
     </div>
   );
 }

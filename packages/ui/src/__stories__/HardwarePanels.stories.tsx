@@ -5,6 +5,7 @@ import {
   type DecodedSchema19KeyState,
   ISO_UK_TKL_88_KEYS,
 } from "@webgg/drivers";
+import type { StreamingPolicyMode } from "@webgg/effects";
 import { OLED_HEIGHT, OLED_WIDTH, Oled128x40Buffer } from "@webgg/effects";
 import { useState } from "react";
 import {
@@ -45,6 +46,8 @@ export const ApexProIsoUkShowcase: StoryObj = {
     const [rtOn, setRtOn] = useState(true);
     const [rtMm, setRtMm] = useState(2);
     const [oled, setOled] = useState(INITIAL_OLED);
+    const [policy, setPolicy] = useState<StreamingPolicyMode>("smartBattery");
+    const [streamingActive, setStreamingActive] = useState(false);
 
     const mapped = INITIAL_KEYS.map((k) => {
       const desc = ISO_UK_TKL_88_KEYS.find(
@@ -70,6 +73,9 @@ export const ApexProIsoUkShowcase: StoryObj = {
           currentProtectionEnabled={true}
           rapidTapEnabled={true}
           oledBitmap640={oled}
+          streamingPolicy={policy}
+          streamingActive={streamingActive}
+          batteryPercent={72}
           onSelectKeys={setSelected}
           onChangeSlot={() => undefined}
           onChangeActuation={setActMm}
@@ -82,6 +88,8 @@ export const ApexProIsoUkShowcase: StoryObj = {
           onOledChange={setOled}
           onSendTemporaryOled={() => undefined}
           onRestoreOled={() => undefined}
+          onChangeStreamingPolicy={setPolicy}
+          onToggleStreaming={setStreamingActive}
         />
       </WebGGStage>
     );

@@ -5,7 +5,14 @@ import {
   type DecodedSchema19KeyState,
   ISO_UK_TKL_88_KEYS,
 } from "@webgg/drivers";
-import { OLED_HEIGHT, OLED_WIDTH, Oled128x40Buffer } from "@webgg/effects";
+import {
+  NOVA_OLED_HEIGHT,
+  NOVA_OLED_WIDTH,
+  OLED_HEIGHT,
+  OLED_WIDTH,
+  Oled128x40Buffer,
+  Oled128x64Buffer,
+} from "@webgg/effects";
 import axe from "axe-core";
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,6 +26,7 @@ import {
   loadLocalGlbOverride,
   type StudioDeskDeviceItem,
   StudioOrbitController,
+  unpackNovaProOled128x64ToRgba,
   unpackOledBitmapToRgba,
 } from "../studio3d/index.js";
 import { createAeroxMouseModel } from "../studio3d/models/aerox-mice-model.js";
@@ -301,6 +309,105 @@ describe("Heavy 3D Hardware Studio (studio3d)", () => {
     // Pixel (127, 39) ON
     const idxLast = (39 * OLED_WIDTH + 127) * 4;
     expect(Array.from(rgba.slice(idxLast, idxLast + 4))).toEqual([...DEFAULT_OLED_FG_RGBA]);
+  });
+
+  it("unpacks 128x64 Nova Pro OLED bitmaps (both 8192 B pixel flags and 1024 B packed strips) into RGBA textures", () => {
+    const pixelFlags = new Uint8Array(NOVA_OLED_WIDTH * NOVA_OLED_HEIGHT);
+    pixelFlags[0] = 1; // (0, 0)
+    pixelFlags[63 * NOVA_OLED_WIDTH + 127] = 1; // (127, 63)
+
+    const rgbaFromFlags = new Uint8ClampedArray(NOVA_OLED_WIDTH * NOVA_OLED_HEIGHT * 4);
+    unpackNovaProOled128x64ToRgba(pixelFlags, rgbaFromFlags);
+    expect(Array.from(rgbaFromFlags.slice(0, 4))).toEqual([...DEFAULT_OLED_FG_RGBA]);
+    expect(Array.from(rgbaFromFlags.slice(4, 8))).toEqual([...DEFAULT_OLED_BG_RGBA]);
+    const lastOffset = (63 * NOVA_OLED_WIDTH + 127) * 4;
+    expect(Array.from(rgbaFromFlags.slice(lastOffset, lastOffset + 4))).toEqual([
+      ...DEFAULT_OLED_FG_RGBA,
+    ]);
+
+    const buf = new Oled128x64Buffer();
+    buf.clear();
+    buf.setPixel(5, 10, true);
+    buf.setPixel(90, 42, true);
+    const [leftStrip, rightStrip] = buf.packNovaProFeatureStrips();
+    const packed1024 = new Uint8Array(1024);
+    packed1024.set(leftStrip.subarray(5), 0);
+    packed1024.set(rightStrip.subarray(5), 512);
+
+    const rgbaFromPacked = new Uint8ClampedArray(NOVA_OLED_WIDTH * NOVA_OLED_HEIGHT * 4);
+    unpackNovaProOled128x64ToRgba(packed1024, rgbaFromPacked);
+    const off5_10 = (10 * NOVA_OLED_WIDTH + 5) * 4;
+    const off90_42 = (42 * NOVA_OLED_WIDTH + 90) * 4;
+    expect(Array.from(rgbaFromPacked.slice(off5_10, off5_10 + 4))).toEqual([
+      ...DEFAULT_OLED_FG_RGBA,
+    ]);
+    expect(Array.from(rgbaFromPacked.slice(off90_42, off90_42 + 4))).toEqual([
+      ...DEFAULT_OLED_FG_RGBA,
+    ]);
+  });
+
+  it("syncs Apex Pro perKeyRgb + Dual Actuation laser plane and Nova Pro live 128x64 OLED bitmap", () => {
+    const apex = createApexProGen3Model({ includeXrayCutaway: true });
+    apex.update({
+      elapsedSeconds: 0.4,
+      reducedMotion: false,
+      cameraPreset: "xray",
+      accent: "amber",
+      apexState: {
+        selectedKeyIds: ["W"],
+        keyStates: SAMPLE_KEY_STATES,
+        currentActuationTenthsMm: 4,
+        currentRtEnabled: true,
+        currentRtTenthsMm: 2,
+        dualActuationEnabled: true,
+        secondaryActuationTenthsMm: 36,
+        perKeyRgb: { W: { r: 255, g: 0, b: 128 }, D: { r: 0, g: 255, b: 128 } },
+      },
+    });
+    const dualPlane = apex.group.getObjectByName("omnipoint-dual-actuation-plane");
+    expect(dualPlane).toBeDefined();
+    expect(dualPlane?.visible).toBe(true);
+    expect(dualPlane?.position.y).toBeLessThan(0.3);
+
+    apex.update({
+      elapsedSeconds: 0.5,
+      reducedMotion: false,
+      cameraPreset: "xray",
+      accent: "amber",
+      apexState: {
+        selectedKeyIds: ["W"],
+        keyStates: SAMPLE_KEY_STATES,
+        dualActuationEnabled: false,
+      },
+    });
+    expect(dualPlane?.visible).toBe(false);
+    apex.dispose();
+
+    const customBitmap = new Uint8Array(NOVA_OLED_WIDTH * NOVA_OLED_HEIGHT);
+    customBitmap[10] = 1;
+    const nova = createNovaProModel();
+    nova.update({
+      elapsedSeconds: 0.2,
+      reducedMotion: false,
+      cameraPreset: "oled",
+      accent: "cyan",
+      novaProState: {
+        status: null,
+        oledBitmap128x64: customBitmap,
+      },
+    });
+    // Fallback back to status when oledBitmap128x64 is null
+    nova.update({
+      elapsedSeconds: 0.4,
+      reducedMotion: false,
+      cameraPreset: "oled",
+      accent: "cyan",
+      novaProState: {
+        status: null,
+        oledBitmap128x64: null,
+      },
+    });
+    nova.dispose();
   });
 
   it("instantiates, updates, raycast-interacts, and cleanly disposes all 6 SteelSeries 3D models", () => {

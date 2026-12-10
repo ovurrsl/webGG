@@ -12,6 +12,7 @@ import {
   type DeviceModelHandle,
   enableShadowSubtree,
   type ModelUpdateContext,
+  rgbColorToThree,
 } from "./shared.js";
 
 const KEY_UNIT = 0.172;
@@ -507,12 +508,36 @@ export function createApexProGen3Model(options?: {
   rtPlane.add(rtRim);
   cutawayGroup.add(rtPlane);
 
+  // 2-in-1 Dual Actuation secondary laser plane (violet/cyan rim)
+  const dualPlaneMat = new THREE.MeshBasicMaterial({
+    color: 0x7c3aed,
+    transparent: true,
+    opacity: 0.24,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const dualRimMat = new THREE.LineBasicMaterial({
+    color: 0xa78bfa,
+    transparent: true,
+    opacity: 0.88,
+    depthWrite: false,
+  });
+  const dualPlane = new THREE.Mesh(laserPlaneGeom, dualPlaneMat);
+  dualPlane.name = "omnipoint-dual-actuation-plane";
+  dualPlane.rotation.x = -Math.PI / 2;
+  dualPlane.position.set(0, 0.25, 0);
+  dualPlane.visible = false;
+  const dualRim = new THREE.LineSegments(laserRimGeom, dualRimMat);
+  dualPlane.add(dualRim);
+  cutawayGroup.add(dualPlane);
+
   group.add(cutawayGroup);
   enableShadowSubtree(group, true, true);
   // Transparent cutaway planes/housing should not cast shadows
   switchHousing.castShadow = false;
   actuationPlane.castShadow = false;
   rtPlane.castShadow = false;
+  dualPlane.castShadow = false;
 
   let lastBitmapRef: Uint8Array | undefined;
 
@@ -527,6 +552,7 @@ export function createApexProGen3Model(options?: {
       const globalRtEnabled = apex?.currentRtEnabled ?? false;
       const globalRtTenths = apex?.currentRtTenthsMm ?? 2;
       const globalProtEnabled = apex?.currentProtectionEnabled ?? false;
+      const perKeyRgb = apex?.perKeyRgb;
       const accentHex = accentToHex(ctx.accent);
 
       if (apex?.oledBitmap640 !== lastBitmapRef) {
@@ -560,8 +586,14 @@ export function createApexProGen3Model(options?: {
           mesh.material = keycapBodyMat;
         }
 
-        // Collar glow
-        if (isSelected) {
+        // Collar glow (live perKeyRgb overrides wave when supplied)
+        const customRgb = perKeyRgb?.[descriptor.id];
+        if (customRgb) {
+          rgbColorToThree(customRgb, tmpColor);
+          if (isSelected) {
+            tmpColor.multiplyScalar(1.22);
+          }
+        } else if (isSelected) {
           tmpColor.setHex(accentHex).multiplyScalar(1.25 * pulse);
         } else if (rtActive) {
           tmpColor.setHex(0x22d3ee).multiplyScalar(1.05 * pulse);
@@ -622,6 +654,26 @@ export function createApexProGen3Model(options?: {
           rtPlane.position.y = Math.min(0.46, actPlaneY + rtDeltaNorm * 0.16);
           rtPlaneMat.opacity = xrayHighlight ? 0.26 * pulse : 0.18;
           rtRimMat.opacity = xrayHighlight ? 0.88 * pulse : 0.52;
+        }
+
+        // 2-in-1 Dual Actuation plane tracks secondaryActuationTenthsMm
+        const selectedDual =
+          (apex?.dualActuationEnabled ?? false) ||
+          Boolean(
+            apex?.selectedKeyIds?.some((id) => {
+              const entry = keyEntries.find((k) => k.descriptor.id === id);
+              return entry?.descriptor.isAnalog
+                ? Boolean(keyStates[entry.descriptor.physicalIndex]?.dualActuationEnabled)
+                : false;
+            }),
+          );
+        dualPlane.visible = selectedDual;
+        if (selectedDual) {
+          const secTenths = apex?.secondaryActuationTenthsMm ?? 36;
+          const dualNorm = THREE.MathUtils.clamp((secTenths - 1) / 39, 0, 1);
+          dualPlane.position.y = 0.41 - dualNorm * 0.18;
+          dualPlaneMat.opacity = xrayHighlight ? 0.26 * pulse : 0.16;
+          dualRimMat.opacity = xrayHighlight ? 0.9 * pulse : 0.55;
         }
       }
 
