@@ -617,7 +617,7 @@ export function DeskStageOverview({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-quality={quality}>
       <header className="webgg-glass-card px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="font-bold text-sm">{translate(locale, "web.brandTitle")}</div>
@@ -816,7 +816,7 @@ export function BentoOverviewGrid({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5" data-quality={quality}>
       <header className="webgg-glass-card px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="font-bold text-sm">{translate(locale, "web.brandTitle")}</div>
@@ -993,7 +993,7 @@ export function DeviceFocusLayout({
   const availablePresets = getAvailableCameraPresets(device.family);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-quality={activeQuality}>
       <header className="webgg-glass-card px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex flex-wrap items-center gap-2.5">
           <button type="button" className="webgg-btn px-3 py-1.5" onClick={onBackToBento}>

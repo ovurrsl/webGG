@@ -1,12 +1,30 @@
 @import "tailwindcss";
 
+:root {
+  --in-oklab: ;
+}
+
+@supports (background: linear-gradient(in oklab, white, black)) {
+  :root {
+    --in-oklab: in oklab;
+  }
+}
+
 /* Isolated theme & accent surface tokens — strictly ZERO inline CSS needed (CSP style-src 'self' compliant) */
 .webgg-stage {
   --webgg-bg: #0b0e14;
   --webgg-fg: #e6edf7;
   --webgg-muted: #94a3b8;
-  --webgg-glass: rgba(17, 22, 32, 0.72);
-  --webgg-glass-border: rgba(255, 255, 255, 0.12);
+  --webgg-glass: rgba(16, 21, 31, 0.66);
+  --webgg-liquid-hud-bg: rgba(18, 24, 36, 0.5);
+  --webgg-liquid-dock-bg: rgba(16, 22, 34, 0.56);
+  --webgg-glass-border: rgba(255, 255, 255, 0.14);
+  --webgg-crystal-rim-top: rgba(255, 255, 255, 0.28);
+  --webgg-crystal-rim-bottom: rgba(255, 255, 255, 0.08);
+  --webgg-crystal-inner-ring: rgba(255, 255, 255, 0.06);
+  --webgg-crystal-sheen-top: rgba(255, 255, 255, 0.075);
+  --webgg-crystal-sheen-mid: rgba(255, 255, 255, 0.015);
+  --webgg-crystal-shadow: rgba(2, 6, 14, 0.44);
   --webgg-surface-alt: rgba(15, 23, 42, 0.65);
   --webgg-accent: #ff6b2b;
   --webgg-accent-fg: #0b0e14;
@@ -35,8 +53,16 @@
   --webgg-bg: #f5f4f0;
   --webgg-fg: #161922;
   --webgg-muted: #475569;
-  --webgg-glass: rgba(255, 255, 255, 0.8);
-  --webgg-glass-border: rgba(17, 24, 39, 0.14);
+  --webgg-glass: rgba(255, 255, 255, 0.74);
+  --webgg-liquid-hud-bg: rgba(255, 255, 255, 0.6);
+  --webgg-liquid-dock-bg: rgba(255, 255, 255, 0.66);
+  --webgg-glass-border: rgba(15, 23, 42, 0.13);
+  --webgg-crystal-rim-top: rgba(255, 255, 255, 0.92);
+  --webgg-crystal-rim-bottom: rgba(15, 23, 42, 0.07);
+  --webgg-crystal-inner-ring: rgba(255, 255, 255, 0.55);
+  --webgg-crystal-sheen-top: rgba(255, 255, 255, 0.52);
+  --webgg-crystal-sheen-mid: rgba(255, 255, 255, 0.1);
+  --webgg-crystal-shadow: rgba(15, 23, 42, 0.1);
   --webgg-surface-alt: rgba(241, 245, 249, 0.88);
   --webgg-glow2-rgb: 14, 116, 144;
   --status-ok: #047857;
@@ -125,11 +151,34 @@
   font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
 }
 
+.webgg-liquid-svg-defs {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+}
+
 .webgg-glass-card {
-  background: var(--webgg-glass);
-  backdrop-filter: blur(14px);
+  background-color: var(--webgg-glass);
+  background-image: linear-gradient(
+    165deg var(--in-oklab),
+    var(--webgg-crystal-sheen-top) 0%,
+    var(--webgg-crystal-sheen-mid) 38%,
+    transparent 72%
+  );
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
   border: 1px solid var(--webgg-glass-border);
   border-radius: 1rem;
+  box-shadow:
+    inset 0 1px 0 0 var(--webgg-crystal-rim-top),
+    inset 0 -1px 0 0 var(--webgg-crystal-rim-bottom),
+    inset 0 0 0 1px var(--webgg-crystal-inner-ring),
+    0 12px 32px -12px var(--webgg-crystal-shadow);
   color: var(--webgg-fg);
 }
 
@@ -467,9 +516,20 @@
   gap: 0.5rem;
   padding: 0.5rem 0.75rem;
   border-radius: 0.875rem;
-  background: var(--webgg-glass);
-  backdrop-filter: blur(14px);
+  background-color: var(--webgg-liquid-hud-bg);
+  background-image: linear-gradient(
+    170deg var(--in-oklab),
+    var(--webgg-crystal-sheen-top) 0%,
+    transparent 65%
+  );
+  -webkit-backdrop-filter: blur(12px) saturate(155%);
+  backdrop-filter: url(#webgg-liquid-refract-hud) blur(10px) saturate(155%);
   border: 1px solid var(--webgg-glass-border);
+  box-shadow:
+    inset 0 1px 0 0 var(--webgg-crystal-rim-top),
+    inset 0 -1px 0 0 var(--webgg-crystal-rim-bottom),
+    inset 0 0 0 1px var(--webgg-crystal-inner-ring),
+    0 10px 28px -10px var(--webgg-crystal-shadow);
   pointer-events: none;
   z-index: 10;
 }
@@ -486,9 +546,20 @@
   gap: 0.5rem;
   padding: 0.5rem 0.75rem;
   border-radius: 0.875rem;
-  background: var(--webgg-glass);
-  backdrop-filter: blur(14px);
+  background-color: var(--webgg-liquid-hud-bg);
+  background-image: linear-gradient(
+    170deg var(--in-oklab),
+    var(--webgg-crystal-sheen-top) 0%,
+    transparent 65%
+  );
+  -webkit-backdrop-filter: blur(12px) saturate(155%);
+  backdrop-filter: url(#webgg-liquid-refract-hud) blur(10px) saturate(155%);
   border: 1px solid var(--webgg-glass-border);
+  box-shadow:
+    inset 0 1px 0 0 var(--webgg-crystal-rim-top),
+    inset 0 -1px 0 0 var(--webgg-crystal-rim-bottom),
+    inset 0 0 0 1px var(--webgg-crystal-inner-ring),
+    0 10px 28px -10px var(--webgg-crystal-shadow);
   pointer-events: none;
   z-index: 10;
 }
@@ -501,11 +572,53 @@
 }
 
 .webgg-3d-dock {
-  background: var(--webgg-glass);
-  backdrop-filter: blur(16px);
+  background-color: var(--webgg-liquid-dock-bg);
+  background-image: linear-gradient(
+    168deg var(--in-oklab),
+    var(--webgg-crystal-sheen-top) 0%,
+    var(--webgg-crystal-sheen-mid) 42%,
+    transparent 78%
+  );
+  -webkit-backdrop-filter: blur(16px) saturate(155%);
+  backdrop-filter: url(#webgg-liquid-refract-dock) blur(14px) saturate(155%);
   border: 1px solid var(--webgg-glass-border);
   border-radius: 1rem;
+  box-shadow:
+    inset 0 1px 0 0 var(--webgg-crystal-rim-top),
+    inset 0 -1px 0 0 var(--webgg-crystal-rim-bottom),
+    inset 0 0 0 1px var(--webgg-crystal-inner-ring),
+    0 14px 34px -12px var(--webgg-crystal-shadow);
   padding: 0.875rem;
+}
+
+[data-quality="eco"] .webgg-glass-card,
+[data-motion="reduced"] .webgg-glass-card {
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+[data-quality="eco"] .webgg-3d-hud-top,
+[data-quality="eco"] .webgg-3d-hud-bottom,
+[data-quality="eco"] .webgg-3d-dock,
+[data-motion="reduced"] .webgg-3d-hud-top,
+[data-motion="reduced"] .webgg-3d-hud-bottom,
+[data-motion="reduced"] .webgg-3d-dock {
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .webgg-glass-card {
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+  }
+
+  .webgg-3d-hud-top,
+  .webgg-3d-hud-bottom,
+  .webgg-3d-dock {
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

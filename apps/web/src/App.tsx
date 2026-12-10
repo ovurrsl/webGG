@@ -39,7 +39,7 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
 
   if (!webHidSupported) {
     return (
-      <WebGGStage theme={store.theme} accent={store.accent}>
+      <WebGGStage theme={store.theme} accent={store.accent} quality={store.studioQuality}>
         <UnsupportedBrowserView locale={store.locale} onLocaleChange={store.setLocale} />
       </WebGGStage>
     );
@@ -251,7 +251,7 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
       : undefined;
 
   return (
-    <WebGGStage theme={store.theme} accent={store.accent}>
+    <WebGGStage theme={store.theme} accent={store.accent} quality={store.studioQuality}>
       {store.devices.length === 0 ? (
         <OnboardingHero
           locale={store.locale}

@@ -658,4 +658,85 @@ describe("@webgg/ui WCAG AA accessibility & strict zero-inline-style CSP complia
     expect(view.container.querySelector("[style]")).toBeNull();
     await runAxe(view.container);
   });
+
+  it("renders permanent neutral Apple Crystal Liquid Glass SVG SDF lens filters with 0 canvas dependency, data-quality gating, 0 inline styles, and 0 axe violations across Dark + Light", async () => {
+    for (const theme of ["dark", "light"] as const) {
+      const deskStage = render(
+        <WebGGStage theme={theme} accent="amber" quality="ultra">
+          <DeskStageOverview
+            locale="tr"
+            theme={theme}
+            accent="amber"
+            devices={[SAMPLE_DEVICE]}
+            overviewMode="desk"
+            quality="ultra"
+            onLocaleChange={() => undefined}
+            onThemeChange={() => undefined}
+            onAccentChange={() => undefined}
+            onConnectPrimary={() => undefined}
+            onScanGranted={() => undefined}
+            onSelectTransportMode={() => undefined}
+            onOpenFocus={() => undefined}
+            onOpenDrawer={() => undefined}
+            onFlushQueue={() => undefined}
+          />
+        </WebGGStage>,
+      );
+
+      const stageEl = deskStage.container.querySelector(".webgg-stage");
+      expect(stageEl?.getAttribute("data-quality")).toBe("ultra");
+
+      const hudFilter = deskStage.container.querySelector("#webgg-liquid-refract-hud");
+      const dockFilter = deskStage.container.querySelector("#webgg-liquid-refract-dock");
+      expect(hudFilter).not.toBeNull();
+      expect(dockFilter).not.toBeNull();
+
+      const hudFeImage = hudFilter?.querySelector("feImage");
+      const dockFeImage = dockFilter?.querySelector("feImage");
+      const hudHref = hudFeImage?.getAttribute("href") ?? "";
+      const dockHref = dockFeImage?.getAttribute("href") ?? "";
+      expect(hudHref.startsWith("data:image/png;base64,")).toBe(true);
+      expect(dockHref.startsWith("data:image/png;base64,")).toBe(true);
+      expect(hudFilter?.querySelector("feDisplacementMap")).not.toBeNull();
+      expect(dockFilter?.querySelector("feDisplacementMap")).not.toBeNull();
+
+      expect(deskStage.container.querySelector("[style]")).toBeNull();
+      await runAxe(deskStage.container);
+      deskStage.unmount();
+
+      const focusStage = render(
+        <WebGGStage theme={theme} accent="amber" quality="eco">
+          <DeviceFocusLayout
+            locale="tr"
+            theme={theme}
+            accent="amber"
+            device={SAMPLE_DEVICE}
+            dirtyRam={false}
+            activeSlot={1}
+            canUndo={false}
+            studioQuality="eco"
+            onLocaleChange={() => undefined}
+            onThemeChange={() => undefined}
+            onAccentChange={() => undefined}
+            onBackToBento={() => undefined}
+            onSelectTransportMode={() => undefined}
+            onOpenDrawer={() => undefined}
+            onRevertRam={() => undefined}
+            onCommitFlash={() => undefined}
+            onFlushQueue={() => undefined}
+          >
+            <div>Focus Body</div>
+          </DeviceFocusLayout>
+        </WebGGStage>,
+      );
+
+      expect(focusStage.container.querySelector(".webgg-stage")?.getAttribute("data-quality")).toBe(
+        "eco",
+      );
+      expect(focusStage.container.querySelector('[data-quality="eco"]')).not.toBeNull();
+      expect(focusStage.container.querySelector("[style]")).toBeNull();
+      await runAxe(focusStage.container);
+      focusStage.unmount();
+    }
+  });
 });

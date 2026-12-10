@@ -99,3 +99,16 @@ Real-world multi-peripheral Windows testing revealed four key edge cases address
 4. **Windows USB 2.0 Hub / xHCI `Code 10 (0xC000009A)` Multi-Dongle Troubleshoot Hint:**
    - Plugging a high-bandwidth mouse USB-C cable into an already busy USB 2.0 hub alongside multiple 2.4 GHz receivers can cause the mouse to drop 2.4 GHz radio while Windows fails wired enumeration with `Code 10 (0xC000009A)` (insufficient USB controller/hub resources).
    - Both TR and EN i18n help surfaces recommend moving the cable or dongle to a direct motherboard USB 3.x / Type-C port or unplugging an idle dongle.
+
+---
+
+## 5. Clean-Room Neutral Apple Crystal Liquid Glass Surface Engine
+
+- **Zero External Packages & Strict CSP Compliance:**
+  - `packages/ui/src/primitives/LiquidGlassDefs.tsx` synthesizes deterministic, uncompressed RGBA PNG rounded-rect SDF meniscus displacement maps (`HUD_LENS_DATA_URI` & `DOCK_LENS_DATA_URI`) purely in TypeScript memory without calling `<canvas>` (so headless tests with `getContext() === null` pass) and without emitting any `style=` attribute (`img-src 'self' data: blob:` + `style-src 'self'`).
+  - `WebGGStage` mounts `<LiquidGlassDefs />` (styled via `.webgg-liquid-svg-defs` in `packages/ui/src/styles/webgg-theme.css`) so `#webgg-liquid-refract-hud` and `#webgg-liquid-refract-dock` are always present across `apps/web`, `apps/lab`, and Storybook.
+- **Neutral Optical Refraction & Double-Bevel Crystal Surfaces:**
+  - **3D HUD & Dock (`.webgg-3d-hud-top`, `.webgg-3d-hud-bottom`, `.webgg-3d-dock`):** Apply Chromium hardware-accelerated `backdrop-filter: url(#webgg-liquid-refract-*) blur(...) saturate(155%)` with pure geometric SDF edge refraction (~18px equivalent outer bezel meniscus bend, zero RGB chromatic split, zero center distortion) and neutral white/silver double-bevel specular rim lighting.
+  - **`GlassCard` Panels & Headers (`.webgg-glass-card`):** Apply permanent neutral Apple-crystal frosted glass (`backdrop-filter: blur(18px) saturate(150%)`, `--in-oklab` interpolated top surface sheen, and double-bevel `inset` crystal rim highlights) with zero accent-color tinting.
+- **Automatic `Eko` & Reduced-Motion GPU Protection:**
+  - When `data-quality="eco"`, `data-motion="reduced"`, or `@media (prefers-reduced-motion: reduce)` is active, SVG `url(#webgg-liquid-refract-*)` displacement automatically falls back to lightweight `backdrop-filter: blur(8px)` on 3D HUD/Dock elements and `blur(10px)` on `.webgg-glass-card` while preserving crisp CSS crystal bevel borders at zero shader overhead.

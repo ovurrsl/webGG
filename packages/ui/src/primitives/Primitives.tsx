@@ -1,6 +1,8 @@
 import { type ConnectionMode, type Locale, translate } from "@webgg/core";
 import type { StreamingPolicyMode } from "@webgg/effects";
 import { type ReactNode, useEffect, useId, useRef } from "react";
+import type { StudioQualityTier } from "../studio3d/types.js";
+import { LiquidGlassDefs } from "./LiquidGlassDefs.js";
 
 export type WebGGThemeMode = "dark" | "light";
 export type WebGGAccent = "amber" | "cyan" | "emerald" | "crimson" | "violet" | "ice";
@@ -13,6 +15,7 @@ export interface WebGGStageProps {
   readonly accent: WebGGAccent;
   readonly motion?: WebGGMotionProfile | undefined;
   readonly typography?: WebGGTypographyMode | undefined;
+  readonly quality?: StudioQualityTier | undefined;
   readonly children: ReactNode;
 }
 
@@ -21,6 +24,7 @@ export function WebGGStage({
   accent,
   motion = "smooth",
   typography = "t1",
+  quality = "balanced",
   children,
 }: WebGGStageProps) {
   return (
@@ -30,7 +34,9 @@ export function WebGGStage({
       data-accent={accent}
       data-motion={motion}
       data-typo={typography}
+      data-quality={quality}
     >
+      <LiquidGlassDefs />
       <div className="max-w-7xl mx-auto space-y-5">{children}</div>
     </div>
   );

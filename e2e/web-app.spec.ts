@@ -802,17 +802,35 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
     const studioEl = page.getByTestId("webgg-studio-3d");
     await expect(studioEl).toHaveAttribute("data-mode", "desk");
 
+    // Permanent Neutral Apple Crystal Liquid Glass SVG filters & quality-gated backdrop-filter
+    await expect(page.locator("#webgg-liquid-refract-hud")).toHaveCount(1);
+    await expect(page.locator("#webgg-liquid-refract-dock")).toHaveCount(1);
+    const hudBackdropBalanced = await page
+      .locator(".webgg-3d-hud-top")
+      .evaluate((el) => getComputedStyle(el).backdropFilter);
+    expect(hudBackdropBalanced).toContain("url(");
+
     // Bento Izgara <-> 3B Masa Stüdyosu toggle
     await page.getByRole("button", { name: /Bento Izgara/i }).click();
     await expect(page.getByTestId("webgg-studio-3d")).toHaveCount(0);
     await page.getByRole("button", { name: /3B Masa Stüdyosu/i }).click();
     await expect(page.getByTestId("webgg-studio-3d")).toHaveAttribute("data-mode", "desk");
 
-    // Ultra / Dengeli / Eko quality switching
+    // Ultra / Dengeli / Eko quality switching + Eco GPU fallback for Liquid Glass refraction
     await page.getByRole("button", { name: /^Ultra$/i }).click();
     await expect(page.getByTestId("webgg-studio-3d")).toHaveAttribute("data-quality", "ultra");
+    const hudBackdropUltra = await page
+      .locator(".webgg-3d-hud-top")
+      .evaluate((el) => getComputedStyle(el).backdropFilter);
+    expect(hudBackdropUltra).toContain("url(");
+
     await page.getByRole("button", { name: /^Eko$/i }).click();
     await expect(page.getByTestId("webgg-studio-3d")).toHaveAttribute("data-quality", "eco");
+    const hudBackdropEco = await page
+      .locator(".webgg-3d-hud-top")
+      .evaluate((el) => getComputedStyle(el).backdropFilter);
+    expect(hudBackdropEco).not.toContain("url(");
+
     await page.getByRole("button", { name: /^Dengeli$/i }).click();
     await expect(page.getByTestId("webgg-studio-3d")).toHaveAttribute("data-quality", "balanced");
 
