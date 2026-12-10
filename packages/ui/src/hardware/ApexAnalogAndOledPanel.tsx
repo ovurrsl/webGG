@@ -14,7 +14,8 @@ import {
 import { Zap } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
-  DeviceProductImage,
+  GlassBandHeader,
+  HardwareHeroBanner,
   HeroSlider,
   HeroSwitch,
   StatusPill,
@@ -148,6 +149,7 @@ export function ApexAnalogAndOledPanel({
   const [localPerKeyRgb, setLocalPerKeyRgb] = useState<Readonly<Record<string, RgbColor>>>({});
   const [localPolicy, setLocalPolicy] = useState<StreamingPolicyMode>("smartBattery");
   const [localStreamingActive, setLocalStreamingActive] = useState(false);
+  const [testDepthTenths, setTestDepthTenths] = useState(14);
   const [localPrimaryBindings, setLocalPrimaryBindings] = useState<Schema19KeyBindingEntry[]>([]);
   const [localFnMetaBindings, setLocalFnMetaBindings] = useState<Schema19KeyBindingEntry[]>([]);
 
@@ -227,27 +229,17 @@ export function ApexAnalogAndOledPanel({
 
   return (
     <div className="space-y-4">
-      <Card className="p-1">
-        <Card.Header className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <DeviceProductImage
-              family="keyboard-apex-pro-gen3"
-              category="keyboard"
-              displayName="Apex Pro TKL Wireless Gen 3 (ISO UK)"
-              sizeClass="h-16 w-16"
-            />
-            <div>
-              <Card.Title className="text-base">
-                Apex Pro TKL Wireless Gen 3 — {profileName || `Slot ${activeSlot}`}
-              </Card.Title>
-              <Card.Description className="text-xs">
-                {locale === "tr"
-                  ? "Shift + tık ile çoklu tuş seçin; Actuation (0.1–4.0 mm) ve Rapid Trigger canlı RAM önizleme olarak akar."
-                  : "Shift + click for multi-key selection; Actuation (0.1–4.0 mm) and Rapid Trigger stream as live RAM preview."}
-              </Card.Description>
-            </div>
-          </div>
-
+      <HardwareHeroBanner
+        family="keyboard-apex-pro-gen3"
+        category="keyboard"
+        displayName={`Apex Pro TKL Wireless Gen 3 — ${profileName || `Slot ${activeSlot}`}`}
+        subtitle={
+          locale === "tr"
+            ? "Shift + tık ile çoklu tuş seçin; Actuation (0.1–4.0 mm) ve Rapid Trigger canlı RAM önizleme olarak akar."
+            : "Shift + click for multi-key selection; Actuation (0.1–4.0 mm) and Rapid Trigger stream as live RAM preview."
+        }
+        compatLabel={locale === "tr" ? "Tüm Apex Pro cihazları" : "All Apex Pro devices"}
+        actions={
           <fieldset
             className="flex flex-wrap items-center gap-1.5 border-0 p-0 m-0"
             aria-label="Profil Slotu"
@@ -264,9 +256,19 @@ export function ApexAnalogAndOledPanel({
               </Button>
             ))}
           </fieldset>
-        </Card.Header>
+        }
+      />
 
-        <Card.Content className="space-y-4">
+      <Card className="p-1">
+        <GlassBandHeader
+          tone="indigo"
+          title={
+            locale === "tr" ? "Tuş Haritası · ISO UK (68 Analog)" : "Key Map · ISO UK (68 Analog)"
+          }
+          subtitle={`${selectedKeyIds.length} ${locale === "tr" ? "seçili" : "selected"}`}
+        />
+
+        <Card.Content className="space-y-4 pt-3">
           <IsoUkKeyboardMap
             locale={locale}
             selectedKeyIds={selectedKeyIds}
@@ -286,20 +288,21 @@ export function ApexAnalogAndOledPanel({
       {activeTab === "actuation" && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <Card className="p-1">
-            <Card.Header className="flex flex-row items-center justify-between gap-2">
-              <Card.Title className="inline-flex items-center gap-2 text-sm">
-                <Zap className="h-4 w-4 text-accent" aria-hidden="true" />
-                {locale === "tr"
-                  ? "Analog Eşik & Rapid Trigger"
-                  : "Analog Actuation & Rapid Trigger"}
-              </Card.Title>
-              <StatusPill tone="local">
-                {selectedKeyIds.slice(0, 4).join(", ")}
-                {selectedKeyIds.length > 4 ? ` +${selectedKeyIds.length - 4}` : ""}
-              </StatusPill>
-            </Card.Header>
+            <GlassBandHeader
+              tone="indigo"
+              icon={<Zap className="h-4 w-4 text-white" aria-hidden="true" />}
+              title={
+                locale === "tr" ? "Analog Eşik & Rapid Trigger" : "Analog Actuation & Rapid Trigger"
+              }
+              actions={
+                <StatusPill tone="local">
+                  {selectedKeyIds.slice(0, 4).join(", ")}
+                  {selectedKeyIds.length > 4 ? ` +${selectedKeyIds.length - 4}` : ""}
+                </StatusPill>
+              }
+            />
 
-            <Card.Content className="space-y-4">
+            <Card.Content className="space-y-4 pt-3">
               <HeroSlider
                 label={locale === "tr" ? "Actuation Noktası" : "Actuation Point"}
                 min={1}
@@ -359,6 +362,108 @@ export function ApexAnalogAndOledPanel({
                 secondaryAction={dualSecondaryAction}
                 onChange={handleDualChange}
               />
+            </Card.Content>
+          </Card>
+
+          <Card className="p-1">
+            <GlassBandHeader
+              tone="cyan"
+              title={locale === "tr" ? "Engine · Tuş Başına Özet" : "Engine · Per-Key Summary"}
+              subtitle={`${Math.min(4, Math.max(1, selectedAnalogIndices.length))} ${
+                locale === "tr" ? "tuş" : "keys"
+              }`}
+            />
+            <Card.Content className="space-y-2 pt-3 text-xs">
+              {(selectedAnalogIndices.length > 0 ? selectedAnalogIndices : [16, 4, 22, 7])
+                .slice(0, 4)
+                .map((physIdx) => {
+                  const desc = ISO_UK_TKL_88_KEYS.find((k) => k.physicalIndex === physIdx);
+                  const st = keyStates[physIdx];
+                  const mm = ((st?.actuationTenthsMm ?? currentActuationTenthsMm) / 10).toFixed(1);
+                  const rtOn = st?.rtEnabled ?? currentRtEnabled;
+                  const protOn = st?.protectionEnabled ?? currentProtectionEnabled;
+                  return (
+                    <Surface
+                      key={physIdx}
+                      variant="secondary"
+                      className="rounded-xl p-2.5 border border-border grid grid-cols-4 items-center gap-2"
+                    >
+                      <span className="font-mono font-bold text-center">
+                        {desc?.label ?? `K${physIdx}`}
+                      </span>
+                      <span className="font-mono text-center text-success font-semibold">
+                        {mm} mm
+                      </span>
+                      <StatusPill tone={rtOn ? "warn" : "neutral"}>
+                        {rtOn ? "⚡ RT" : "RT Off"}
+                      </StatusPill>
+                      <StatusPill tone={protOn ? "local" : "neutral"}>
+                        {protOn ? "Koruma" : "Normal"}
+                      </StatusPill>
+                    </Surface>
+                  );
+                })}
+            </Card.Content>
+          </Card>
+
+          <Card className="p-1">
+            <GlassBandHeader
+              tone="green"
+              title={locale === "tr" ? "Switch Basma Derinliği Önizlemesi" : "Switch Depth Preview"}
+              subtitle={
+                testDepthTenths >= currentActuationTenthsMm
+                  ? locale === "tr"
+                    ? "Etkin"
+                    : "Actuated"
+                  : locale === "tr"
+                    ? "Beklemede"
+                    : "Above Point"
+              }
+            />
+            <Card.Content className="flex items-center gap-4 pt-3 text-xs">
+              <div
+                className="relative w-12 h-40 rounded-xl border border-border bg-surface-secondary overflow-hidden shrink-0"
+                role="img"
+                aria-label={
+                  locale === "tr"
+                    ? `Switch basma derinliği ${(testDepthTenths / 10).toFixed(1)} mm`
+                    : `Switch depth ${(testDepthTenths / 10).toFixed(1)} mm`
+                }
+              >
+                <div
+                  className="absolute inset-x-0 top-0 transition-all"
+                  style={{
+                    height: `${(testDepthTenths / 40) * 100}%`,
+                    background:
+                      testDepthTenths >= currentActuationTenthsMm
+                        ? "linear-gradient(180deg, rgba(142,140,255,0.35), #34d399)"
+                        : "linear-gradient(180deg, rgba(142,140,255,0.22), #8e8cff)",
+                  }}
+                />
+                <div
+                  className="absolute inset-x-0 h-0.5 bg-white"
+                  style={{ top: `${(currentActuationTenthsMm / 40) * 100}%` }}
+                />
+              </div>
+              <div className="flex-1 space-y-3 min-w-0">
+                <div className="font-mono text-2xl font-bold tabular-nums">
+                  {(testDepthTenths / 10).toFixed(1)} mm
+                </div>
+                <HeroSlider
+                  label={locale === "tr" ? "Basışı Dene (mm)" : "Test Key Press (mm)"}
+                  min={0}
+                  max={40}
+                  step={1}
+                  value={testDepthTenths}
+                  displayValue={`${(testDepthTenths / 10).toFixed(1)} mm`}
+                  onChange={setTestDepthTenths}
+                />
+                <p className="text-[11px] text-muted">
+                  {locale === "tr"
+                    ? `Beyaz çizgi aktivasyon eşiği (${(currentActuationTenthsMm / 10).toFixed(1)} mm).`
+                    : `White line marks actuation point (${(currentActuationTenthsMm / 10).toFixed(1)} mm).`}
+                </p>
+              </div>
             </Card.Content>
           </Card>
         </div>

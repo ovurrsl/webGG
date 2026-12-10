@@ -4,7 +4,8 @@ import type { Arena9Status, RgbColor } from "@webgg/drivers";
 import { AudioWaveform, Monitor, Palette, Speaker } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
-  DeviceProductImage,
+  GlassBandHeader,
+  HardwareHeroBanner,
   HeroSlider,
   StatusPill,
   StudioTabBar,
@@ -146,40 +147,30 @@ export function Arena9ControlPanel({
       aria-label={locale === "tr" ? "Arena 9 Ses & RGB Stüdyosu" : "Arena 9 Audio & RGB Studio"}
       className="space-y-4"
     >
-      <Card className="p-1">
-        <Card.Header className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <DeviceProductImage
-              family="audio-arena-9"
-              category="speaker"
-              displayName="Arena 9"
-              sizeClass="h-16 w-16"
-            />
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Chip size="sm" variant="secondary" color="default">
-                  <Speaker className="h-3 w-3" aria-hidden="true" />
-                  <Chip.Label>{locale === "tr" ? "Hoparlör 5.1" : "5.1 Speaker"}</Chip.Label>
-                </Chip>
-                <Chip size="sm" variant="tertiary" color="default">
-                  <Chip.Label className="font-mono">0x1A05</Chip.Label>
-                </Chip>
-              </div>
-              <Card.Title className="text-base">Arena 9</Card.Title>
-              <Card.Description className="text-xs tabular-nums">
-                {locale === "tr" ? "Sürüm" : "FW"}: {status.firmware ?? "2.7.11"} · Surround:{" "}
-                {status.surroundUpmix ? "5.1 Upmix" : "2.0"}
-              </Card.Description>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+      <HardwareHeroBanner
+        family="audio-arena-9"
+        category="speaker"
+        displayName="Arena 9"
+        subtitle={`${locale === "tr" ? "Sürüm" : "FW"}: ${status.firmware ?? "2.7.11"} · Surround: ${
+          status.surroundUpmix ? "5.1 Upmix" : "2.0"
+        }`}
+        badges={
+          <>
+            <Chip size="sm" variant="secondary" color="default">
+              <Speaker className="h-3 w-3" aria-hidden="true" />
+              <Chip.Label>{locale === "tr" ? "Hoparlör 5.1" : "5.1 Speaker"}</Chip.Label>
+            </Chip>
             <StatusPill tone="ok">Stage 3 · Live HID (0x1A05)</StatusPill>
-            <Button size="sm" variant="primary" onPress={onSaveOnboard}>
-              {locale === "tr" ? "Donanıma Kaydet (0x09)" : "Save Onboard (0x09)"}
-            </Button>
-          </div>
-        </Card.Header>
+          </>
+        }
+        actions={
+          <Button size="sm" variant="primary" onPress={onSaveOnboard}>
+            {locale === "tr" ? "Donanıma Kaydet (0x09)" : "Save Onboard (0x09)"}
+          </Button>
+        }
+      />
 
+      <Card className="p-1">
         <Card.Content>
           <StudioTabBar
             ariaLabel={locale === "tr" ? "Arena 9 Stüdyo Sekmeleri" : "Arena 9 Studio Tabs"}
@@ -193,28 +184,31 @@ export function Arena9ControlPanel({
       {activeTab === "audio" && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <Card className="lg:col-span-2 p-1">
-            <Card.Header className="flex flex-wrap items-center justify-between gap-2">
-              <Card.Title className="inline-flex items-center gap-2 text-sm">
-                <AudioWaveform className="h-4 w-4 text-accent" aria-hidden="true" />
-                {locale === "tr"
+            <GlassBandHeader
+              tone="cyan"
+              icon={<AudioWaveform className="h-4 w-4 text-white" aria-hidden="true" />}
+              title={
+                locale === "tr"
                   ? "10-Bant Arena 9 EQ (-10..+10 dB)"
-                  : "10-Band Arena 9 EQ (-10..+10 dB)"}
-              </Card.Title>
-              <div className="flex flex-wrap gap-1.5">
-                {ARENA9_EQ_PRESETS.map((name, idx) => (
-                  <Button
-                    key={name}
-                    size="sm"
-                    variant={status.eqPreset === idx ? "primary" : "secondary"}
-                    onPress={() => onSetEqPreset(idx)}
-                  >
-                    {name}
-                  </Button>
-                ))}
-              </div>
-            </Card.Header>
+                  : "10-Band Arena 9 EQ (-10..+10 dB)"
+              }
+              actions={
+                <div className="flex flex-wrap gap-1.5">
+                  {ARENA9_EQ_PRESETS.map((name, idx) => (
+                    <Button
+                      key={name}
+                      size="sm"
+                      variant={status.eqPreset === idx ? "primary" : "secondary"}
+                      onPress={() => onSetEqPreset(idx)}
+                    >
+                      {name}
+                    </Button>
+                  ))}
+                </div>
+              }
+            />
 
-            <Card.Content>
+            <Card.Content className="pt-3">
               <div className="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-2 text-center text-xs">
                 {EQ_LABELS.map((freq, idx) => {
                   const db = status.eqBandsDb[idx] ?? 0;

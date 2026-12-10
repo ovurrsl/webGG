@@ -37,6 +37,11 @@ export {
   type Arena9ControlPanelProps,
   type Arena9StudioTabId,
 } from "./hardware/Arena9ControlPanel.js";
+export {
+  DualSensePreviewPanel,
+  type DualSensePreviewPanelProps,
+  type DualSensePreviewTabId,
+} from "./hardware/DualSensePreviewPanel.js";
 export { IsoUkKeyboardMap, type IsoUkKeyboardMapProps } from "./hardware/IsoUkKeyboardMap.js";
 export {
   MouseButtonsTab,
@@ -66,9 +71,16 @@ export {
 } from "./hardware/Wave3StudioPreviewPanel.js";
 export {
   Card,
+  CompatGlassPill,
+  type CompatGlassPillProps,
   DeviceCategoryIcon,
   DeviceProductImage,
   deviceCategoryLabel,
+  GlassBandHeader,
+  type GlassBandHeaderProps,
+  type GlassBandTone,
+  HardwareHeroBanner,
+  type HardwareHeroBannerProps,
   HeroSlider,
   type HeroSliderProps,
   HeroSwitch,

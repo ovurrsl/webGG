@@ -1,8 +1,14 @@
-import { Button, Card, Surface } from "@heroui/react";
+import { Button, Card, Chip, Surface } from "@heroui/react";
 import type { Locale } from "@webgg/core";
 import type { RgbColor } from "@webgg/drivers";
 import type { StreamingPolicyMode } from "@webgg/effects";
-import { DeviceProductImage, StatusPill, StreamingPolicyBar } from "../primitives/Primitives.js";
+import {
+  DeviceProductImage,
+  GlassBandHeader,
+  HardwareHeroBanner,
+  StatusPill,
+  StreamingPolicyBar,
+} from "../primitives/Primitives.js";
 
 export interface QckPrismControlPanelProps {
   readonly locale: Locale;
@@ -121,50 +127,91 @@ export function QckPrismControlPanel({
     },
   ];
 
+  const z1Css = `rgb(${zone0.r}, ${zone0.g}, ${zone0.b})`;
+  const z2Css = `rgb(${zone1.r}, ${zone1.g}, ${zone1.b})`;
+
   return (
     <section
       aria-label={
         locale === "tr" ? "QcK Prism Çift Bölgeli RGB Kontrolü" : "QcK Prism 2-Zone RGB Control"
       }
+      className="space-y-4"
     >
+      <HardwareHeroBanner
+        family="mousemat-qck-prism"
+        category="mousepad"
+        displayName={displayName}
+        subtitle={
+          locale === "tr"
+            ? "Çift bölgeli 360° ışık tüpü canlı RGB kontrolü (0x0E Özellik + 0x0C Parlaklık + 0x0D Uygulama)."
+            : "Live dual-zone 360° light-guide RGB control (0x0E Feature + 0x0C Brightness + 0x0D Output)."
+        }
+        badges={<StatusPill tone="ok">Wave 2 · 2-Zone RGB</StatusPill>}
+        actions={
+          <Button
+            size="sm"
+            variant="secondary"
+            onPress={() => {
+              if (onApplyStaticRgb) {
+                onApplyStaticRgb(zone0);
+              } else {
+                onWriteTwoZoneRgb([zone0, zone0]);
+              }
+            }}
+          >
+            {locale === "tr" ? "Bölge 1'i İki Tarafa Eşitle" : "Sync Zone 1 to Both"}
+          </Button>
+        }
+      />
+
       <Card className="p-1">
-        <Card.Header className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+        <GlassBandHeader
+          tone="violet"
+          title={
+            locale === "tr" ? "Çift Bölgeli Aydınlatma & Önizleme" : "2-Zone Lighting & Preview"
+          }
+          subtitle={`${rgbToHex(zone0)} · ${rgbToHex(zone1)}`}
+        />
+
+        <Card.Content className="space-y-4 pt-3">
+          <div
+            className="relative rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-4 overflow-hidden bg-[#12111d]"
+            style={{
+              borderWidth: "4px",
+              borderStyle: "solid",
+              borderColor: `${z1Css} ${z2Css} ${z2Css} ${z1Css}`,
+              boxShadow: `-18px -14px 48px -20px ${z1Css}, 18px 14px 48px -20px ${z2Css}`,
+            }}
+            role="img"
+            aria-label={`QcK Prism live 2-zone glow: ${rgbToHex(zone0)} and ${rgbToHex(zone1)}`}
+          >
+            <div className="space-y-2 z-10">
+              <Chip size="sm" variant="soft" color="accent">
+                <Chip.Label>
+                  {locale === "tr" ? "BÖLGE 1 · SOL VE ÜST" : "ZONE 1 · LEFT & TOP"}
+                </Chip.Label>
+              </Chip>
+              <div className="font-mono text-xs text-white/80">{rgbToHex(zone0)}</div>
+            </div>
+
             <DeviceProductImage
               family="mousemat-qck-prism"
               category="mousepad"
               displayName={displayName}
-              sizeClass="h-16 w-16"
+              sizeClass="h-28 w-44"
+              variant="floating"
             />
-            <div>
-              <Card.Title className="text-base">{displayName}</Card.Title>
-              <Card.Description className="text-xs">
-                {locale === "tr"
-                  ? "Çift bölgeli 360° ışık tüpü canlı RGB kontrolü (0x0E Özellik + 0x0D Uygulama)."
-                  : "Live dual-zone 360° light-guide RGB control (0x0E Feature + 0x0D Output)."}
-              </Card.Description>
+
+            <div className="space-y-2 text-right z-10">
+              <Chip size="sm" variant="soft" color="default">
+                <Chip.Label>
+                  {locale === "tr" ? "BÖLGE 2 · SAĞ VE ALT" : "ZONE 2 · RIGHT & BOTTOM"}
+                </Chip.Label>
+              </Chip>
+              <div className="font-mono text-xs text-white/80">{rgbToHex(zone1)}</div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusPill tone="ok">Wave 2 · 2-Zone RGB</StatusPill>
-            <Button
-              size="sm"
-              variant="secondary"
-              onPress={() => {
-                if (onApplyStaticRgb) {
-                  onApplyStaticRgb(zone0);
-                } else {
-                  onWriteTwoZoneRgb([zone0, zone0]);
-                }
-              }}
-            >
-              {locale === "tr" ? "Bölge 1'i İki Tarafa Eşitle" : "Sync Zone 1 to Both"}
-            </Button>
-          </div>
-        </Card.Header>
-
-        <Card.Content className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               {QCK_DUO_SCENES.map((scene) => (

@@ -3,6 +3,55 @@
 
 @custom-variant dark (&:is(.dark *));
 
+@layer theme {
+  :root,
+  .light,
+  [data-theme="light"] {
+    --background: #eef0fb;
+    --foreground: oklch(0.2 0.025 275);
+    --surface: rgba(255, 255, 255, 0.78);
+    --surface-foreground: var(--foreground);
+    --surface-secondary: rgba(238, 241, 252, 0.88);
+    --surface-secondary-foreground: var(--foreground);
+    --surface-tertiary: rgba(226, 230, 248, 0.92);
+    --surface-tertiary-foreground: var(--foreground);
+    --overlay: #ffffff;
+    --overlay-foreground: var(--foreground);
+    --muted: oklch(0.43 0.025 275);
+    --default: oklch(0.92 0.015 275);
+    --default-foreground: var(--foreground);
+    --field-background: rgba(255, 255, 255, 0.88);
+    --field-foreground: var(--foreground);
+    --border: rgba(78, 74, 214, 0.18);
+    --separator: rgba(78, 74, 214, 0.14);
+    --accent: oklch(0.56 0.21 277);
+    --accent-foreground: var(--snow);
+  }
+
+  .dark,
+  [data-theme="dark"] {
+    --background: #12111f;
+    --foreground: oklch(0.97 0.008 280);
+    --surface: rgba(16, 16, 30, 0.72);
+    --surface-foreground: var(--foreground);
+    --surface-secondary: rgba(9, 9, 20, 0.72);
+    --surface-secondary-foreground: var(--foreground);
+    --surface-tertiary: rgba(26, 26, 44, 0.82);
+    --surface-tertiary-foreground: var(--foreground);
+    --overlay: #161529;
+    --overlay-foreground: var(--foreground);
+    --muted: oklch(0.77 0.02 280);
+    --default: rgba(255, 255, 255, 0.1);
+    --default-foreground: var(--foreground);
+    --field-background: rgba(9, 9, 20, 0.74);
+    --field-foreground: var(--foreground);
+    --border: rgba(255, 255, 255, 0.13);
+    --separator: rgba(255, 255, 255, 0.1);
+    --accent: oklch(0.6 0.21 277);
+    --accent-foreground: var(--snow);
+  }
+}
+
 /* User-selectable HeroUI v3 accent hue overrides (oklch CSS variables) */
 [data-accent="amber"] {
   --accent: oklch(0.68 0.19 42);
@@ -25,13 +74,356 @@
 }
 
 [data-accent="violet"] {
-  --accent: oklch(0.62 0.21 285);
+  --accent: oklch(0.6 0.21 277);
   --accent-foreground: var(--snow);
 }
 
 [data-accent="ice"] {
   --accent: oklch(0.64 0.15 245);
   --accent-foreground: var(--snow);
+}
+
+@layer components {
+  /* Cosmic indigo ambient stage inspired by v3 Cam */
+  .webgg-cam-stage {
+    position: relative;
+    overflow-x: clip;
+    font-variant-numeric: tabular-nums;
+    background:
+      radial-gradient(
+        120% 90% at 55% 24%,
+        color-mix(in oklch, var(--accent) 18%, transparent),
+        transparent 60%
+      ),
+      var(--background);
+  }
+
+  .dark .webgg-cam-stage,
+  [data-theme="dark"] .webgg-cam-stage {
+    background: radial-gradient(120% 90% at 55% 24%, #1c1a3a 0%, #14132a 46%, #0e0d1a 100%);
+  }
+
+  .webgg-cam-beams {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    background:
+      radial-gradient(
+        52% 48% at 82% 8%,
+        color-mix(in oklch, var(--accent) 26%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(44% 48% at 10% 92%, rgba(139, 92, 246, 0.22), transparent 70%),
+      radial-gradient(28% 28% at 94% 86%, rgba(34, 211, 238, 0.12), transparent 70%);
+  }
+
+  .dark .webgg-cam-beams,
+  [data-theme="dark"] .webgg-cam-beams {
+    background:
+      radial-gradient(55% 50% at 80% 6%, rgba(94, 92, 230, 0.48), transparent 70%),
+      radial-gradient(45% 50% at 8% 95%, rgba(139, 92, 246, 0.36), transparent 70%),
+      radial-gradient(30% 30% at 96% 88%, rgba(224, 64, 251, 0.18), transparent 70%);
+  }
+
+  .webgg-cam-arc {
+    position: fixed;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 0;
+    border: 2px solid transparent;
+    filter: blur(1.5px);
+  }
+
+  .webgg-cam-arc--green {
+    border-top-color: rgba(52, 211, 153, 0.36);
+    border-left-color: rgba(52, 211, 153, 0.14);
+  }
+
+  .webgg-cam-arc--cyan {
+    border-right-color: rgba(34, 211, 238, 0.34);
+    border-top-color: rgba(34, 211, 238, 0.14);
+  }
+
+  .webgg-cam-arc--mag {
+    border-left-color: rgba(224, 64, 251, 0.28);
+    border-bottom-color: rgba(224, 64, 251, 0.1);
+  }
+
+  /* HeroUI Card v3 Cam frosted glass material */
+  .card {
+    border-radius: 1.5rem;
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    backdrop-filter: blur(22px) saturate(160%);
+    border: 1px solid var(--border);
+  }
+
+  .dark .card,
+  [data-theme="dark"] .card {
+    background: linear-gradient(
+      160deg,
+      rgba(68, 64, 198, 0.28) 0px,
+      rgba(22, 20, 44, 0.76) 84px,
+      rgba(14, 13, 28, 0.8) 100%
+    );
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.14),
+      0 26px 64px -26px rgba(0, 0, 0, 0.72);
+  }
+
+  .light .card,
+  [data-theme="light"] .card {
+    background: linear-gradient(
+      160deg,
+      rgba(255, 255, 255, 0.92) 0px,
+      rgba(246, 247, 254, 0.84) 90px,
+      rgba(238, 240, 252, 0.82) 100%
+    );
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.9),
+      0 22px 50px -24px rgba(56, 52, 160, 0.2);
+  }
+
+  .card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    pointer-events: none;
+    background: linear-gradient(
+      195deg,
+      rgba(255, 255, 255, 0.32),
+      rgba(255, 255, 255, 0.07) 38%,
+      rgba(255, 255, 255, 0.04) 64%,
+      color-mix(in oklch, var(--accent) 55%, transparent) 100%
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+  }
+
+  .card--secondary {
+    background: var(--surface-secondary);
+    box-shadow: none;
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+
+  .card--tertiary {
+    background: var(--surface-tertiary);
+    box-shadow: none;
+  }
+
+  .card--transparent {
+    border: none;
+    background: transparent;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .card--transparent::before {
+    display: none;
+  }
+
+  /* Colored inset header band from v3 Cam */
+  .webgg-glass-band {
+    --band-hue: #5754dc;
+    position: relative;
+    overflow: hidden;
+    min-height: 3rem;
+    padding: 0.625rem 1rem;
+    border-radius: 1rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    color: #ffffff;
+    background: linear-gradient(
+      90deg,
+      var(--band-hue) 0%,
+      color-mix(in oklab, var(--band-hue) 58%, transparent) 60%,
+      color-mix(in oklab, var(--band-hue) 22%, transparent) 100%
+    );
+  }
+
+  .webgg-glass-band::after {
+    content: "";
+    position: absolute;
+    right: -28px;
+    top: -60%;
+    width: 190px;
+    height: 220%;
+    background: radial-gradient(closest-side, rgba(255, 255, 255, 0.28), transparent);
+    pointer-events: none;
+  }
+
+  .webgg-glass-band > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .webgg-glass-band--indigo {
+    --band-hue: #5754dc;
+  }
+
+  .webgg-glass-band--green {
+    --band-hue: #157a58;
+  }
+
+  .webgg-glass-band--cyan {
+    --band-hue: #0e7489;
+  }
+
+  .webgg-glass-band--violet {
+    --band-hue: #6d3fd8;
+  }
+
+  .webgg-glass-band--mag {
+    --band-hue: #a42ec0;
+  }
+
+  /* Backlit device hero stage */
+  .webgg-hero-stage {
+    position: relative;
+    overflow: hidden;
+    border-radius: 1.5rem;
+    border: 1px solid var(--border);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    backdrop-filter: blur(22px) saturate(160%);
+  }
+
+  .dark .webgg-hero-stage,
+  [data-theme="dark"] .webgg-hero-stage {
+    background: linear-gradient(
+      145deg,
+      rgba(28, 26, 62, 0.84) 0%,
+      rgba(16, 15, 32, 0.78) 65%,
+      rgba(12, 11, 22, 0.86) 100%
+    );
+  }
+
+  .light .webgg-hero-stage,
+  [data-theme="light"] .webgg-hero-stage {
+    background: linear-gradient(
+      145deg,
+      rgba(244, 245, 255, 0.94) 0%,
+      rgba(232, 236, 253, 0.88) 100%
+    );
+  }
+
+  .webgg-hero-core {
+    position: absolute;
+    left: 50%;
+    top: 48%;
+    width: 420px;
+    height: 320px;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    background: radial-gradient(
+      closest-side,
+      rgba(94, 92, 230, 0.56),
+      rgba(139, 92, 246, 0.24) 48%,
+      transparent 76%
+    );
+  }
+
+  .webgg-hero-ring {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 300px;
+    height: 300px;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    pointer-events: none;
+    background: conic-gradient(
+      from 110deg,
+      transparent 0 8%,
+      rgba(34, 211, 238, 0.75) 18%,
+      rgba(94, 92, 230, 0.75) 30%,
+      rgba(224, 64, 251, 0.75) 40%,
+      transparent 54%,
+      transparent 100%
+    );
+    -webkit-mask: radial-gradient(
+      closest-side,
+      transparent 78%,
+      #000 84%,
+      #000 89%,
+      transparent 96%
+    );
+    mask: radial-gradient(closest-side, transparent 78%, #000 84%, #000 89%, transparent 96%);
+    filter: blur(5px);
+    opacity: 0.75;
+  }
+
+  .webgg-hero-prod {
+    position: relative;
+    z-index: 1;
+    filter: drop-shadow(0 20px 34px rgba(0, 0, 0, 0.52))
+      drop-shadow(0 0 28px rgba(94, 92, 230, 0.34));
+  }
+
+  /* Two-part compatibility pill */
+  .webgg-compat-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.25rem 0.875rem 0.25rem 0.25rem;
+    border-radius: 9999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    border: 1px solid color-mix(in oklch, var(--accent) 45%, var(--border));
+    background: linear-gradient(
+      90deg,
+      color-mix(in oklch, var(--accent) 26%, transparent),
+      rgba(139, 92, 246, 0.14)
+    );
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+  }
+
+  .webgg-compat-pill__badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem 0.625rem;
+    border-radius: 9999px;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    background: var(--overlay);
+    color: var(--foreground);
+    border: 1px solid var(--border);
+  }
+
+  /* Bento device card visual header */
+  .webgg-device-showcase {
+    position: relative;
+    border-radius: 1.125rem;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background:
+      radial-gradient(
+        80% 70% at 50% 35%,
+        color-mix(in oklch, var(--accent) 30%, transparent),
+        transparent 72%
+      ),
+      var(--surface-secondary);
+  }
+
+  /* Orange polling oscilloscope & switch depth travel meter */
+  .webgg-osc-box {
+    border-radius: 0.875rem;
+    background: rgba(6, 6, 14, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    overflow: hidden;
+  }
 }
 
 /* Functional hardware geometry: 1-bit OLED framebuffers & 88-key ISO UK matrix */
@@ -155,6 +547,29 @@
 .gap-u-04 {
   flex: 0.4 1 0%;
   min-width: 14px;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .card,
+  .webgg-hero-stage,
+  .webgg-compat-pill {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .dark .card,
+  [data-theme="dark"] .card,
+  .dark .webgg-hero-stage,
+  [data-theme="dark"] .webgg-hero-stage {
+    background: #17162a;
+  }
+
+  .light .card,
+  [data-theme="light"] .card,
+  .light .webgg-hero-stage,
+  [data-theme="light"] .webgg-hero-stage {
+    background: #ffffff;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

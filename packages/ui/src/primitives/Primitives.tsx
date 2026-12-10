@@ -21,7 +21,7 @@ import {
   translate,
 } from "@webgg/core";
 import type { StreamingPolicyMode } from "@webgg/effects";
-import { Cpu, Gamepad2, Headphones, Keyboard, Mouse, Sparkles, Speaker } from "lucide-react";
+import { Check, Cpu, Gamepad2, Headphones, Keyboard, Mouse, Sparkles, Speaker } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 
 export type WebGGThemeMode = "dark" | "light";
@@ -124,16 +124,30 @@ export function DeviceProductImage({
   imagePath,
   displayName,
   sizeClass = "h-28 w-28",
+  variant = "framed",
 }: {
   readonly family: string | null | undefined;
   readonly category?: DeviceCategory | null | undefined;
   readonly imagePath?: string | null | undefined;
   readonly displayName: string;
   readonly sizeClass?: string;
+  readonly variant?: "framed" | "floating";
 }) {
   const entry = getDeviceCatalogEntryByFamily(family);
   const resolvedCategory = resolveDeviceCategory(family, category);
   const src = imagePath ?? entry?.imagePath ?? null;
+
+  if (variant === "floating") {
+    return (
+      <div className={`${sizeClass} shrink-0 flex items-center justify-center p-1 webgg-hero-prod`}>
+        {src ? (
+          <img src={src} alt={displayName} className="h-full w-full object-contain" />
+        ) : (
+          <DeviceCategoryIcon category={resolvedCategory} className="h-12 w-12 text-muted" />
+        )}
+      </div>
+    );
+  }
 
   return (
     <Surface
@@ -149,6 +163,130 @@ export function DeviceProductImage({
   );
 }
 
+export type GlassBandTone = "indigo" | "green" | "cyan" | "violet" | "mag";
+
+export interface GlassBandHeaderProps {
+  readonly tone?: GlassBandTone | undefined;
+  readonly icon?: ReactNode | undefined;
+  readonly title: string;
+  readonly subtitle?: string | undefined;
+  readonly actions?: ReactNode | undefined;
+  readonly as?: "div" | "h2" | "h3" | undefined;
+}
+
+/**
+ * Colored inset glass header band inspired by DFUX / v3 Cam (`indigo`, `green`, `cyan`, `violet`, `mag`).
+ */
+export function GlassBandHeader({
+  tone = "indigo",
+  icon,
+  title,
+  subtitle,
+  actions,
+  as: HeadingTag = "div",
+}: GlassBandHeaderProps) {
+  return (
+    <div className={`webgg-glass-band webgg-glass-band--${tone}`}>
+      <div className="flex items-center gap-2 min-w-0">
+        {icon && <span className="shrink-0">{icon}</span>}
+        <HeadingTag className="text-sm sm:text-base font-bold tracking-tight text-white truncate">
+          {title}
+        </HeadingTag>
+        {subtitle && (
+          <span className="text-xs font-medium text-white/85 whitespace-nowrap">{subtitle}</span>
+        )}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+export interface CompatGlassPillProps {
+  readonly badge?: string | undefined;
+  readonly label: string;
+}
+
+/**
+ * Two-part frosted compatibility pill (`✓ UYUMLU | ...`).
+ */
+export function CompatGlassPill({ badge = "UYUMLU", label }: CompatGlassPillProps) {
+  return (
+    <div className="webgg-compat-pill">
+      <span className="webgg-compat-pill__badge">
+        <Check className="h-3 w-3 text-success shrink-0" aria-hidden="true" />
+        <span>{badge}</span>
+      </span>
+      <span className="text-foreground truncate">{label}</span>
+    </div>
+  );
+}
+
+export interface HardwareHeroBannerProps {
+  readonly family: string | null | undefined;
+  readonly category?: DeviceCategory | null | undefined;
+  readonly imagePath?: string | null | undefined;
+  readonly displayName: string;
+  readonly subtitle?: string | undefined;
+  readonly tone?: GlassBandTone | undefined;
+  readonly compatLabel?: string | undefined;
+  readonly compatBadge?: string | undefined;
+  readonly badges?: ReactNode | undefined;
+  readonly actions?: ReactNode | undefined;
+  readonly children?: ReactNode | undefined;
+}
+
+/**
+ * Backlit radial-core + halo showcase header for each hardware studio.
+ */
+export function HardwareHeroBanner({
+  family,
+  category,
+  imagePath,
+  displayName,
+  subtitle,
+  compatLabel,
+  compatBadge,
+  badges,
+  actions,
+  children,
+}: HardwareHeroBannerProps) {
+  return (
+    <section
+      className="webgg-hero-stage p-4 sm:p-5 flex flex-col lg:flex-row items-center justify-between gap-4"
+      aria-label={displayName}
+    >
+      <div className="webgg-hero-core" aria-hidden="true" />
+      <div className="webgg-hero-ring" aria-hidden="true" />
+
+      <div className="relative z-10 flex items-center gap-4 min-w-0 flex-1 w-full">
+        <DeviceProductImage
+          family={family}
+          category={category}
+          imagePath={imagePath}
+          displayName={displayName}
+          sizeClass="h-24 w-24 sm:h-28 sm:w-28"
+          variant="floating"
+        />
+        <div className="min-w-0 flex-1 space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg sm:text-xl font-bold tracking-tight truncate">{displayName}</h2>
+            {compatLabel && <CompatGlassPill badge={compatBadge} label={compatLabel} />}
+          </div>
+          {subtitle && <p className="text-xs text-muted">{subtitle}</p>}
+          {badges && <div className="flex flex-wrap items-center gap-1.5">{badges}</div>}
+          {children}
+        </div>
+      </div>
+
+      {actions && (
+        <div className="relative z-10 flex flex-wrap items-center gap-2 shrink-0 self-start lg:self-center">
+          {actions}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export interface WebGGStageProps {
   readonly theme: WebGGThemeMode;
   readonly accent: WebGGAccent;
@@ -156,7 +294,8 @@ export interface WebGGStageProps {
 }
 
 /**
- * Pure HeroUI v3 application stage synchronizing root dark/light class & `data-theme`.
+ * Pure HeroUI v3 application stage synchronizing root dark/light class & `data-theme`,
+ * layered over cosmic-indigo radial light beams and peripheral accent arcs (`v3 · Cam`).
  */
 export function WebGGStage({ theme, accent, children }: WebGGStageProps) {
   useEffect(() => {
@@ -170,11 +309,20 @@ export function WebGGStage({ theme, accent, children }: WebGGStageProps) {
 
   return (
     <div
-      className={`min-h-dvh w-full bg-background text-foreground antialiased ${theme}`}
+      className={`webgg-cam-stage min-h-dvh w-full text-foreground antialiased ${theme}`}
       data-theme={theme}
       data-accent={accent}
     >
-      {children}
+      <div className="webgg-cam-beams" aria-hidden="true" />
+      <div
+        className="webgg-cam-arc webgg-cam-arc--green h-[920px] w-[920px] -right-[460px] -top-[480px]"
+        aria-hidden="true"
+      />
+      <div
+        className="webgg-cam-arc webgg-cam-arc--cyan h-[780px] w-[780px] -left-[440px] -bottom-[360px]"
+        aria-hidden="true"
+      />
+      <div className="relative z-10">{children}</div>
     </div>
   );
 }

@@ -23,6 +23,8 @@ import { Activity, MousePointerClick, Palette, SlidersHorizontal } from "lucide-
 import { useState } from "react";
 import {
   DeviceProductImage,
+  GlassBandHeader,
+  HardwareHeroBanner,
   HeroSlider,
   HeroSwitch,
   NativeConfirmDialog,
@@ -95,30 +97,38 @@ function PollingSquareWaveSvg({ hz }: { readonly hz: number }) {
     const y = hi ? 8 : 30;
     pts.push(`${x},${hi ? 30 : 8} ${x},${y} ${Math.min(260, x + stepX)},${y}`);
   }
+  const intervalMs = (1000 / Math.max(125, hz)).toFixed(hz >= 2000 ? 2 : 1);
   return (
-    <Surface variant="secondary" className="rounded-xl p-2.5 space-y-1.5 border border-border">
-      <div className="flex items-center justify-between text-[11px]">
-        <span className="inline-flex items-center gap-1.5 font-semibold text-muted">
-          <Activity className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+    <div className="webgg-osc-box p-3 space-y-2">
+      <div className="flex items-center justify-between text-[11px] text-white/85">
+        <span className="inline-flex items-center gap-1.5 font-semibold">
+          <Activity className="h-3.5 w-3.5 text-[#ff9f0a]" aria-hidden="true" />
           <span>Polling Telemetry</span>
         </span>
-        <span className="font-mono font-bold tabular-nums">{hz} Hz</span>
+        <span className="font-mono font-bold tabular-nums text-[#ffb547]">
+          {hz} Hz · {intervalMs} ms
+        </span>
       </div>
       <svg
         viewBox="0 0 260 38"
-        className="w-full h-9 text-accent"
+        className="w-full h-11"
         role="img"
         aria-label={`Polling waveform ${hz} Hz`}
       >
+        <path
+          d="M0 10H260M0 19H260M0 28H260M52 0V38M104 0V38M156 0V38M208 0V38"
+          stroke="rgba(255,255,255,0.08)"
+          strokeWidth="1"
+        />
         <polyline
           fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
+          stroke="#ff9f0a"
+          strokeWidth="2.2"
           strokeLinejoin="round"
           points={pts.join(" ")}
         />
       </svg>
-    </Surface>
+    </div>
   );
 }
 
@@ -239,75 +249,99 @@ export function MouseControlPanel({
         }}
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <StudioTabBar
-          ariaLabel={locale === "tr" ? "Fare Stüdyo Sekmeleri" : "Mouse Studio Tabs"}
-          tabs={tabs}
-          activeTab={activeTab}
-          onChange={setActiveTab}
-        />
+      <HardwareHeroBanner
+        family={familyId}
+        category="mouse"
+        displayName={displayName}
+        subtitle={
+          isAerox5
+            ? locale === "tr"
+              ? "TrueMove Air (100–18.000 CPI LUT) · 11 Tuş"
+              : "TrueMove Air (100–18,000 CPI LUT) · 11 Buttons"
+            : locale === "tr"
+              ? "TrueMove Air 4K (100–26.000 DPI) · 4000 Hz"
+              : "TrueMove Air 4K (100–26,000 DPI) · 4000 Hz"
+        }
+        compatBadge={locale === "tr" ? "SENSÖR" : "SENSOR"}
+        compatLabel={isAerox5 ? "TrueMove Air" : "TrueMove Air 4K"}
+        badges={
+          <>
+            {firmware && firmware !== "—" && (
+              <Chip size="sm" variant="tertiary" color="default">
+                <Chip.Label className="font-mono tabular-nums">FW {firmware}</Chip.Label>
+              </Chip>
+            )}
+            {battery && (battery.percent !== null || battery.isCharging) && (
+              <StatusPill tone={battery.isCharging ? "ok" : "neutral"}>
+                {battery.percent !== null
+                  ? `${locale === "tr" ? `%${battery.percent}` : `${battery.percent}%`}${battery.isCharging ? " ⚡" : ""}`
+                  : `${translate(locale, "web.chargingLabel")} ⚡`}
+              </StatusPill>
+            )}
+            {!requiresFirstWriteConfirm ? (
+              <StatusPill tone="ok">{translate(locale, "web.hardwareReadBadge")}</StatusPill>
+            ) : (
+              <StatusPill tone={firstWriteConfirmed ? "local" : "warn"}>
+                {firstWriteConfirmed
+                  ? translate(locale, "web.localShadowBadge")
+                  : translate(locale, "web.needsConfirmBadge")}
+              </StatusPill>
+            )}
+          </>
+        }
+      />
 
-        <div className="flex flex-wrap items-center gap-2">
-          {firmware && firmware !== "—" && (
-            <Chip size="sm" variant="tertiary" color="default">
-              <Chip.Label className="font-mono tabular-nums">FW {firmware}</Chip.Label>
-            </Chip>
-          )}
-          {battery && (battery.percent !== null || battery.isCharging) && (
-            <StatusPill tone={battery.isCharging ? "ok" : "neutral"}>
-              {battery.percent !== null
-                ? `${locale === "tr" ? `%${battery.percent}` : `${battery.percent}%`}${battery.isCharging ? " ⚡" : ""}`
-                : `${translate(locale, "web.chargingLabel")} ⚡`}
-            </StatusPill>
-          )}
-          {!requiresFirstWriteConfirm ? (
-            <StatusPill tone="ok">{translate(locale, "web.hardwareReadBadge")}</StatusPill>
-          ) : (
-            <StatusPill tone={firstWriteConfirmed ? "local" : "warn"}>
-              {firstWriteConfirmed
-                ? translate(locale, "web.localShadowBadge")
-                : translate(locale, "web.needsConfirmBadge")}
-            </StatusPill>
-          )}
-        </div>
-      </div>
+      <Card className="p-1">
+        <Card.Content>
+          <StudioTabBar
+            ariaLabel={locale === "tr" ? "Fare Stüdyo Sekmeleri" : "Mouse Studio Tabs"}
+            tabs={tabs}
+            activeTab={activeTab}
+            onChange={setActiveTab}
+          />
+        </Card.Content>
+      </Card>
 
       {activeTab === "dpi" && (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
           <div className="xl:col-span-4 space-y-4">
             <Card className="p-1">
-              <Card.Header className="flex flex-row items-center justify-between gap-2">
-                <Card.Title className="inline-flex items-center gap-2 text-sm">
-                  <SlidersHorizontal className="h-4 w-4 text-accent" aria-hidden="true" />
-                  {allowVariableStages
+              <GlassBandHeader
+                tone="indigo"
+                icon={<SlidersHorizontal className="h-4 w-4 text-white" aria-hidden="true" />}
+                title={
+                  allowVariableStages
                     ? locale === "tr"
                       ? `${dpiStages.length} Kademeli CPI (${minDpi} – ${maxDpi})`
                       : `${dpiStages.length}-Stage CPI (${minDpi} – ${maxDpi})`
                     : locale === "tr"
                       ? `5 Kademeli CPI (${minDpi} – ${maxDpi})`
-                      : `5-Stage CPI (${minDpi} – ${maxDpi})`}
-                </Card.Title>
-                {allowVariableStages && dpiStages.length < 5 && (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onPress={() => {
-                      const last = dpiStages[dpiStages.length - 1];
-                      const nextVal = Math.min(maxDpi, (last?.x ?? 800) + 400);
-                      const nextStages = [
-                        ...dpiStages,
-                        { x: nextVal, y: nextVal, lod: last?.lod ?? 0 },
-                      ];
-                      const nextActive = dpiStages.length === 0 ? 0 : activeDpiIndex;
-                      runWithGate(() => onWriteDpiStages(nextStages, nextActive));
-                    }}
-                  >
-                    + {translate(locale, "web.addDpiStage")}
-                  </Button>
-                )}
-              </Card.Header>
+                      : `5-Stage CPI (${minDpi} – ${maxDpi})`
+                }
+                actions={
+                  allowVariableStages &&
+                  dpiStages.length < 5 && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onPress={() => {
+                        const last = dpiStages[dpiStages.length - 1];
+                        const nextVal = Math.min(maxDpi, (last?.x ?? 800) + 400);
+                        const nextStages = [
+                          ...dpiStages,
+                          { x: nextVal, y: nextVal, lod: last?.lod ?? 0 },
+                        ];
+                        const nextActive = dpiStages.length === 0 ? 0 : activeDpiIndex;
+                        runWithGate(() => onWriteDpiStages(nextStages, nextActive));
+                      }}
+                    >
+                      + {translate(locale, "web.addDpiStage")}
+                    </Button>
+                  )
+                }
+              />
 
-              <Card.Content className="space-y-4">
+              <Card.Content className="space-y-4 pt-3">
                 {allowVariableStages && (
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <HeroSwitch
@@ -476,18 +510,19 @@ export function MouseControlPanel({
             </Card>
 
             <Card className="p-1 text-xs">
-              <Card.Header className="flex flex-row items-center justify-between gap-2">
-                <Card.Title className="inline-flex items-center gap-2 text-sm">
-                  <MousePointerClick className="h-4 w-4 text-accent" aria-hidden="true" />
-                  {locale === "tr" ? "Hızlı Tuş Özeti" : "Quick Button Summary"}
-                </Card.Title>
-                <Button size="sm" variant="secondary" onPress={() => setActiveTab("buttons")}>
-                  {locale === "tr"
-                    ? `Tüm Tuşlar (${effectiveSlots.length})`
-                    : `All Buttons (${effectiveSlots.length})`}
-                </Button>
-              </Card.Header>
-              <Card.Content className="space-y-1.5">
+              <GlassBandHeader
+                tone="cyan"
+                icon={<MousePointerClick className="h-4 w-4 text-white" aria-hidden="true" />}
+                title={locale === "tr" ? "Hızlı Tuş Özeti" : "Quick Button Summary"}
+                actions={
+                  <Button size="sm" variant="secondary" onPress={() => setActiveTab("buttons")}>
+                    {locale === "tr"
+                      ? `Tüm Tuşlar (${effectiveSlots.length})`
+                      : `All Buttons (${effectiveSlots.length})`}
+                  </Button>
+                }
+              />
+              <Card.Content className="space-y-1.5 pt-3">
                 {effectiveSlots.slice(0, 5).map((slot) => (
                   <Surface
                     key={slot.slotIndex}
@@ -528,12 +563,15 @@ export function MouseControlPanel({
               </Card.Header>
 
               <Card.Content className="flex flex-col items-center gap-4">
-                <DeviceProductImage
-                  family={familyId}
-                  category="mouse"
-                  displayName={displayName}
-                  sizeClass="h-64 w-64 sm:h-72 sm:w-72"
-                />
+                <div className="webgg-device-showcase w-full p-4 flex justify-center">
+                  <DeviceProductImage
+                    family={familyId}
+                    category="mouse"
+                    displayName={displayName}
+                    sizeClass="h-56 w-56 sm:h-64 sm:w-64"
+                    variant="floating"
+                  />
+                </div>
 
                 <div className="w-full grid grid-cols-3 gap-2 text-center text-xs">
                   <Surface variant="secondary" className="rounded-xl p-2">
@@ -559,13 +597,12 @@ export function MouseControlPanel({
 
           <div className="xl:col-span-4 space-y-4">
             <Card className="p-1 text-xs">
-              <Card.Header>
-                <Card.Title className="inline-flex items-center gap-2 text-sm">
-                  <Activity className="h-4 w-4 text-accent" aria-hidden="true" />
-                  {locale === "tr" ? "Yoklama Hızı & Telemetri" : "Polling Rate & Telemetry"}
-                </Card.Title>
-              </Card.Header>
-              <Card.Content className="space-y-4">
+              <GlassBandHeader
+                tone="violet"
+                icon={<Activity className="h-4 w-4 text-white" aria-hidden="true" />}
+                title={locale === "tr" ? "Yoklama Hızı & Telemetri" : "Polling Rate & Telemetry"}
+              />
+              <Card.Content className="space-y-4 pt-3">
                 <PollingSquareWaveSvg hz={pollingWirelessHz} />
 
                 <div className="space-y-2">

@@ -1,4 +1,4 @@
-import { Button, Card, Chip, Label, Slider, Surface } from "@heroui/react";
+import { Button, Card, Label, Slider, Surface } from "@heroui/react";
 import { type Locale, translate } from "@webgg/core";
 import type { NovaProLineOutStreamMix, NovaProStatus } from "@webgg/drivers";
 import {
@@ -13,7 +13,8 @@ import {
 import { AudioWaveform, Headphones, Mic, Monitor, Radio } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
-  DeviceProductImage,
+  GlassBandHeader,
+  HardwareHeroBanner,
   HeroSlider,
   StatusPill,
   StudioTabBar,
@@ -234,35 +235,67 @@ export function NovaProControlPanel({
 
   return (
     <div className="space-y-4">
-      <Card className="p-1">
-        <Card.Header className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <DeviceProductImage
-              family="headset-nova-pro"
-              category="headset"
-              displayName="Arctis Nova Pro Wireless"
-              sizeClass="h-16 w-16"
-            />
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Chip size="sm" variant="secondary" color="default">
-                  <Headphones className="h-3 w-3" aria-hidden="true" />
-                  <Chip.Label>{locale === "tr" ? "Kulaklık" : "Headset"}</Chip.Label>
-                </Chip>
-                <Chip size="sm" variant="tertiary" color="default">
-                  <Chip.Label className="font-mono">0x12E0</Chip.Label>
-                </Chip>
-              </div>
-              <Card.Title className="text-base">Arctis Nova Pro Wireless</Card.Title>
-              <Card.Description className="text-xs tabular-nums">
-                {locale === "tr" ? "Ses Tekerleği" : "Wheel Volume"}:{" "}
-                {status.wheelVolumeByte ?? "—"} · Gain: {status.gainMode.toUpperCase()}
-              </Card.Description>
+      <HardwareHeroBanner
+        family="headset-nova-pro"
+        category="headset"
+        displayName="Arctis Nova Pro Wireless"
+        subtitle={`${locale === "tr" ? "Ses Tekerleği" : "Wheel Volume"}: ${
+          status.wheelVolumeByte ?? "—"
+        } · Gain: ${status.gainMode.toUpperCase()}`}
+        compatBadge="HID 0x12E0"
+        compatLabel={translate(locale, "web.sonarLockedBadge")}
+        badges={
+          <>
+            <StatusPill tone="ok">
+              {locale === "tr" ? "Kulaklık" : "Headset"}:{" "}
+              {status.headsetBatteryPercent !== null ? `%${status.headsetBatteryPercent}` : "—"}
+            </StatusPill>
+            <StatusPill tone="local">
+              {locale === "tr" ? "Yedek Pil" : "Dock Slot"}:{" "}
+              {Math.round((status.dockBatteryBars / 8) * 100)}%
+            </StatusPill>
+          </>
+        }
+      >
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 max-w-md text-xs">
+          <div className="space-y-1">
+            <div className="flex justify-between font-semibold">
+              <span className="text-muted">
+                {locale === "tr" ? "Kulaklık Pili" : "Headset Battery"}
+              </span>
+              <span className="font-mono">
+                {status.headsetBatteryPercent !== null ? `%${status.headsetBatteryPercent}` : "—"}
+              </span>
+            </div>
+            <div className="h-1.5 rounded-full bg-surface-secondary overflow-hidden">
+              <div
+                className="h-full rounded-full bg-success"
+                style={{
+                  width: `${Math.min(100, Math.max(0, status.headsetBatteryPercent ?? 0))}%`,
+                }}
+              />
             </div>
           </div>
-          <StatusPill tone="ok">{translate(locale, "web.sonarLockedBadge")}</StatusPill>
-        </Card.Header>
+          <div className="space-y-1">
+            <div className="flex justify-between font-semibold">
+              <span className="text-muted">
+                {locale === "tr" ? "Baz İstasyonu Yedek" : "Dock Spare"}
+              </span>
+              <span className="font-mono">%{Math.round((status.dockBatteryBars / 8) * 100)}</span>
+            </div>
+            <div className="h-1.5 rounded-full bg-surface-secondary overflow-hidden">
+              <div
+                className="h-full rounded-full bg-accent"
+                style={{
+                  width: `${Math.min(100, Math.max(0, Math.round((status.dockBatteryBars / 8) * 100)))}%`,
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      </HardwareHeroBanner>
 
+      <Card className="p-1">
         <Card.Content>
           <StudioTabBar
             ariaLabel={
@@ -280,28 +313,31 @@ export function NovaProControlPanel({
       {activeTab === "audio" && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <Card className="lg:col-span-2 p-1">
-            <Card.Header className="flex flex-wrap items-center justify-between gap-2">
-              <Card.Title className="inline-flex items-center gap-2 text-sm">
-                <AudioWaveform className="h-4 w-4 text-accent" aria-hidden="true" />
-                {locale === "tr"
+            <GlassBandHeader
+              tone="indigo"
+              icon={<AudioWaveform className="h-4 w-4 text-white" aria-hidden="true" />}
+              title={
+                locale === "tr"
                   ? "10-Bant Özel EQ (-10..+10 dB)"
-                  : "10-Band Custom EQ (-10..+10 dB)"}
-              </Card.Title>
-              <div className="flex flex-wrap gap-1.5">
-                {["Flat", "Bass", "Focus", "Smiley", "Custom"].map((name, idx) => (
-                  <Button
-                    key={name}
-                    size="sm"
-                    variant={status.eqPreset === idx ? "primary" : "secondary"}
-                    onPress={() => onSetEqPreset(idx)}
-                  >
-                    {name}
-                  </Button>
-                ))}
-              </div>
-            </Card.Header>
+                  : "10-Band Custom EQ (-10..+10 dB)"
+              }
+              actions={
+                <div className="flex flex-wrap gap-1.5">
+                  {["Flat", "Bass", "Focus", "Smiley", "Custom"].map((name, idx) => (
+                    <Button
+                      key={name}
+                      size="sm"
+                      variant={status.eqPreset === idx ? "primary" : "secondary"}
+                      onPress={() => onSetEqPreset(idx)}
+                    >
+                      {name}
+                    </Button>
+                  ))}
+                </div>
+              }
+            />
 
-            <Card.Content>
+            <Card.Content className="pt-3">
               <div className="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-2 text-center text-xs">
                 {EQ_LABELS.map((freq, idx) => {
                   const db = status.eqBandsDb[idx] ?? 0;
@@ -341,14 +377,13 @@ export function NovaProControlPanel({
           </Card>
 
           <Card className="p-1 text-xs">
-            <Card.Header>
-              <Card.Title className="inline-flex items-center gap-2 text-sm">
-                <Headphones className="h-4 w-4 text-accent" aria-hidden="true" />
-                {locale === "tr" ? "ANC & Akustik Kontroller" : "ANC & Acoustic Controls"}
-              </Card.Title>
-            </Card.Header>
+            <GlassBandHeader
+              tone="cyan"
+              icon={<Headphones className="h-4 w-4 text-white" aria-hidden="true" />}
+              title={locale === "tr" ? "ANC & Akustik Kontroller" : "ANC & Acoustic Controls"}
+            />
 
-            <Card.Content className="space-y-4">
+            <Card.Content className="space-y-4 pt-3">
               <div className="space-y-1.5">
                 <div className="font-semibold">ANC / Transparency</div>
                 <div className="grid grid-cols-3 gap-1.5">
@@ -723,19 +758,47 @@ export function NovaProControlPanel({
 
       {activeTab === "oled" && (
         <Card className="p-1 text-xs">
-          <Card.Header className="flex flex-row items-center justify-between gap-2">
-            <Card.Title className="inline-flex items-center gap-2 text-sm">
-              <Monitor className="h-4 w-4 text-accent" aria-hidden="true" />
-              {translate(locale, "web.novaOledTitle")}
-            </Card.Title>
-            <Chip size="sm" variant="tertiary" color="default">
-              <Chip.Label className="font-mono">0x93 (128×64)</Chip.Label>
-            </Chip>
-          </Card.Header>
+          <GlassBandHeader
+            tone="green"
+            icon={<Monitor className="h-4 w-4 text-white" aria-hidden="true" />}
+            title={translate(locale, "web.novaOledTitle")}
+            subtitle="0x93 (128×64)"
+          />
 
-          <Card.Content>
+          <Card.Content className="pt-3">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="space-y-3">
+                <Surface
+                  variant="secondary"
+                  className="p-3 rounded-2xl border border-border bg-[#03050a] text-[#e2f2ff] font-mono space-y-1.5"
+                  aria-label={
+                    locale === "tr"
+                      ? "Baz istasyonu canlı ekran modu önizlemesi"
+                      : "Base station home screen preview"
+                  }
+                >
+                  <div className="flex justify-between text-[11px] font-bold uppercase tracking-wider">
+                    <span>{locale === "tr" ? "KULAKLIK" : "HEADSET"}</span>
+                    <span>
+                      {status.headsetBatteryPercent !== null
+                        ? `%${status.headsetBatteryPercent}`
+                        : "—"}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-[11px] font-bold uppercase tracking-wider">
+                    <span>{locale === "tr" ? "YEDEK PİL" : "SPARE BATTERY"}</span>
+                    <span>%{Math.round((status.dockBatteryBars / 8) * 100)}</span>
+                  </div>
+                  {effectiveHomeScreen === "detailed" && (
+                    <div className="flex justify-between text-[10px] text-[#38bdf8] pt-1 border-t border-white/10">
+                      <span>VOL {status.wheelVolumeByte ?? 0}</span>
+                      <span>
+                        {status.ancMode.toUpperCase()} · {effectiveBtStartup ? "BT ON" : "2.4G"}
+                      </span>
+                    </div>
+                  )}
+                </Surface>
+
                 <Surface
                   variant="secondary"
                   className="p-2 rounded-2xl inline-block border border-border"

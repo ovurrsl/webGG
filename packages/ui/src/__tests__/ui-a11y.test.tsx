@@ -19,6 +19,7 @@ import {
   DeviceCategoryIcon,
   DeviceFocusLayout,
   DeviceProductImage,
+  DualSensePreviewPanel,
   HeroSlider,
   HeroSwitch,
   LockedModulePreviewCard,
@@ -939,10 +940,60 @@ describe("@webgg/ui HeroUI v3 WCAG AA accessibility & component compliance", () 
       fireEvent.click(screen.getByRole("tab", { name: "RGB" }));
       expect(screen.getByText("RGB Panel İçeriği")).toBeTruthy();
 
+      fireEvent.click(screen.getByRole("button", { name: /Oyunları Değiştir/i }));
       fireEvent.click(screen.getByRole("button", { name: /Donanımlara Dön/i }));
       expect(onBack).toHaveBeenCalled();
 
       view.unmount();
     }
+  });
+
+  it("renders v3 Cam DualSensePreviewPanel 4 tabs (sticks, triggers, mapping, system) and Apex Switch Depth with 0 axe violations", async () => {
+    const onBack = vi.fn();
+    const view = render(
+      <WebGGStage theme="dark" accent="violet">
+        <DualSensePreviewPanel locale="tr" onBackToDevices={onBack} />
+      </WebGGStage>,
+    );
+    await runAxe(view.container);
+
+    expect(screen.getByText(/Yakında · Tasarım Önizlemesi/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: /Tetikler/i }));
+    expect(screen.getByText(/Tetik Hareketi & Durdurucular/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: /Eşleme/i }));
+    expect(screen.getAllByText(/Arka Paddle/i).length).toBeGreaterThanOrEqual(1);
+    fireEvent.click(screen.getByRole("tab", { name: /Sistem/i }));
+    expect(screen.getByText(/Onboard Profiller/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Donanımlara Dön/i }));
+    expect(onBack).toHaveBeenCalledTimes(1);
+    view.unmount();
+
+    const apexView = render(
+      <WebGGStage theme="dark" accent="violet">
+        <ApexAnalogAndOledPanel
+          locale="tr"
+          activeSlot={2}
+          profileName="Default"
+          selectedKeyIds={["W", "A", "S", "D"]}
+          keyStates={SAMPLE_KEYS}
+          currentActuationTenthsMm={9}
+          currentRtEnabled={true}
+          currentRtTenthsMm={3}
+          currentProtectionEnabled={true}
+          rapidTapEnabled={false}
+          oledBitmap640={new Uint8Array(640)}
+          onSelectKeys={vi.fn()}
+          onChangeSlot={vi.fn()}
+          onChangeActuation={vi.fn()}
+          onChangeRapidTrigger={vi.fn()}
+          onChangeProtection={vi.fn()}
+          onToggleRapidTap={vi.fn()}
+          onOledChange={vi.fn()}
+        />
+      </WebGGStage>,
+    );
+    expect(screen.getByText(/Switch Basma Derinliği Önizlemesi/i)).toBeTruthy();
+    expect(screen.getByRole("slider", { name: /Basışı Dene/i })).toBeTruthy();
+    apexView.unmount();
   });
 });
