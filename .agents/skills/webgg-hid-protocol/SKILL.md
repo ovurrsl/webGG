@@ -5,7 +5,7 @@ description: SteelSeries WebHID protocol, VID/PID catalog, usagePages, battery/D
 
 # webGG SteelSeries WebHID Protocol Skill
 
-Use this skill for all driver, codec, transport, registry, and hardware-safety work in `webGG`. Never copy code from `references/` or inspect `C:\Program Files\SteelSeries\GG`.
+Use this skill for all driver, codec, transport, registry, and hardware-safety work in `webGG`. Studying, adapting, or porting code from `references/` and auditing `C:\Program Files\SteelSeries\GG` (static REA + live read-only protocol capture) are permitted per `AGENTS.md`, while the physical anti-brick boundary (zero bootloader writes and zero firmware version modification across all vendors, plus factory-reset and Nova Pro Sonar-hijack blocks) remains non-negotiable.
 
 ## 1. Vendor & Dual-PID Hardware Catalog (`VID = 0x1038`)
 

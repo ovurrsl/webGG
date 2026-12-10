@@ -230,6 +230,32 @@ export class Aerox3Gen2Driver implements MouseDriverCapabilities {
     return { wirelessHz: parsed.wirelessHz, wiredHz: parsed.wiredHz };
   }
 
+  async readHighEfficiencyMode(): Promise<boolean | null> {
+    const wireless = this.isWireless();
+    const cmd = wireless ? 0xe8 : 0xa8;
+    const expectedId = this.ctx.transport.getSummary().input?.reportId;
+    try {
+      const reply = await this.ctx.gate.sendAndAwait({
+        reportType: "output",
+        payload: new Uint8Array([cmd]),
+        expectedOpcode: cmd,
+        timeoutMs: 1200,
+        matcher: (frame) => {
+          if (expectedId !== undefined && frame.reportId !== expectedId) return false;
+          if (isRgbHeartbeat(frame.data)) return false;
+          if (wireless && isWirelessSleepNackFrame(frame, expectedId)) return true;
+          return frame.data[0] === cmd;
+        },
+      });
+      if (wireless && isWirelessSleepNackFrame(reply, expectedId)) {
+        return null;
+      }
+      return (reply.data[1] ?? 0) !== 0;
+    } catch {
+      return null;
+    }
+  }
+
   async writePollingRate(wirelessHz: number, wiredHz: number): Promise<void> {
     const shadow = await this.getOrCreateConfirmedShadow();
     const wByte = POLLING_MAP.get(wirelessHz);

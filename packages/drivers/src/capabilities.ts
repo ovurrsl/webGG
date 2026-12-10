@@ -115,6 +115,13 @@ export interface DpiReadbackState {
 
 export type NovaEqPreset = "flat" | "bass" | "focus" | "smiley";
 
+export interface NovaProLineOutStreamMix {
+  readonly mainLeft: number;
+  readonly mainRight: number;
+  readonly aux: number;
+  readonly mic: number;
+}
+
 export interface NovaProStatus {
   readonly connectionState: DriverConnectionState;
   readonly headsetBatteryBars: number;
@@ -126,12 +133,20 @@ export interface NovaProStatus {
   readonly transparencyLevel?: number | undefined;
   readonly sidetoneLevel: 0 | 1 | 2 | 3;
   readonly wheelVolumeByte: number | null;
+  readonly eqPreset?: number | undefined;
   readonly eqBandsDb: readonly number[];
   readonly autoOffMinutes: number;
   readonly micVolume: number;
   readonly micLedBrightness: number;
   readonly gainMode: "low" | "high";
   readonly wirelessSpeedMode?: "speed" | "range" | "unknown" | undefined;
+  readonly lineOutMode?: "speakers" | "stream" | undefined;
+  readonly lineOutStreamMix?: NovaProLineOutStreamMix | undefined;
+  readonly bluetoothStartup?: boolean | undefined;
+  readonly bluetoothCallAutoMode?: "none" | "attenuate12db" | "mute" | undefined;
+  readonly homeScreenType?: "detailed" | "simple" | undefined;
+  readonly oledBrightness?: number | undefined;
+  readonly oledDimTimer?: number | undefined;
 }
 
 export interface DriverContext {
@@ -154,6 +169,7 @@ export interface MouseDriverCapabilities {
   readFirmware(): Promise<string | null>;
   readBattery(): Promise<BatteryState>;
   readPollingRate(): Promise<PollingReadbackState | null>;
+  readHighEfficiencyMode?(): Promise<boolean | null>;
   writePollingRate(wirelessHz: number, wiredHz: number): Promise<void>;
   readButtonMap(): Promise<readonly Aerox3ButtonSlotBinding[] | null>;
   readDpiStages?(): Promise<DpiReadbackState | null>;
@@ -233,6 +249,10 @@ export interface HeadsetDriverCapabilities {
   setGainMode(mode: "low" | "high"): Promise<void>;
   setWirelessSpeedMode?(mode: "speed" | "range"): Promise<void>;
   setLineOutMode?(mode: "speakers" | "stream"): Promise<void>;
+  setLineOutStreamMix?(mix: NovaProLineOutStreamMix): Promise<void>;
+  setBluetoothStartup?(enabled: boolean): Promise<void>;
+  setBluetoothCallAutoMode?(mode: "none" | "attenuate12db" | "mute"): Promise<void>;
+  setHomeScreenType?(mode: "detailed" | "simple"): Promise<void>;
   setOledBrightness?(level: number): Promise<void>;
   drawBaseStationOled?(oled: NovaProOledPackable): Promise<void>;
   restoreBaseStationOled?(): Promise<void>;

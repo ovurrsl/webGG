@@ -49,6 +49,7 @@ export {
   type KeyboardDriverCapabilities,
   type MouseDriverCapabilities,
   type NovaEqPreset,
+  type NovaProLineOutStreamMix,
   type NovaProOledPackable,
   type NovaProStatus,
   type PollingReadbackState,
@@ -56,7 +57,12 @@ export {
   type Schema19KeyBindingEntry,
   ShadowConfirmationRequiredError,
 } from "./capabilities.js";
-export { NovaProDriver } from "./nova-pro/nova-pro-driver.js";
+export {
+  decodeNovaAutoOffMinutes,
+  encodeNovaAutoOffEnum,
+  NOVA_AUTO_OFF_MINUTES,
+  NovaProDriver,
+} from "./nova-pro/nova-pro-driver.js";
 export {
   DEFAULT_QCK_PRISM_RGB,
   type MousematDriverCapabilities,

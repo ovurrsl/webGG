@@ -906,8 +906,15 @@ export function BentoOverviewGrid({
           ) : (
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
               {devices.map((dev) => {
+                const novaHeadsetOff =
+                  dev.family === "headset-nova-pro" &&
+                  dev.sleeping &&
+                  (dev.batteryPercent === null || dev.batteryPercent === 0);
                 const lowBat =
-                  dev.batteryPercent !== null && dev.batteryPercent < 15 && !dev.isCharging;
+                  !novaHeadsetOff &&
+                  dev.batteryPercent !== null &&
+                  dev.batteryPercent < 15 &&
+                  !dev.isCharging;
                 const category = resolveDeviceCategory(dev.family, dev.category);
                 const catLabel = deviceCategoryLabel(locale, category);
                 return (

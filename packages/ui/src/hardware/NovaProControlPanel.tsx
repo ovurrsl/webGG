@@ -1,6 +1,6 @@
 import { Button, Card, Chip, Label, Slider, Surface } from "@heroui/react";
 import { type Locale, translate } from "@webgg/core";
-import type { NovaProStatus } from "@webgg/drivers";
+import type { NovaProLineOutStreamMix, NovaProStatus } from "@webgg/drivers";
 import {
   NOVA_OLED_HEIGHT,
   NOVA_OLED_WIDTH,
@@ -22,6 +22,7 @@ import {
 import { OledImageDitherUploader } from "./OledImageDitherUploader.js";
 
 const EQ_LABELS = ["31", "62", "125", "250", "500", "1K", "2K", "4K", "8K", "16K"] as const;
+const NOVA_AUTO_OFF_OPTIONS = [0, 1, 5, 10, 15, 30, 60] as const;
 
 export type NovaStudioTabId = "audio" | "micPower" | "oled";
 
@@ -42,6 +43,12 @@ export interface NovaProControlPanelProps {
   readonly onSetAutoOffMinutes?: ((minutes: number) => void) | undefined;
   readonly onSetWirelessSpeedMode?: ((mode: "speed" | "range") => void) | undefined;
   readonly onSetLineOutMode?: ((mode: "speakers" | "stream") => void) | undefined;
+  readonly onSetLineOutStreamMix?: ((mix: NovaProLineOutStreamMix) => void) | undefined;
+  readonly onSetBluetoothStartup?: ((enabled: boolean) => void) | undefined;
+  readonly onSetBluetoothCallAutoMode?:
+    | ((mode: "none" | "attenuate12db" | "mute") => void)
+    | undefined;
+  readonly onSetHomeScreenType?: ((mode: "detailed" | "simple") => void) | undefined;
   readonly onSetOledBrightness?: ((level: number) => void) | undefined;
   readonly onChangeOledBitmap?: ((bitmap128x64: Uint8Array) => void) | undefined;
   readonly onSendBaseStationOled?: ((oled: Oled128x64Buffer) => void) | undefined;
@@ -92,6 +99,10 @@ export function NovaProControlPanel({
   onSetAutoOffMinutes,
   onSetWirelessSpeedMode,
   onSetLineOutMode,
+  onSetLineOutStreamMix,
+  onSetBluetoothStartup,
+  onSetBluetoothCallAutoMode,
+  onSetHomeScreenType,
   onSetOledBrightness,
   onChangeOledBitmap,
   onSendBaseStationOled,
@@ -101,12 +112,24 @@ export function NovaProControlPanel({
 
   const [activeTab, setActiveTab] = useState<NovaStudioTabId>("audio");
   const [localTranspLevel, setLocalTranspLevel] = useState(status.transparencyLevel ?? 7);
-  const [localMicVol, setLocalMicVol] = useState(status.micVolume);
+  const [localMicVol, setLocalMicVol] = useState(() => Math.min(10, Math.max(1, status.micVolume)));
   const [localMicLed, setLocalMicLed] = useState(status.micLedBrightness);
   const [localAutoOff, setLocalAutoOff] = useState(status.autoOffMinutes);
   const [localWirelessMode, setLocalWirelessMode] = useState<"speed" | "range">("speed");
-  const [localLineOut, setLocalLineOut] = useState<"speakers" | "stream">("speakers");
-  const [localOledBright, setLocalOledBright] = useState(6);
+  const [localLineOut, setLocalLineOut] = useState<"speakers" | "stream">(
+    status.lineOutMode ?? "speakers",
+  );
+  const [localStreamMix, setLocalStreamMix] = useState<NovaProLineOutStreamMix>(
+    status.lineOutStreamMix ?? { mainLeft: 100, mainRight: 100, aux: 100, mic: 100 },
+  );
+  const [localBtStartup, setLocalBtStartup] = useState<boolean>(status.bluetoothStartup ?? false);
+  const [localBtCallMode, setLocalBtCallMode] = useState<"none" | "attenuate12db" | "mute">(
+    status.bluetoothCallAutoMode ?? "none",
+  );
+  const [localHomeScreen, setLocalHomeScreen] = useState<"detailed" | "simple">(
+    status.homeScreenType ?? "detailed",
+  );
+  const [localOledBright, setLocalOledBright] = useState(status.oledBrightness ?? 6);
   const [localOledPixels, setLocalOledPixels] = useState<Uint8Array>(() =>
     oled128x64ToPixelFlags(pixelsToOled128x64(null)),
   );
@@ -120,12 +143,16 @@ export function NovaProControlPanel({
       ? status.wirelessSpeedMode
       : undefined) ??
     localWirelessMode;
-  const effectiveLineOut = lineOutMode ?? localLineOut;
-  const effectiveOledBright = oledBrightness ?? localOledBright;
+  const effectiveLineOut = lineOutMode ?? status.lineOutMode ?? localLineOut;
+  const effectiveOledBright = oledBrightness ?? status.oledBrightness ?? localOledBright;
+  const effectiveBtStartup = status.bluetoothStartup ?? localBtStartup;
+  const effectiveBtCallMode = status.bluetoothCallAutoMode ?? localBtCallMode;
+  const effectiveHomeScreen = status.homeScreenType ?? localHomeScreen;
+  const effectiveStreamMix = status.lineOutStreamMix ?? localStreamMix;
   const effectiveOledPixels = oledBitmap128x64 ?? localOledPixels;
 
   useEffect(() => {
-    setLocalMicVol(status.micVolume);
+    setLocalMicVol(Math.min(10, Math.max(1, status.micVolume)));
   }, [status.micVolume]);
 
   useEffect(() => {
@@ -135,6 +162,24 @@ export function NovaProControlPanel({
   useEffect(() => {
     setLocalAutoOff(status.autoOffMinutes);
   }, [status.autoOffMinutes]);
+
+  useEffect(() => {
+    if (status.bluetoothStartup !== undefined) setLocalBtStartup(status.bluetoothStartup);
+  }, [status.bluetoothStartup]);
+
+  useEffect(() => {
+    if (status.bluetoothCallAutoMode !== undefined) {
+      setLocalBtCallMode(status.bluetoothCallAutoMode);
+    }
+  }, [status.bluetoothCallAutoMode]);
+
+  useEffect(() => {
+    if (status.homeScreenType !== undefined) setLocalHomeScreen(status.homeScreenType);
+  }, [status.homeScreenType]);
+
+  useEffect(() => {
+    if (status.lineOutStreamMix !== undefined) setLocalStreamMix(status.lineOutStreamMix);
+  }, [status.lineOutStreamMix]);
 
   useEffect(() => {
     if (activeTab !== "oled") return;
@@ -236,11 +281,11 @@ export function NovaProControlPanel({
                   : "10-Band Custom EQ (-10..+10 dB)"}
               </Card.Title>
               <div className="flex flex-wrap gap-1.5">
-                {["Flat", "Bass", "Focus", "Smiley"].map((name, idx) => (
+                {["Flat", "Bass", "Focus", "Smiley", "Custom"].map((name, idx) => (
                   <Button
                     key={name}
                     size="sm"
-                    variant="secondary"
+                    variant={status.eqPreset === idx ? "primary" : "secondary"}
                     onPress={() => onSetEqPreset(idx)}
                   >
                     {name}
@@ -431,9 +476,10 @@ export function NovaProControlPanel({
               <HeroSlider
                 label={translate(locale, "web.novaMicVolume")}
                 min={1}
-                max={160}
+                max={10}
                 step={1}
                 value={localMicVol}
+                displayValue={`${localMicVol}/10`}
                 onChange={(next) => {
                   setLocalMicVol(next);
                   onSetMicVolume?.(next);
@@ -452,6 +498,63 @@ export function NovaProControlPanel({
                   onSetMicLedBrightness?.(next);
                 }}
               />
+
+              <div className="space-y-1.5 pt-1">
+                <div className="font-semibold">
+                  {locale === "tr" ? "Bluetooth Başlangıç (0xB2)" : "Bluetooth Power-Up (0xB2)"}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button
+                    size="sm"
+                    variant={!effectiveBtStartup ? "primary" : "secondary"}
+                    onPress={() => {
+                      setLocalBtStartup(false);
+                      onSetBluetoothStartup?.(false);
+                    }}
+                  >
+                    {locale === "tr" ? "Kapalı" : "Off"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={effectiveBtStartup ? "primary" : "secondary"}
+                    onPress={() => {
+                      setLocalBtStartup(true);
+                      onSetBluetoothStartup?.(true);
+                    }}
+                  >
+                    {locale === "tr" ? "Açık" : "On"}
+                  </Button>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="font-semibold">
+                  {locale === "tr"
+                    ? "Arama Geldiğinde Oyun Sesi (0xB3)"
+                    : "Bluetooth Call Auto-Mute (0xB3)"}
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { id: "none", labelTr: "Yok", labelEn: "None" },
+                      { id: "attenuate12db", labelTr: "-12 dB", labelEn: "-12 dB" },
+                      { id: "mute", labelTr: "Sessiz", labelEn: "Mute" },
+                    ] as const
+                  ).map((opt) => (
+                    <Button
+                      key={opt.id}
+                      size="sm"
+                      variant={effectiveBtCallMode === opt.id ? "primary" : "secondary"}
+                      onPress={() => {
+                        setLocalBtCallMode(opt.id);
+                        onSetBluetoothCallAutoMode?.(opt.id);
+                      }}
+                    >
+                      {locale === "tr" ? opt.labelTr : opt.labelEn}
+                    </Button>
+                  ))}
+                </div>
+              </div>
             </Card.Content>
           </Card>
 
@@ -464,18 +567,38 @@ export function NovaProControlPanel({
             </Card.Header>
 
             <Card.Content className="space-y-4">
-              <HeroSlider
-                label={translate(locale, "web.novaAutoOffMinutes")}
-                min={0}
-                max={90}
-                step={5}
-                value={localAutoOff}
-                displayValue={`${localAutoOff} min`}
-                onChange={(next) => {
-                  setLocalAutoOff(next);
-                  onSetAutoOffMinutes?.(next);
-                }}
-              />
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between font-semibold">
+                  <span>{translate(locale, "web.novaAutoOffMinutes")} (0xC1)</span>
+                  <span className="font-mono text-muted">
+                    {localAutoOff === 0
+                      ? locale === "tr"
+                        ? "Kapalı"
+                        : "Never"
+                      : `${localAutoOff} ${locale === "tr" ? "dk" : "min"}`}
+                  </span>
+                </div>
+                <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
+                  {NOVA_AUTO_OFF_OPTIONS.map((minutes) => (
+                    <Button
+                      key={minutes}
+                      size="sm"
+                      variant={localAutoOff === minutes ? "primary" : "secondary"}
+                      className="tabular-nums"
+                      onPress={() => {
+                        setLocalAutoOff(minutes);
+                        onSetAutoOffMinutes?.(minutes);
+                      }}
+                    >
+                      {minutes === 0
+                        ? locale === "tr"
+                          ? "Kapalı"
+                          : "Off"
+                        : `${minutes}${locale === "tr" ? "dk" : "m"}`}
+                    </Button>
+                  ))}
+                </div>
+              </div>
 
               <div className="space-y-1.5">
                 <div className="font-semibold">
@@ -532,6 +655,60 @@ export function NovaProControlPanel({
                   </Button>
                 </div>
               </div>
+
+              {effectiveLineOut === "stream" && (
+                <Surface
+                  variant="secondary"
+                  className="p-3 rounded-2xl border border-border space-y-3"
+                >
+                  <div className="font-semibold">
+                    {locale === "tr" ? "Stream Çıkış Mikseri (0x47)" : "Stream Line-Out Mix (0x47)"}
+                  </div>
+                  <HeroSlider
+                    label={locale === "tr" ? "Ana Ses (Main)" : "Main Output"}
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={effectiveStreamMix.mainLeft}
+                    displayValue={`${effectiveStreamMix.mainLeft}%`}
+                    onChange={(next) => {
+                      const updated: NovaProLineOutStreamMix = {
+                        ...effectiveStreamMix,
+                        mainLeft: next,
+                        mainRight: next,
+                      };
+                      setLocalStreamMix(updated);
+                      onSetLineOutStreamMix?.(updated);
+                    }}
+                  />
+                  <HeroSlider
+                    label="Aux"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={effectiveStreamMix.aux}
+                    displayValue={`${effectiveStreamMix.aux}%`}
+                    onChange={(next) => {
+                      const updated: NovaProLineOutStreamMix = { ...effectiveStreamMix, aux: next };
+                      setLocalStreamMix(updated);
+                      onSetLineOutStreamMix?.(updated);
+                    }}
+                  />
+                  <HeroSlider
+                    label={locale === "tr" ? "Mikrofon" : "Mic"}
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={effectiveStreamMix.mic}
+                    displayValue={`${effectiveStreamMix.mic}%`}
+                    onChange={(next) => {
+                      const updated: NovaProLineOutStreamMix = { ...effectiveStreamMix, mic: next };
+                      setLocalStreamMix(updated);
+                      onSetLineOutStreamMix?.(updated);
+                    }}
+                  />
+                </Surface>
+              )}
             </Card.Content>
           </Card>
         </div>
@@ -590,6 +767,34 @@ export function NovaProControlPanel({
                     onSetOledBrightness?.(next);
                   }}
                 />
+
+                <div className="space-y-1.5">
+                  <div className="font-semibold">
+                    {locale === "tr" ? "Ana Ekran Görünümü (0x89)" : "Base Home Screen View (0x89)"}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button
+                      size="sm"
+                      variant={effectiveHomeScreen === "detailed" ? "primary" : "secondary"}
+                      onPress={() => {
+                        setLocalHomeScreen("detailed");
+                        onSetHomeScreenType?.("detailed");
+                      }}
+                    >
+                      {locale === "tr" ? "Detaylı" : "Detailed"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant={effectiveHomeScreen === "simple" ? "primary" : "secondary"}
+                      onPress={() => {
+                        setLocalHomeScreen("simple");
+                        onSetHomeScreenType?.("simple");
+                      }}
+                    >
+                      {locale === "tr" ? "Sade" : "Simple"}
+                    </Button>
+                  </div>
+                </div>
               </div>
 
               <div className="space-y-3">

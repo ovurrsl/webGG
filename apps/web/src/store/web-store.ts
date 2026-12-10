@@ -43,6 +43,7 @@ import {
   ISO_UK_TKL_88_KEYS,
   isSleepNackError,
   NovaProDriver,
+  type NovaProLineOutStreamMix,
   type NovaProOledPackable,
   type NovaProStatus,
   patchSchema19Profile,
@@ -178,11 +179,18 @@ const DEFAULT_NOVA_STATUS: NovaProStatus = {
   ancMode: "anc",
   sidetoneLevel: 1,
   wheelVolumeByte: 40,
+  eqPreset: 0,
   eqBandsDb: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   autoOffMinutes: 30,
-  micVolume: 100,
+  micVolume: 10,
   micLedBrightness: 5,
   gainMode: "high",
+  lineOutMode: "speakers",
+  lineOutStreamMix: { mainLeft: 100, mainRight: 100, aux: 100, mic: 100 },
+  bluetoothStartup: false,
+  bluetoothCallAutoMode: "none",
+  homeScreenType: "detailed",
+  oledBrightness: 6,
 };
 
 let hidChannelRuntimes = new WeakMap<HIDDevice, Map<HidChannelKind, string>>();
@@ -247,12 +255,28 @@ function mergeNovaStatus(
   if (hw.wirelessSpeedMode === "speed" || hw.wirelessSpeedMode === "range") {
     rt.novaWirelessSpeedMode = hw.wirelessSpeedMode;
   }
+  if (hw.lineOutMode === "speakers" || hw.lineOutMode === "stream") {
+    rt.novaLineOutMode = hw.lineOutMode;
+  }
+  if (hw.oledBrightness !== undefined) {
+    rt.novaOledBrightness = hw.oledBrightness;
+  }
+  const mergedMicRaw = prev?.micVolume ?? persisted?.micVolume ?? hw.micVolume;
+  const normalizedMic = mergedMicRaw >= 1 && mergedMicRaw <= 10 ? mergedMicRaw : hw.micVolume;
   return {
     ...hw,
     sidetoneLevel:
       prev?.sidetoneLevel ?? normalizeSidetoneLevel(persisted?.sidetoneLevel ?? hw.sidetoneLevel),
-    micVolume: prev?.micVolume ?? persisted?.micVolume ?? hw.micVolume,
+    micVolume: normalizedMic,
     gainMode: prev?.gainMode ?? persisted?.gainMode ?? hw.gainMode,
+    autoOffMinutes: prev?.autoOffMinutes ?? persisted?.autoOffMinutes ?? hw.autoOffMinutes,
+    bluetoothStartup: prev?.bluetoothStartup ?? persisted?.bluetoothStartup ?? hw.bluetoothStartup,
+    bluetoothCallAutoMode:
+      prev?.bluetoothCallAutoMode ?? persisted?.bluetoothCallAutoMode ?? hw.bluetoothCallAutoMode,
+    homeScreenType: prev?.homeScreenType ?? persisted?.homeScreenType ?? hw.homeScreenType,
+    lineOutMode: prev?.lineOutMode ?? rt.novaLineOutMode ?? hw.lineOutMode,
+    oledBrightness: prev?.oledBrightness ?? rt.novaOledBrightness ?? hw.oledBrightness,
+    lineOutStreamMix: prev?.lineOutStreamMix ?? hw.lineOutStreamMix,
   };
 }
 
@@ -263,6 +287,10 @@ async function persistNovaSettings(logicalId: string, rt: LogicalRuntime): Promi
     gainMode: rt.novaStatus?.gainMode ?? DEFAULT_NOVA_STATUS.gainMode,
     lineOutMode: rt.novaLineOutMode,
     oledBrightness: rt.novaOledBrightness,
+    autoOffMinutes: rt.novaStatus?.autoOffMinutes,
+    bluetoothStartup: rt.novaStatus?.bluetoothStartup,
+    bluetoothCallAutoMode: rt.novaStatus?.bluetoothCallAutoMode,
+    homeScreenType: rt.novaStatus?.homeScreenType,
   };
   await localStore
     .saveDeviceShadow({
@@ -523,6 +551,10 @@ export interface WebAppState {
   setNovaAutoOffMinutes(minutes: number): Promise<void>;
   setNovaWirelessSpeedMode(mode: "speed" | "range"): Promise<void>;
   setNovaLineOutMode(mode: "speakers" | "stream"): Promise<void>;
+  setNovaLineOutStreamMix(mix: NovaProLineOutStreamMix): Promise<void>;
+  setNovaBluetoothStartup(enabled: boolean): Promise<void>;
+  setNovaBluetoothCallAutoMode(mode: "none" | "attenuate12db" | "mute"): Promise<void>;
+  setNovaHomeScreenType(mode: "detailed" | "simple"): Promise<void>;
   setNovaOledBrightness(level: number): Promise<void>;
   updateNovaOledBitmap(bitmap128x64: Uint8Array): void;
   sendNovaBaseStationOled(oled: NovaProOledPackable): Promise<void>;
@@ -1093,8 +1125,14 @@ export const useWebStore = create<WebAppState>((set, get) => {
           ? {
               ...DEFAULT_NOVA_STATUS,
               sidetoneLevel: normalizeSidetoneLevel(persisted.sidetoneLevel),
-              micVolume: persisted.micVolume,
+              micVolume:
+                persisted.micVolume >= 1 && persisted.micVolume <= 10 ? persisted.micVolume : 10,
               gainMode: persisted.gainMode,
+              autoOffMinutes: persisted.autoOffMinutes ?? DEFAULT_NOVA_STATUS.autoOffMinutes,
+              bluetoothStartup: persisted.bluetoothStartup ?? DEFAULT_NOVA_STATUS.bluetoothStartup,
+              bluetoothCallAutoMode:
+                persisted.bluetoothCallAutoMode ?? DEFAULT_NOVA_STATUS.bluetoothCallAutoMode,
+              homeScreenType: persisted.homeScreenType ?? DEFAULT_NOVA_STATUS.homeScreenType,
             }
           : DEFAULT_NOVA_STATUS;
       }
@@ -2880,7 +2918,11 @@ export const useWebStore = create<WebAppState>((set, get) => {
       const rt = getOrCreateLogicalRuntime(id);
       await runSafeAction(async () => {
         await driver.setCustomEq(bandsDb);
-        rt.novaStatus = { ...(rt.novaStatus ?? DEFAULT_NOVA_STATUS), eqBandsDb: bandsDb };
+        rt.novaStatus = {
+          ...(rt.novaStatus ?? DEFAULT_NOVA_STATUS),
+          eqPreset: 4,
+          eqBandsDb: bandsDb,
+        };
       });
     },
 
@@ -2893,12 +2935,11 @@ export const useWebStore = create<WebAppState>((set, get) => {
       await runSafeAction(async () => {
         await driver.setEqPreset(presetIdx);
         const presetBands = NOVA_EQ_PRESET_BANDS[presetIdx];
-        if (presetBands) {
-          rt.novaStatus = {
-            ...(rt.novaStatus ?? DEFAULT_NOVA_STATUS),
-            eqBandsDb: [...presetBands],
-          };
-        }
+        rt.novaStatus = {
+          ...(rt.novaStatus ?? DEFAULT_NOVA_STATUS),
+          eqPreset: presetIdx,
+          ...(presetBands ? { eqBandsDb: [...presetBands] } : {}),
+        };
       });
     },
 
@@ -2921,9 +2962,10 @@ export const useWebStore = create<WebAppState>((set, get) => {
       const driver = createDriverForSnapshot(id);
       if (!(driver instanceof NovaProDriver)) return;
       const rt = getOrCreateLogicalRuntime(id);
+      const clamped = Math.max(1, Math.min(10, Math.round(level)));
       await runSafeAction(async () => {
-        await driver.setMicVolume(level);
-        rt.novaStatus = { ...(rt.novaStatus ?? DEFAULT_NOVA_STATUS), micVolume: level };
+        await driver.setMicVolume(clamped);
+        rt.novaStatus = { ...(rt.novaStatus ?? DEFAULT_NOVA_STATUS), micVolume: clamped };
         await persistNovaSettings(id, rt);
       });
     },
@@ -2949,6 +2991,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
       await runSafeAction(async () => {
         await driver.setAutoOffMinutes(minutes);
         rt.novaStatus = { ...(rt.novaStatus ?? DEFAULT_NOVA_STATUS), autoOffMinutes: minutes };
+        await persistNovaSettings(id, rt);
       });
     },
 
@@ -2973,6 +3016,58 @@ export const useWebStore = create<WebAppState>((set, get) => {
       await runSafeAction(async () => {
         await driver.setLineOutMode(mode);
         rt.novaLineOutMode = mode;
+        rt.novaStatus = { ...(rt.novaStatus ?? DEFAULT_NOVA_STATUS), lineOutMode: mode };
+        await persistNovaSettings(id, rt);
+      });
+    },
+
+    setNovaLineOutStreamMix: async (mix) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof NovaProDriver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await runSafeAction(async () => {
+        await driver.setLineOutStreamMix(mix);
+        rt.novaStatus = { ...(rt.novaStatus ?? DEFAULT_NOVA_STATUS), lineOutStreamMix: mix };
+      });
+    },
+
+    setNovaBluetoothStartup: async (enabled) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof NovaProDriver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await runSafeAction(async () => {
+        await driver.setBluetoothStartup(enabled);
+        rt.novaStatus = { ...(rt.novaStatus ?? DEFAULT_NOVA_STATUS), bluetoothStartup: enabled };
+        await persistNovaSettings(id, rt);
+      });
+    },
+
+    setNovaBluetoothCallAutoMode: async (mode) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof NovaProDriver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await runSafeAction(async () => {
+        await driver.setBluetoothCallAutoMode(mode);
+        rt.novaStatus = { ...(rt.novaStatus ?? DEFAULT_NOVA_STATUS), bluetoothCallAutoMode: mode };
+        await persistNovaSettings(id, rt);
+      });
+    },
+
+    setNovaHomeScreenType: async (mode) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof NovaProDriver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await runSafeAction(async () => {
+        await driver.setHomeScreenType(mode);
+        rt.novaStatus = { ...(rt.novaStatus ?? DEFAULT_NOVA_STATUS), homeScreenType: mode };
         await persistNovaSettings(id, rt);
       });
     },
@@ -2986,6 +3081,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
       await runSafeAction(async () => {
         await driver.setOledBrightness(level);
         rt.novaOledBrightness = level;
+        rt.novaStatus = { ...(rt.novaStatus ?? DEFAULT_NOVA_STATUS), oledBrightness: level };
         await persistNovaSettings(id, rt);
       });
     },

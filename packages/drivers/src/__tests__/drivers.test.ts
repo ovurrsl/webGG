@@ -181,8 +181,11 @@ describe("Clean-Room @webgg/drivers contracts", () => {
     const wiredMock = createHardwareFixtureTransport("aerox-3-gen2-wired");
     await wiredMock.open();
     wiredMock.setAutoResponder((report, emit) => {
-      if (report.kind === "output" && report.payload[0] === 0x92) {
+      if (report.kind !== "output") return;
+      if (report.payload[0] === 0x92) {
         emit(0x00, new Uint8Array([0x92, 0x00, 70]));
+      } else if (report.payload[0] === 0xa8) {
+        emit(0x00, new Uint8Array([0xa8, 0x01]));
       }
     });
     const wiredDemuxer = new PacketDemuxer(wiredMock);
@@ -195,6 +198,7 @@ describe("Clean-Room @webgg/drivers contracts", () => {
     });
     const wiredBat = await wiredDriver.readBattery();
     expect(wiredBat).toMatchObject({ percent: 70, isCharging: true });
+    expect(await wiredDriver.readHighEfficiencyMode()).toBe(true);
 
     wiredDemuxer.dispose();
     demuxer.dispose();
@@ -351,15 +355,33 @@ describe("Clean-Room @webgg/drivers contracts", () => {
       if (report.payload[0] === 0xb0) {
         const rep = new Uint8Array(63);
         rep[0] = 0xb0;
+        rep[1] = 0x01; // bluetoothStartup = true
+        rep[2] = 0x02; // bluetoothCallAutoMode = mute
         rep[5] = 6;
         rep[6] = 8;
+        rep[11] = 0x05; // auto-off enum 5 = 30 min
         rep[14] = 0x08;
         emit(0x06, rep);
       } else if (report.payload[0] === 0x20) {
         const rep = new Uint8Array(63);
         rep[0] = 0x20;
         rep[2] = 40;
-        rep[4] = 24;
+        rep[3] = 0x01; // low gain
+        rep[5] = 0x04; // Custom preset
+        rep[6] = 24; // Band 0 (+2 dB) at offset 6..15
+        rep[16] = 8; // micVolume 8
+        rep[17] = 2; // sidetone level 2
+        rep[18] = 0x02; // lineOutMode = stream
+        rep[21] = 80;
+        rep[23] = 60;
+        rep[24] = 90;
+        emit(0x06, rep);
+      } else if (report.payload[0] === 0x80) {
+        const rep = new Uint8Array(63);
+        rep[0] = 0x80;
+        rep[1] = 10;
+        rep[2] = 8;
+        rep[4] = 0x01;
         emit(0x06, rep);
       }
     });
@@ -368,7 +390,18 @@ describe("Clean-Room @webgg/drivers contracts", () => {
     expect(status.headsetBatteryBars).toBe(6);
     expect(status.dockBatteryBars).toBe(8);
     expect(status.wheelVolumeByte).toBe(40);
+    expect(status.eqPreset).toBe(4);
     expect(status.eqBandsDb[0]).toBe(2);
+    expect(status.gainMode).toBe("low");
+    expect(status.micVolume).toBe(8);
+    expect(status.sidetoneLevel).toBe(2);
+    expect(status.lineOutMode).toBe("stream");
+    expect(status.lineOutStreamMix).toEqual({ mainLeft: 80, mainRight: 80, aux: 60, mic: 90 });
+    expect(status.bluetoothStartup).toBe(true);
+    expect(status.bluetoothCallAutoMode).toBe("mute");
+    expect(status.autoOffMinutes).toBe(30);
+    expect(status.oledBrightness).toBe(8);
+    expect(status.homeScreenType).toBe("simple");
 
     d5.dispose();
     dNp.dispose();
@@ -729,6 +762,11 @@ describe("Clean-Room @webgg/drivers contracts", () => {
         rep[0] = 0x20;
         rep[2] = 36;
         emit(0x06, rep);
+      } else if (report.payload[0] === 0x80) {
+        const rep = new Uint8Array(63);
+        rep[0] = 0x80;
+        rep[2] = 6;
+        emit(0x06, rep);
       }
     });
     const dNp = new PacketDemuxer(npMock);
@@ -746,6 +784,13 @@ describe("Clean-Room @webgg/drivers contracts", () => {
 
     await np.setWirelessSpeedMode("range");
     await np.setLineOutMode("stream");
+    await np.setAutoOffMinutes(15);
+    await np.setMicVolume(7);
+    await np.setCustomEq([2, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    await np.setBluetoothStartup(true);
+    await np.setBluetoothCallAutoMode("mute");
+    await np.setHomeScreenType("simple");
+    await np.setLineOutStreamMix({ mainLeft: 90, mainRight: 90, aux: 60, mic: 80 });
     await np.setOledBrightness(8);
     const fakeStrip0 = new Uint8Array(517);
     fakeStrip0.set([0x93, 0, 0, 64, 64], 0);
@@ -757,9 +802,17 @@ describe("Clean-Room @webgg/drivers contracts", () => {
     await np.restoreBaseStationOled();
 
     expect(npMock.sentFeatures.map((f) => f.payload[0])).toEqual([0x93, 0x93]);
-    expect(npMock.sentOutputs.slice(2).map((o) => [o.payload[0], o.payload[1]])).toEqual([
+    expect(npMock.sentOutputs.slice(3).map((o) => [o.payload[0], o.payload[1]])).toEqual([
       [0xc3, 0x01],
-      [0x43, 0x01],
+      [0x43, 0x02],
+      [0xc1, 0x04],
+      [0x37, 0x07],
+      [0x33, 24],
+      [0x2e, 0x04],
+      [0xb2, 0x01],
+      [0xb3, 0x02],
+      [0x89, 0x01],
+      [0x47, 90],
       [0x85, 0x08],
       [0x95, 0x00],
     ]);

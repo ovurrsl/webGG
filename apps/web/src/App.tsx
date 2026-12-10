@@ -197,6 +197,10 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
             onSetAutoOffMinutes={(min) => void store.setNovaAutoOffMinutes(min)}
             onSetWirelessSpeedMode={(m) => void store.setNovaWirelessSpeedMode(m)}
             onSetLineOutMode={(m) => void store.setNovaLineOutMode(m)}
+            onSetLineOutStreamMix={(mix) => void store.setNovaLineOutStreamMix(mix)}
+            onSetBluetoothStartup={(enabled) => void store.setNovaBluetoothStartup(enabled)}
+            onSetBluetoothCallAutoMode={(mode) => void store.setNovaBluetoothCallAutoMode(mode)}
+            onSetHomeScreenType={(mode) => void store.setNovaHomeScreenType(mode)}
             onSetOledBrightness={(lvl) => void store.setNovaOledBrightness(lvl)}
             onChangeOledBitmap={store.updateNovaOledBitmap}
             onSendBaseStationOled={(oled) => void store.sendNovaBaseStationOled(oled)}

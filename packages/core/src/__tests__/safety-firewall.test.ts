@@ -724,6 +724,51 @@ describe("SafetyFirewall per-family & multi-byte flash policy", () => {
         payload: new Uint8Array([0x95]),
       }),
     ).not.toThrow();
+
+    // Verified Stage 2B Nova Pro opcodes & bounds: 0x80, 0xB2, 0xB3, 0x89, 0x47, 0x43 (1..2), 0xC1 (0..6), 0x37 (1..10), 0x2E (0..4)
+    for (const valid of [
+      new Uint8Array([0x80]),
+      new Uint8Array([0xb2, 0x01]),
+      new Uint8Array([0xb3, 0x02]),
+      new Uint8Array([0x89, 0x01]),
+      new Uint8Array([0x47, 100, 100, 50, 75]),
+      new Uint8Array([0x43, 0x01]),
+      new Uint8Array([0x43, 0x02]),
+      new Uint8Array([0xc1, 0x06]),
+      new Uint8Array([0x37, 0x0a]),
+      new Uint8Array([0x2e, 0x04]),
+    ]) {
+      expect(() =>
+        firewall.assertAllowed({
+          productId: 0x12e0,
+          reportId: 0x06,
+          reportType: "output",
+          payload: valid,
+        }),
+      ).not.toThrow();
+    }
+
+    for (const invalid of [
+      new Uint8Array([0xb2, 0x02]),
+      new Uint8Array([0xb3, 0x03]),
+      new Uint8Array([0x89, 0x02]),
+      new Uint8Array([0x47, 101, 50, 50, 50]),
+      new Uint8Array([0x47, 50, 50]),
+      new Uint8Array([0x43, 0x00]),
+      new Uint8Array([0xc1, 0x07]),
+      new Uint8Array([0x37, 0x00]),
+      new Uint8Array([0x37, 0x0b]),
+      new Uint8Array([0x2e, 0x05]),
+    ]) {
+      expect(() =>
+        firewall.assertAllowed({
+          productId: 0x12e0,
+          reportId: 0x06,
+          reportType: "output",
+          payload: invalid,
+        }),
+      ).toThrow(SafetyViolationError);
+    }
   });
 
   it("enforces mouse button-map payload bounds and Left Click (0x01) guard on Aerox 3 & Aerox 5", () => {

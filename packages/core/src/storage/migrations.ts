@@ -37,6 +37,10 @@ export interface NovaProPersistedSettings {
   readonly gainMode: "low" | "high";
   readonly lineOutMode: "stream" | "speakers";
   readonly oledBrightness: number;
+  readonly autoOffMinutes?: number | undefined;
+  readonly bluetoothStartup?: boolean | undefined;
+  readonly bluetoothCallAutoMode?: "none" | "attenuate12db" | "mute" | undefined;
+  readonly homeScreenType?: "detailed" | "simple" | undefined;
 }
 
 export interface DeviceShadowStateRecord {

@@ -91,8 +91,8 @@ const APEX_GEN3_WIRELESS_OUTPUT_OPCODES = new Set([
 const APEX_GEN3_MAX_FEATURE_PAYLOAD_BYTES = 641;
 
 const NOVA_PRO_OUTPUT_ALLOW = new Set([
-  0xb0, 0x20, 0x39, 0xbd, 0xb9, 0x2e, 0x33, 0xc1, 0x37, 0xbf, 0x27, 0xc3, 0x43, 0x49, 0x8d, 0x85,
-  0x95,
+  0xb0, 0x20, 0x80, 0x39, 0xbd, 0xb9, 0x2e, 0x33, 0xc1, 0x37, 0xbf, 0x27, 0xc3, 0x43, 0x47, 0xb2,
+  0xb3, 0x89, 0x49, 0x8d, 0x85, 0x95,
 ]);
 const NOVA_PRO_FEATURE_ALLOW = new Set([0x93]);
 
@@ -548,6 +548,77 @@ export class SafetyFirewall {
         throw new SafetyViolationError(
           "INVALID_PAYLOAD_BOUNDS",
           `Nova Pro OLED brightness 0x85 requires level in 1..10, received ${brightness}.`,
+        );
+      }
+    }
+    if (opcode === 0xb2 || opcode === 0x89) {
+      const flag = payload[1] ?? 255;
+      if (payload.byteLength < 2 || flag > 1) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `Nova Pro opcode ${hex(opcode)} requires value in 0..1, received ${flag}.`,
+        );
+      }
+    }
+    if (opcode === 0xb3) {
+      const mode = payload[1] ?? 255;
+      if (payload.byteLength < 2 || mode > 2) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `Nova Pro Bluetooth call mode 0xB3 requires value in 0..2, received ${mode}.`,
+        );
+      }
+    }
+    if (opcode === 0x47) {
+      if (payload.byteLength < 5) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `Nova Pro line-out stream mix 0x47 requires 5 bytes, received ${payload.byteLength}.`,
+        );
+      }
+      for (let i = 1; i <= 4; i++) {
+        const vol = payload[i] ?? 255;
+        if (vol > 100) {
+          throw new SafetyViolationError(
+            "INVALID_PAYLOAD_BOUNDS",
+            `Nova Pro stream mix 0x47 channel ${i} volume must be 0..100, received ${vol}.`,
+          );
+        }
+      }
+    }
+    if (opcode === 0x43) {
+      const mode = payload[1] ?? 0;
+      if (payload.byteLength < 2 || (mode !== 0x01 && mode !== 0x02)) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `Nova Pro line-out mode 0x43 requires 0x01 (speakers) or 0x02 (stream), received ${hex(mode)}.`,
+        );
+      }
+    }
+    if (opcode === 0xc1) {
+      const enumIdx = payload[1] ?? 255;
+      if (payload.byteLength < 2 || enumIdx > 6) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `Nova Pro auto-off 0xC1 requires enum index 0..6, received ${enumIdx}.`,
+        );
+      }
+    }
+    if (opcode === 0x37) {
+      const vol = payload[1] ?? 0;
+      if (payload.byteLength < 2 || vol < 1 || vol > 10) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `Nova Pro mic volume 0x37 requires level in 1..10, received ${vol}.`,
+        );
+      }
+    }
+    if (opcode === 0x2e) {
+      const preset = payload[1] ?? 255;
+      if (payload.byteLength < 2 || preset > 4) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `Nova Pro EQ preset 0x2E requires index 0..4, received ${preset}.`,
         );
       }
     }

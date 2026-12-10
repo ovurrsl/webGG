@@ -41,6 +41,7 @@ const CHANNEL_FILTERS: Record<HidChannelKind, HIDDeviceFilter[]> = {
 };
 
 const deviceOpenRefCounts = new WeakMap<HIDDevice, number>();
+const deviceOpenInFlight = new WeakMap<HIDDevice, Promise<void>>();
 
 function wrapIoError(operation: string, err: unknown): TransportError {
   if (err instanceof TransportError) {
@@ -193,11 +194,22 @@ export class WebHidTransport implements ITransport {
 
   async open(): Promise<void> {
     if (!this.device.opened) {
-      try {
-        await this.device.open();
-      } catch (err) {
-        throw wrapIoError("open", err);
+      let pending = deviceOpenInFlight.get(this.device);
+      if (!pending) {
+        pending = (async () => {
+          try {
+            if (!this.device.opened) {
+              await this.device.open();
+            }
+          } catch (err) {
+            throw wrapIoError("open", err);
+          } finally {
+            deviceOpenInFlight.delete(this.device);
+          }
+        })();
+        deviceOpenInFlight.set(this.device, pending);
       }
+      await pending;
     }
     if (!this.countedOpen) {
       deviceOpenRefCounts.set(this.device, (deviceOpenRefCounts.get(this.device) ?? 0) + 1);

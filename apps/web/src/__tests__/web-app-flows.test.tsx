@@ -408,6 +408,11 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
         eq[0] = 0x20;
         eq[2] = 32;
         emit(0x06, eq);
+      } else if (op === 0x80) {
+        const ux = new Uint8Array(63);
+        ux[0] = 0x80;
+        ux[2] = 6;
+        emit(0x06, ux);
       }
     });
 
@@ -960,6 +965,11 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
         eq[0] = 0x20;
         eq[2] = 40;
         emit(0x06, eq);
+      } else if (op === 0x80) {
+        const ux = new Uint8Array(63);
+        ux[0] = 0x80;
+        ux[2] = 6;
+        emit(0x06, ux);
       }
     });
 
@@ -1057,7 +1067,12 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
         const rep = new Uint8Array(63);
         rep[0] = 0x20;
         rep[2] = 40;
-        for (let i = 0; i < 10; i++) rep[4 + i] = 20;
+        for (let i = 0; i < 10; i++) rep[6 + i] = 20;
+        emit(0x06, rep);
+      } else if (report.payload[0] === 0x80) {
+        const rep = new Uint8Array(63);
+        rep[0] = 0x80;
+        rep[2] = 6;
         emit(0x06, rep);
       }
     });
@@ -1118,16 +1133,55 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
     await act(async () => {
       await useWebStore.getState().openFocus("headset-nova-pro");
       await useWebStore.getState().setNovaSidetone(3);
-      await useWebStore.getState().setNovaMicVolume(135);
+      await useWebStore.getState().setNovaMicVolume(8);
       await useWebStore.getState().setNovaGainMode("low");
+      await useWebStore.getState().setNovaAutoOffMinutes(15);
       await useWebStore.getState().setNovaLineOutMode("stream");
+      await useWebStore.getState().setNovaLineOutStreamMix({
+        mainLeft: 90,
+        mainRight: 90,
+        aux: 50,
+        mic: 75,
+      });
+      await useWebStore.getState().setNovaBluetoothStartup(true);
+      await useWebStore.getState().setNovaBluetoothCallAutoMode("attenuate12db");
+      await useWebStore.getState().setNovaHomeScreenType("simple");
       await useWebStore.getState().setNovaOledBrightness(9);
       await useWebStore.getState().selectTransportMode("headset-nova-pro", "baseStation");
     });
     expect(useWebStore.getState().activeNovaStatus.sidetoneLevel).toBe(3);
-    expect(useWebStore.getState().activeNovaStatus.micVolume).toBe(135);
+    expect(useWebStore.getState().activeNovaStatus.micVolume).toBe(8);
     expect(useWebStore.getState().activeNovaStatus.gainMode).toBe("low");
+    expect(useWebStore.getState().activeNovaStatus.autoOffMinutes).toBe(15);
+    expect(useWebStore.getState().activeNovaStatus.bluetoothStartup).toBe(true);
+    expect(useWebStore.getState().activeNovaStatus.bluetoothCallAutoMode).toBe("attenuate12db");
+    expect(useWebStore.getState().activeNovaStatus.homeScreenType).toBe("simple");
     expect(useWebStore.getState().activeNovaStatus.wirelessSpeedMode).toBe("range");
+    expect(novaMock.sentOutputs.some((o) => o.payload[0] === 0x43 && o.payload[1] === 0x02)).toBe(
+      true,
+    );
+    expect(novaMock.sentOutputs.some((o) => o.payload[0] === 0xc1 && o.payload[1] === 0x04)).toBe(
+      true,
+    );
+    expect(novaMock.sentOutputs.some((o) => o.payload[0] === 0xb2 && o.payload[1] === 0x01)).toBe(
+      true,
+    );
+    expect(novaMock.sentOutputs.some((o) => o.payload[0] === 0xb3 && o.payload[1] === 0x01)).toBe(
+      true,
+    );
+    expect(novaMock.sentOutputs.some((o) => o.payload[0] === 0x89 && o.payload[1] === 0x01)).toBe(
+      true,
+    );
+    expect(
+      novaMock.sentOutputs.some(
+        (o) =>
+          o.payload[0] === 0x47 &&
+          o.payload[1] === 90 &&
+          o.payload[2] === 90 &&
+          o.payload[3] === 50 &&
+          o.payload[4] === 75,
+      ),
+    ).toBe(true);
 
     // 2. QcK Prism Wave 2 Panel + 2-Zone RGB write + PrismSync
     await act(async () => {

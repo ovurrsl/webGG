@@ -452,4 +452,67 @@ describe("Review Fixes: novaSync usage relaxation, unique IDs, and Linux reportI
       vi.stubGlobal("navigator", origNav);
     }
   });
+
+  it("serializes concurrent open() calls on the same HIDDevice to prevent Chrome state-in-progress errors", async () => {
+    let openCalls = 0;
+    let releaseOpen!: () => void;
+    const sharedDevice = {
+      vendorId: 0x1038,
+      productId: 0x1644,
+      productName: "Apex Pro TKL Wireless Gen 3",
+      opened: false,
+      collections: [
+        {
+          usagePage: 0xffc0,
+          usage: 0x0001,
+          type: 1,
+          children: [],
+          inputReports: [
+            { reportId: 0x00, items: [{ reportSize: 8, reportCount: 64 } as HIDReportItem] },
+          ],
+          outputReports: [
+            { reportId: 0x00, items: [{ reportSize: 8, reportCount: 64 } as HIDReportItem] },
+          ],
+          featureReports: [],
+        },
+        {
+          usagePage: 0xffc1,
+          usage: 0x0001,
+          type: 1,
+          children: [],
+          inputReports: [
+            { reportId: 0x00, items: [{ reportSize: 8, reportCount: 64 } as HIDReportItem] },
+          ],
+          outputReports: [],
+          featureReports: [],
+        },
+      ],
+      open: async function () {
+        openCalls++;
+        await new Promise<void>((resolve) => {
+          releaseOpen = resolve;
+        });
+        (this as { opened: boolean }).opened = true;
+      },
+      close: async function () {
+        (this as { opened: boolean }).opened = false;
+      },
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    } as unknown as HIDDevice;
+
+    const tCtrl = new WebHidTransport(sharedDevice, "control");
+    const tAsync = new WebHidTransport(sharedDevice, "asyncEvent");
+
+    const p1 = tCtrl.open();
+    const p2 = tCtrl.open();
+    const p3 = tAsync.open();
+    await Promise.resolve();
+    expect(openCalls).toBe(1);
+    releaseOpen();
+    await Promise.all([p1, p2, p3]);
+    expect(openCalls).toBe(1);
+    expect(tCtrl.isOpen()).toBe(true);
+    expect(tAsync.isOpen()).toBe(true);
+  });
 });

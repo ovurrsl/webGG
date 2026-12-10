@@ -200,7 +200,7 @@ describe("@webgg/ui HeroUI v3 WCAG AA accessibility & component compliance", () 
             wheelVolumeByte: 40,
             eqBandsDb: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
             autoOffMinutes: 30,
-            micVolume: 100,
+            micVolume: 10,
             micLedBrightness: 5,
             gainMode: "high",
           }}
@@ -566,9 +566,13 @@ describe("@webgg/ui HeroUI v3 WCAG AA accessibility & component compliance", () 
             wheelVolumeByte: 40,
             eqBandsDb: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
             autoOffMinutes: 30,
-            micVolume: 100,
+            micVolume: 9,
             micLedBrightness: 5,
             gainMode: "high",
+            lineOutMode: "stream",
+            bluetoothStartup: true,
+            bluetoothCallAutoMode: "attenuate12db",
+            homeScreenType: "detailed",
           }}
           onSetAncMode={() => undefined}
           onSetSidetone={() => undefined}
