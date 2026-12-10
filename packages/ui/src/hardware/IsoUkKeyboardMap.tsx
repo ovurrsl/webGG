@@ -1,3 +1,4 @@
+import { Button } from "@heroui/react";
 import type { Locale } from "@webgg/core";
 import {
   type DecodedSchema19KeyState,
@@ -82,27 +83,27 @@ export function IsoUkKeyboardMap({
             : `ISO UK 88-Key Map (Selected: ${selectedKeyIds.length})`}
         </div>
         <div className="flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            className="webgg-btn px-2.5 py-1"
-            onClick={() => onSelectKeys([...ISO_UK_KEY_PRESETS.WASD])}
+          <Button
+            size="sm"
+            variant="secondary"
+            onPress={() => onSelectKeys([...ISO_UK_KEY_PRESETS.WASD])}
           >
             WASD
-          </button>
-          <button
-            type="button"
-            className="webgg-btn px-2.5 py-1"
-            onClick={() => onSelectKeys([...ISO_UK_KEY_PRESETS.QWER_ASDF])}
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            onPress={() => onSelectKeys([...ISO_UK_KEY_PRESETS.QWER_ASDF])}
           >
             QWER + ASDF
-          </button>
-          <button
-            type="button"
-            className="webgg-btn px-2.5 py-1"
-            onClick={() => onSelectKeys([...ISO_UK_KEY_PRESETS.ALL_ANALOG])}
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            onPress={() => onSelectKeys([...ISO_UK_KEY_PRESETS.ALL_ANALOG])}
           >
             {locale === "tr" ? "Tüm Analog (68)" : "All Analog (68)"}
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -143,9 +144,7 @@ export function IsoUkKeyboardMap({
                       {k.secondaryLabel ? k.secondaryLabel : ""}
                     </span>
                     {k.isAnalog && (
-                      <span className="webgg-muted text-xs leading-none tabular-nums">
-                        {mmText}
-                      </span>
+                      <span className="text-muted text-xs leading-none tabular-nums">{mmText}</span>
                     )}
                   </button>
                 );

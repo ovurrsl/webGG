@@ -19,7 +19,7 @@ const TR_MESSAGES = {
 
   "connect.controlButton": "Kontrol Hattı Bağla (0xFFC0)",
   "connect.asyncButton": "Olay Hattı Dinle (0xFFC1)",
-  "connect.novaSyncButton": "Nova Pro / Arena 9 COL02 Bağla (0xFF00)",
+  "connect.novaSyncButton": "Arctis Nova Pro Wireless / Arena 9 COL02 Bağla (0xFF00)",
   "connect.refreshGranted": "İzinli Cihazları Tara",
   "connect.empty": "Henüz bağlı SteelSeries HID arayüzü yok. Yukarıdaki butonlarla cihaz seçin.",
 
@@ -100,7 +100,7 @@ const TR_MESSAGES = {
   "web.syncNova": "Kulaklık Sync Aç (0xFF00)",
   "web.onboardingTitle": "Tarayıcınızdan Doğrudan SteelSeries Donanım Kontrolü",
   "web.onboardingSubtitle":
-    "Arka plan yazılımı kurmadan Actuation, Rapid Trigger, OLED, CPI, Polling ve Nova Pro EQ ayarlarını doğrudan Chromium WebHID üzerinden yönetin.",
+    "Arka plan yazılımı kurmadan Actuation, Rapid Trigger, OLED, CPI, Polling ve Arctis Nova Pro Wireless EQ ayarlarını doğrudan Chromium WebHID üzerinden yönetin.",
   "web.pickerHintTitle": "Chrome Seçici İpucu (2 Adım)",
   "web.pickerHintBody":
     "1) Açılan pencerede SteelSeries cihazını seçip Bağlan'a tıklayın. 2) İsterseniz pil/olay akışı için 0xFFC1 veya 0xFF00 senkronunu tek tıkla etkinleştirin.",
@@ -149,7 +149,7 @@ const TR_MESSAGES = {
   "web.presetXray": "X-Ray Switch Kesiti",
   "web.presetOled": "OLED Makro",
   "web.presetUnderside": "RGB & Alt Sensör",
-  "web.wave3PreviewBadge": "Wave 3 Salt Okunur 3B Önizleme",
+  "web.wave3PreviewBadge": "Wave 3 Salt Okunur Önizleme",
   "web.pairSiblingWired": "+ USB-C",
   "web.pairSiblingWireless": "+ 2.4 GHz",
   "web.pairSiblingWiredAria": "{device} için USB-C kablolu bağlantıyı eşleştir",
@@ -261,7 +261,7 @@ const EN_MESSAGES: Record<MessageKey, string> = {
 
   "connect.controlButton": "Connect Control Channel (0xFFC0)",
   "connect.asyncButton": "Listen Event Channel (0xFFC1)",
-  "connect.novaSyncButton": "Connect Nova Pro / Arena 9 COL02 (0xFF00)",
+  "connect.novaSyncButton": "Connect Arctis Nova Pro Wireless / Arena 9 COL02 (0xFF00)",
   "connect.refreshGranted": "Scan Granted Devices",
   "connect.empty":
     "No SteelSeries HID interfaces connected yet. Choose a device using the buttons above.",
@@ -342,7 +342,7 @@ const EN_MESSAGES: Record<MessageKey, string> = {
   "web.syncNova": "Open Headset Sync (0xFF00)",
   "web.onboardingTitle": "Direct SteelSeries Hardware Control From Your Browser",
   "web.onboardingSubtitle":
-    "Configure Actuation, Rapid Trigger, OLED, CPI, Polling, and Nova Pro EQ directly via Chromium WebHID without installing background software.",
+    "Configure Actuation, Rapid Trigger, OLED, CPI, Polling, and Arctis Nova Pro Wireless EQ directly via Chromium WebHID without installing background software.",
   "web.pickerHintTitle": "Chrome Picker Tip (2 Steps)",
   "web.pickerHintBody":
     "1) Select your SteelSeries hardware in Chrome's dialog and click Connect. 2) Optionally enable 0xFFC1 or 0xFF00 live event sync with one click.",
@@ -391,7 +391,7 @@ const EN_MESSAGES: Record<MessageKey, string> = {
   "web.presetXray": "X-Ray Switch Cutaway",
   "web.presetOled": "OLED Macro",
   "web.presetUnderside": "RGB & Underside Sensor",
-  "web.wave3PreviewBadge": "Wave 3 Read-Only 3D Preview",
+  "web.wave3PreviewBadge": "Wave 3 Read-Only Preview",
   "web.pairSiblingWired": "+ USB-C",
   "web.pairSiblingWireless": "+ 2.4 GHz",
   "web.pairSiblingWiredAria": "Pair USB-C wired connection for {device}",

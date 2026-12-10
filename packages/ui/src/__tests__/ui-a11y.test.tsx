@@ -1,3 +1,4 @@
+import { Alert, Button, Chip, Tabs } from "@heroui/react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { DEFAULT_AEROX5_BUTTON_SLOTS } from "@webgg/core";
 import {
@@ -8,46 +9,28 @@ import {
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
   ApexAnalogAndOledPanel,
   AuditDiffUndoDrawer,
-  Badge,
   BentoOverviewGrid,
-  Button,
   Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-  CockpitSidebar,
-  DeskStageOverview,
+  DeviceCategoryIcon,
   DeviceFocusLayout,
-  InsetPillCard,
+  DeviceProductImage,
+  HeroSlider,
+  HeroSwitch,
   LockedModulePreviewCard,
   MouseControlPanel,
-  MouseSilhouetteStage,
   NovaProControlPanel,
   OnboardingHero,
-  PollingWaveVisualizer,
   QckPrismControlPanel,
   Separator,
   SiblingCablePromptBanner,
   StreamingPolicyBar,
-  StudioSlider,
-  Switch,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
   TransportSwitchPill,
   UnsupportedBrowserView,
   Wave3StudioPreviewPanel,
   WebGGStage,
 } from "../index.js";
-import { computeNeutralLensMapRgba } from "../primitives/LiquidGlassDefs.js";
 
 const SAMPLE_KEYS: readonly DecodedSchema19KeyState[] = Array.from({ length: 68 }, (_, idx) => ({
   physicalIndex: idx,
@@ -81,7 +64,7 @@ async function runAxe(container: HTMLElement): Promise<void> {
   expect(results.violations).toEqual([]);
 }
 
-describe("@webgg/ui WCAG AA accessibility & strict zero-inline-style CSP compliance", () => {
+describe("@webgg/ui HeroUI v3 WCAG AA accessibility & component compliance", () => {
   beforeEach(() => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   });
@@ -105,7 +88,6 @@ describe("@webgg/ui WCAG AA accessibility & strict zero-inline-style CSP complia
           />
         </WebGGStage>,
       );
-      expect(onboarding.container.querySelector("[style]")).toBeNull();
       await runAxe(onboarding.container);
       onboarding.unmount();
 
@@ -153,7 +135,6 @@ describe("@webgg/ui WCAG AA accessibility & strict zero-inline-style CSP complia
           </DeviceFocusLayout>
         </WebGGStage>,
       );
-      expect(focus.container.querySelector("[style]")).toBeNull();
       await runAxe(focus.container);
       focus.unmount();
     }
@@ -246,7 +227,6 @@ describe("@webgg/ui WCAG AA accessibility & strict zero-inline-style CSP complia
         <UnsupportedBrowserView locale="tr" onLocaleChange={() => undefined} />
       </WebGGStage>,
     );
-    expect(view.container.querySelector("[style]")).toBeNull();
     await runAxe(view.container);
   });
 
@@ -342,7 +322,6 @@ describe("@webgg/ui WCAG AA accessibility & strict zero-inline-style CSP complia
       </WebGGStage>,
     );
 
-    expect(view.container.querySelector("[style]")).toBeNull();
     expect(screen.getAllByText(/Donanımdan okundu/i).length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText(/%45 ⚡/i).length).toBeGreaterThanOrEqual(2);
     expect(screen.queryByText(/İlk Yazma Onayı Gerekli/i)).toBeNull();
@@ -364,11 +343,9 @@ describe("@webgg/ui WCAG AA accessibility & strict zero-inline-style CSP complia
     await runAxe(view.container);
   });
 
-  it("renders DeskStageOverview, TransportSwitchPill 1-click sibling pairing, Wave3StudioPreviewPanel, and Code 10 hint with 0 inline styles & 0 axe violations", async () => {
+  it("renders BentoOverviewGrid, TransportSwitchPill 1-click sibling pairing, Wave3StudioPreviewPanel, and Code 10 hint with 0 axe violations", async () => {
     const onPairSibling = vi.fn();
     const onOpenFocus = vi.fn();
-    const onOverviewModeChange = vi.fn();
-    const onQualityChange = vi.fn();
 
     const deskDevices = [
       {
@@ -378,8 +355,11 @@ describe("@webgg/ui WCAG AA accessibility & strict zero-inline-style CSP complia
       },
       {
         logicalId: "audio-arena-9",
-        displayName: "SteelSeries Arena 9",
+        displayName: "Arena 9",
         family: "audio-arena-9" as const,
+        vendor: "steelseries" as const,
+        category: "speaker" as const,
+        imagePath: "/assets/devices/arena-9.webp",
         activeMode: "baseStation" as const,
         availableModes: ["baseStation"] as const,
         batteryPercent: null,
@@ -394,15 +374,11 @@ describe("@webgg/ui WCAG AA accessibility & strict zero-inline-style CSP complia
 
     const view = render(
       <WebGGStage theme="dark" accent="amber">
-        <DeskStageOverview
+        <BentoOverviewGrid
           locale="tr"
           theme="dark"
           accent="amber"
           devices={deskDevices}
-          overviewMode="desk"
-          quality="balanced"
-          onOverviewModeChange={onOverviewModeChange}
-          onQualityChange={onQualityChange}
           onLocaleChange={() => undefined}
           onThemeChange={() => undefined}
           onAccentChange={() => undefined}
@@ -426,7 +402,7 @@ describe("@webgg/ui WCAG AA accessibility & strict zero-inline-style CSP complia
         <Wave3StudioPreviewPanel
           locale="tr"
           family="audio-arena-9"
-          displayName="SteelSeries Arena 9"
+          displayName="Arena 9"
           activeMode="baseStation"
         />
         <SiblingCablePromptBanner
@@ -440,9 +416,8 @@ describe("@webgg/ui WCAG AA accessibility & strict zero-inline-style CSP complia
       </WebGGStage>,
     );
 
-    expect(view.container.querySelector("[style]")).toBeNull();
-    expect(screen.getByTestId("webgg-studio-3d").getAttribute("data-mode")).toBe("desk");
-    expect(screen.getAllByText(/Wave 3 Salt Okunur 3B Önizleme/i).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(/Arena 9/i).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(/WAVE3_WRITE_LOCKED/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/Code 10/i)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /\+ USB-C/i }));
@@ -450,12 +425,6 @@ describe("@webgg/ui WCAG AA accessibility & strict zero-inline-style CSP complia
 
     fireEvent.click(screen.getByRole("button", { name: /\+ 2\.4 GHz/i }));
     expect(onPairSibling).toHaveBeenCalledWith("mouse-aerox3-gen2");
-
-    fireEvent.click(screen.getByRole("button", { name: /Bento Izgara/i }));
-    expect(onOverviewModeChange).toHaveBeenCalledWith("bento");
-
-    fireEvent.click(screen.getByRole("button", { name: /^Ultra$/i }));
-    expect(onQualityChange).toHaveBeenCalledWith("ultra");
 
     await runAxe(view.container);
     view.unmount();
@@ -474,12 +443,11 @@ describe("@webgg/ui WCAG AA accessibility & strict zero-inline-style CSP complia
         />
       </WebGGStage>,
     );
-    expect(onboardingWithCode10.container.querySelector("[style]")).toBeNull();
     expect(screen.getByText(/Code 10/i)).toBeTruthy();
     await runAxe(onboardingWithCode10.container);
   });
 
-  it("enforces Wave 2.5 5-tab Apex Studio (Dual Actuation 8-key limit, SOCD, Keybindings, Per-Key RGB, OLED), 3-tab Mouse (X/Y, LOD, Left-Click Guard), 3-tab Nova Pro, StreamingPolicyBar, and ScenePresetsBar with 0 inline styles & 0 axe violations", async () => {
+  it("enforces Wave 2.5 5-tab Apex Studio (Dual Actuation 8-key limit, SOCD, Keybindings, Per-Key RGB, OLED), 3-tab Mouse (X/Y, LOD, Left-Click Guard), 3-tab Arctis Nova Pro Wireless, StreamingPolicyBar, and ScenePresetsBar with 0 axe violations", async () => {
     const onApplyScenePreset = vi.fn();
     const onChangePolicy = vi.fn();
     const onToggleStream = vi.fn();
@@ -501,7 +469,7 @@ describe("@webgg/ui WCAG AA accessibility & strict zero-inline-style CSP complia
 
     const view = render(
       <WebGGStage theme="dark" accent="amber">
-        <DeskStageOverview
+        <BentoOverviewGrid
           locale="tr"
           theme="dark"
           accent="amber"
@@ -612,8 +580,6 @@ describe("@webgg/ui WCAG AA accessibility & strict zero-inline-style CSP complia
       </WebGGStage>,
     );
 
-    expect(view.container.querySelector("[style]")).toBeNull();
-
     // Scene Presets Bar
     fireEvent.click(screen.getByRole("button", { name: /Üretkenlik & Yazım/i }));
     expect(onApplyScenePreset).toHaveBeenCalledWith("productivity");
@@ -632,9 +598,11 @@ describe("@webgg/ui WCAG AA accessibility & strict zero-inline-style CSP complia
     expect(onReleaseHardware).toHaveBeenCalledTimes(1);
 
     // Apex Tab 1 preserves existing controls + enforces 8/8 Dual Actuation limit on W (physicalIndex 25 >= 8)
-    expect(screen.getByLabelText(/Actuation Noktası/i)).toBeTruthy();
+    expect(screen.getByRole("slider", { name: /Actuation Noktası/i })).toBeTruthy();
     expect(screen.getByText(/8\/8 Çift Actuation Tuşu/i)).toBeTruthy();
-    const dualToggle = screen.getByLabelText(/2'si 1 Arada Çift Actuation/i) as HTMLInputElement;
+    const dualToggle = screen.getByLabelText(
+      /Seçili Tuşlarda 2'si 1 Arada Aktif/i,
+    ) as HTMLInputElement;
     expect(dualToggle.disabled).toBe(true);
 
     // Apex Tabs 2..5
@@ -648,153 +616,72 @@ describe("@webgg/ui WCAG AA accessibility & strict zero-inline-style CSP complia
     expect(screen.getByRole("button", { name: /Tactical WASD/i })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("tab", { name: /OLED 128×40 Stüdyo/i }));
-    expect(screen.getByLabelText(/Floyd-Steinberg Eşiği/i)).toBeTruthy();
+    expect(screen.getByRole("slider", { name: /Floyd-Steinberg Eşiği/i })).toBeTruthy();
 
-    // Mouse Tab 1: Unlink X/Y + change LOD
+    // Mouse Tab 1: Unlink X/Y + change LOD via HeroUI Select
     fireEvent.click(screen.getByLabelText(/X \/ Y CPI Kilitle/i));
-    expect(screen.getByLabelText(/Stage 1 X CPI/i)).toBeTruthy();
-    expect(screen.getByLabelText(/Stage 1 Y CPI/i)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText(/Kalkış Mesafesi \(LOD\)/i), {
-      target: { value: "2" },
-    });
+    expect(screen.getByLabelText(/Stage 1 X DPI/i)).toBeTruthy();
+    expect(screen.getByLabelText(/Stage 1 Y DPI/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Kalkış Mesafesi \(LOD\)/i }));
+    fireEvent.click(screen.getByRole("option", { name: /Yüksek/i }));
     expect(onWriteDpi).toHaveBeenCalled();
 
-    // Mouse Tab 2: 11-slot mapper + Left Click Guard
+    // Mouse Tab 2: 11-slot mapper + Left Click Guard via HeroUI Select
     fireEvent.click(screen.getByRole("tab", { name: /Tuş Haritası/i }));
     expect(screen.getByLabelText(/Button 9 \(Sniper\)/i)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText(/Button 1 \(Left\)/i), {
-      target: { value: "2:0" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: /Button 1 \(Left\)/i }));
+    fireEvent.click(screen.getByRole("option", { name: /Sağ Tık/i }));
     expect(screen.getByText(/En az bir tuşta Sol Tık \(0x01\) zorunludur/i)).toBeTruthy();
     expect(onWriteButtonMap).not.toHaveBeenCalled();
 
     // Mouse Tab 3: RGB & Güç
     fireEvent.click(screen.getByRole("tab", { name: /RGB & Güç/i }));
-    expect(screen.getByLabelText(/Uyku Süresi \(dk\)/i)).toBeTruthy();
+    expect(screen.getByRole("slider", { name: /Uyku Süresi \(dk\)/i })).toBeTruthy();
 
     // Nova Pro Tab 1..3
-    expect(screen.getByLabelText(/Şeffaflık Seviyesi \(1–10\)/i)).toBeTruthy();
+    expect(screen.getByRole("slider", { name: /Şeffaflık Seviyesi \(1–10\)/i })).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: /Mikrofon & Güç/i }));
     expect(screen.getByRole("button", { name: /Menzil \(Geniş Kapsama\)/i })).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: /Baz İstasyonu OLED/i }));
     fireEvent.click(screen.getByRole("button", { name: /Varsayılan OLED'e Dön/i }));
     expect(onRestoreNovaOled).toHaveBeenCalledTimes(1);
 
-    expect(view.container.querySelector("[style]")).toBeNull();
     await runAxe(view.container);
   });
 
-  it("renders permanent neutral Apple Crystal Liquid Glass SVG SDF lens filters with 0 canvas dependency, data-quality gating, 0 inline styles, and 0 axe violations across Dark + Light", async () => {
+  it("renders HeroUI v3 WebGGStage theme classes and official SteelSeries .webp product images with 0 axe violations across Dark + Light", async () => {
     for (const theme of ["dark", "light"] as const) {
-      const deskStage = render(
-        <WebGGStage theme={theme} accent="amber" quality="ultra">
-          <DeskStageOverview
-            locale="tr"
-            theme={theme}
-            accent="amber"
-            devices={[SAMPLE_DEVICE]}
-            overviewMode="desk"
-            quality="ultra"
-            onLocaleChange={() => undefined}
-            onThemeChange={() => undefined}
-            onAccentChange={() => undefined}
-            onConnectPrimary={() => undefined}
-            onScanGranted={() => undefined}
-            onSelectTransportMode={() => undefined}
-            onOpenFocus={() => undefined}
-            onOpenDrawer={() => undefined}
-            onFlushQueue={() => undefined}
+      const stage = render(
+        <WebGGStage theme={theme} accent="amber">
+          <DeviceProductImage
+            family="audio-nova-pro-wireless"
+            imagePath="/assets/devices/arctis-nova-pro-wireless.webp"
+            displayName="Arctis Nova Pro Wireless"
+            category="headset"
           />
+          <DeviceProductImage
+            family="audio-arena-9"
+            imagePath="/assets/devices/arena-9.webp"
+            displayName="Arena 9"
+            category="speaker"
+          />
+          <DeviceCategoryIcon category="controller" />
         </WebGGStage>,
       );
 
-      const stageEl = deskStage.container.querySelector(".webgg-stage");
-      expect(stageEl?.getAttribute("data-quality")).toBe("ultra");
-
-      const hudFilter = deskStage.container.querySelector("#webgg-liquid-refract-hud");
-      const dockFilter = deskStage.container.querySelector("#webgg-liquid-refract-dock");
-      expect(hudFilter).not.toBeNull();
-      expect(dockFilter).not.toBeNull();
-
-      const hudFeImage = hudFilter?.querySelector("feImage");
-      const dockFeImage = dockFilter?.querySelector("feImage");
-      const hudHref = hudFeImage?.getAttribute("href") ?? "";
-      const dockHref = dockFeImage?.getAttribute("href") ?? "";
-      expect(hudHref.startsWith("data:image/png;base64,")).toBe(true);
-      expect(dockHref.startsWith("data:image/png;base64,")).toBe(true);
-      expect(hudFilter?.querySelector("feDisplacementMap")).not.toBeNull();
-      expect(dockFilter?.querySelector("feDisplacementMap")).not.toBeNull();
-
-      expect(deskStage.container.querySelector("[style]")).toBeNull();
-      await runAxe(deskStage.container);
-      deskStage.unmount();
-
-      const focusStage = render(
-        <WebGGStage theme={theme} accent="amber" quality="eco">
-          <DeviceFocusLayout
-            locale="tr"
-            theme={theme}
-            accent="amber"
-            device={SAMPLE_DEVICE}
-            dirtyRam={false}
-            activeSlot={1}
-            canUndo={false}
-            studioQuality="eco"
-            onLocaleChange={() => undefined}
-            onThemeChange={() => undefined}
-            onAccentChange={() => undefined}
-            onBackToBento={() => undefined}
-            onSelectTransportMode={() => undefined}
-            onOpenDrawer={() => undefined}
-            onRevertRam={() => undefined}
-            onCommitFlash={() => undefined}
-            onFlushQueue={() => undefined}
-          >
-            <div>Focus Body</div>
-          </DeviceFocusLayout>
-        </WebGGStage>,
-      );
-
-      expect(focusStage.container.querySelector(".webgg-stage")?.getAttribute("data-quality")).toBe(
-        "eco",
-      );
-      expect(focusStage.container.querySelector('[data-quality="eco"]')).not.toBeNull();
-      expect(focusStage.container.querySelector("[style]")).toBeNull();
-      await runAxe(focusStage.container);
-      focusStage.unmount();
+      const root = stage.container.firstElementChild;
+      expect(root?.getAttribute("data-theme")).toBe(theme);
+      expect(root?.classList.contains(theme)).toBe(true);
+      expect(
+        stage.container.querySelector("img[src='/assets/devices/arctis-nova-pro-wireless.webp']"),
+      ).toBeTruthy();
+      expect(stage.container.querySelector("img[src='/assets/devices/arena-9.webp']")).toBeTruthy();
+      await runAxe(stage.container);
+      stage.unmount();
     }
-
-    // Verify L_4 Superellipse (Squircle) + Fresnel optical lens math:
-    // neutral center reading zone (128,128,128,255) & symmetric pure-neutral bevel bend (B === 128)
-    const width = 256;
-    const height = 96;
-    const rgba = computeNeutralLensMapRgba({
-      width,
-      height,
-      cornerRadiusPx: 16,
-      bezelPx: 16,
-      yAspectGain: 1.6,
-      superellipseExponent: 4,
-    });
-    const centerIdx = ((height >> 1) * width + (width >> 1)) * 4;
-    expect(Array.from(rgba.slice(centerIdx, centerIdx + 4))).toEqual([128, 128, 128, 255]);
-
-    const leftEdgeIdx = ((height >> 1) * width + 2) * 4;
-    const rightEdgeIdx = ((height >> 1) * width + (width - 3)) * 4;
-    expect(rgba[leftEdgeIdx]).toBeGreaterThan(128);
-    expect(rgba[rightEdgeIdx]).toBeLessThan(128);
-    expect(rgba[leftEdgeIdx + 2]).toBe(128);
-    expect(rgba[rightEdgeIdx + 2]).toBe(128);
-
-    const topEdgeIdx = (2 * width + (width >> 1)) * 4;
-    const bottomEdgeIdx = ((height - 3) * width + (width >> 1)) * 4;
-    expect(rgba[topEdgeIdx + 1]).toBeGreaterThan(128);
-    expect(rgba[bottomEdgeIdx + 1]).toBeLessThan(128);
-    expect(rgba[topEdgeIdx + 2]).toBe(128);
-    expect(rgba[bottomEdgeIdx + 2]).toBe(128);
   });
 
-  it("renders QckPrismControlPanel with 0 inline styles, 0 axe violations, and fires 2-zone RGB & sync callbacks", async () => {
+  it("renders QckPrismControlPanel with 0 axe violations, and fires 2-zone RGB & sync callbacks", async () => {
     const onWriteTwoZoneRgb = vi.fn();
     const onApplyStaticRgb = vi.fn();
     const onChangeStreamingPolicy = vi.fn();
@@ -818,7 +705,6 @@ describe("@webgg/ui WCAG AA accessibility & strict zero-inline-style CSP complia
       </WebGGStage>,
     );
 
-    expect(view.container.querySelector("[style]")).toBeNull();
     expect(screen.getByText(/Wave 2 · 2-Zone RGB/i)).toBeTruthy();
     await runAxe(view.container);
 
@@ -895,163 +781,93 @@ describe("@webgg/ui WCAG AA accessibility & strict zero-inline-style CSP complia
     expect(screen.getByLabelText(/Kalkış Mesafesi \(LOD\)/i)).toBeTruthy();
   });
 
-  it("renders strict-CSP shadcn/ui + Base UI components with 0 [style], 0 injected <style>, and 0 axe violations in Dark & Light modes", async () => {
+  it("renders HeroUI v3 core components (Button, Card, Chip, HeroSwitch, HeroSlider, Tabs, Alert, LockedModulePreviewCard) with 0 axe violations in Dark & Light modes", async () => {
     const onSwitchChange = vi.fn();
-
-    for (const theme of ["dark", "light"] as const) {
-      const view = render(
-        <WebGGStage theme={theme} accent="cyan">
-          <Card>
-            <CardHeader>
-              <CardTitle>shadcn/ui Liquid Glass Foundation</CardTitle>
-              <CardDescription>Zero inline style CSP verification</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="flex flex-wrap gap-2">
-                <Button variant="default">Default</Button>
-                <Button variant="primary">Primary</Button>
-                <Button variant="secondary">Secondary</Button>
-                <Button variant="outline">Outline</Button>
-                <Button variant="ghost">Ghost</Button>
-                <Button variant="destructive">Destructive</Button>
-                <Button variant="glass">Glass</Button>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Badge variant="default">Default</Badge>
-                <Badge variant="ok">OK</Badge>
-                <Badge variant="warn">Warn</Badge>
-                <Badge variant="local">Local</Badge>
-                <Badge variant="danger">Danger</Badge>
-                <Badge variant="outline">Outline</Badge>
-              </div>
-              <Separator />
-              <div className="flex items-center gap-2">
-                <Switch
-                  aria-label="Hızlı Tetikleme Anahtarı"
-                  defaultChecked={false}
-                  onCheckedChange={onSwitchChange}
-                />
-                <span>Hızlı Tetikleme Anahtarı</span>
-              </div>
-              <Alert variant="warn">
-                <AlertTitle>RAM Önizleme</AlertTitle>
-                <AlertDescription>
-                  Kalıcı Flash kaydı için kullanıcı onayı gerekir.
-                </AlertDescription>
-              </Alert>
-              <Tabs defaultValue="cpi">
-                <TabsList aria-label="Donanım Modülleri">
-                  <TabsTrigger value="cpi">CPI</TabsTrigger>
-                  <TabsTrigger value="rgb">RGB</TabsTrigger>
-                </TabsList>
-                <TabsContent value="cpi">CPI Panel İçeriği</TabsContent>
-                <TabsContent value="rgb">RGB Panel İçeriği</TabsContent>
-              </Tabs>
-            </CardContent>
-            <CardFooter>
-              <Button variant="primary" size="sm">
-                Hazır
-              </Button>
-            </CardFooter>
-          </Card>
-        </WebGGStage>,
-      );
-
-      expect(view.container.querySelector("[style]")).toBeNull();
-      expect(document.head.querySelectorAll("style")).toHaveLength(0);
-      await runAxe(view.container);
-
-      const switchEl = screen.getByRole("switch", { name: /Hızlı Tetikleme Anahtarı/i });
-      expect(switchEl.getAttribute("aria-checked")).toBe("false");
-      fireEvent.click(switchEl);
-      expect(switchEl.getAttribute("aria-checked")).toBe("true");
-      expect(onSwitchChange).toHaveBeenCalled();
-
-      fireEvent.click(screen.getByRole("tab", { name: "RGB" }));
-      expect(screen.getByText("RGB Panel İçeriği")).toBeTruthy();
-
-      expect(view.container.querySelector("[style]")).toBeNull();
-      expect(document.head.querySelectorAll("style")).toHaveLength(0);
-      view.unmount();
-    }
-  });
-
-  it("renders DFUX cockpit components (InsetPillCard, StudioSlider, PollingWaveVisualizer, MouseSilhouetteStage, CockpitSidebar, LockedModulePreviewCard) with 0 [style] & 0 axe violations across Dark & Light", async () => {
-    const onSelectNav = vi.fn();
-    const onSelectDevice = vi.fn();
     const onSliderChange = vi.fn();
     const onBack = vi.fn();
 
     for (const theme of ["dark", "light"] as const) {
       const view = render(
-        <WebGGStage theme={theme} accent="amber">
-          <div className="dfux-cockpit-shell">
-            <CockpitSidebar
-              locale="tr"
-              devices={[
-                {
-                  logicalId: "mouse-aerox5-wireless",
-                  displayName: "Aerox 5 Wireless",
-                  family: "mouse-aerox5-wireless",
-                  batteryPercent: 70,
-                  isCharging: false,
-                  sleeping: false,
-                },
-              ]}
-              focusedLogicalId="mouse-aerox5-wireless"
-              activeNav="devices"
-              onSelectNav={onSelectNav}
-              onSelectDevice={onSelectDevice}
-            />
-            <div className="space-y-4">
-              <div className="dfux-cockpit-3col">
-                <InsetPillCard title="CPI Kontrolü" trailing={<Badge variant="ok">RAM</Badge>}>
-                  <StudioSlider
-                    id="dfux-test-cpi"
-                    label="Aktif CPI"
-                    min={100}
-                    max={18000}
-                    step={100}
-                    unit="CPI"
-                    showTicks={true}
-                    value={1600}
-                    onChange={onSliderChange}
-                  />
-                </InsetPillCard>
-                <MouseSilhouetteStage
-                  locale="tr"
-                  displayName="Aerox 5 Wireless"
-                  isAerox5={true}
-                  rgbZones={DEFAULT_AEROX3_RGB}
-                  activeDpiIndex={1}
-                  dpiStages={DEFAULT_AEROX3_STAGES}
-                  pollingHz={1000}
-                  batteryPercent={70}
-                  isCharging={false}
-                  sleeping={false}
-                  buttonCount={11}
-                />
-                <InsetPillCard title="Telemetri">
-                  <PollingWaveVisualizer rateHz={1000} locale="tr" />
-                </InsetPillCard>
+        <WebGGStage theme={theme} accent="cyan">
+          <Card>
+            <Card.Header>
+              <Card.Title>
+                <span>HeroUI v3 Bileşen Testi</span>
+                <Chip variant="soft" color="success">
+                  Aktif
+                </Chip>
+              </Card.Title>
+              <Card.Description>HeroUI v3 tam uyumluluk doğrulaması</Card.Description>
+            </Card.Header>
+            <Card.Content className="space-y-4">
+              <div className="flex flex-wrap gap-2">
+                <Button variant="primary">Primary</Button>
+                <Button variant="secondary">Secondary</Button>
+                <Button variant="outline">Outline</Button>
+                <Button variant="ghost">Ghost</Button>
+                <Button variant="danger">Danger</Button>
               </div>
+              <Separator />
+              <HeroSwitch
+                label="Hızlı Tetikleme Anahtarı"
+                checked={false}
+                onChange={onSwitchChange}
+              />
+              <HeroSlider
+                label="Aktif CPI"
+                min={100}
+                max={18000}
+                step={100}
+                displayValue="1600 CPI"
+                value={1600}
+                onChange={onSliderChange}
+              />
+              <Alert status="accent">
+                <Alert.Indicator />
+                <Alert.Content>
+                  <Alert.Title>RAM Önizleme</Alert.Title>
+                  <Alert.Description>
+                    Kalıcı Flash kaydı için kullanıcı onayı gerekir.
+                  </Alert.Description>
+                </Alert.Content>
+              </Alert>
+              <Tabs defaultSelectedKey="cpi" variant="secondary">
+                <Tabs.ListContainer>
+                  <Tabs.List aria-label="Donanım Modülleri">
+                    <Tabs.Tab id="cpi">
+                      CPI
+                      <Tabs.Indicator />
+                    </Tabs.Tab>
+                    <Tabs.Tab id="rgb">
+                      RGB
+                      <Tabs.Indicator />
+                    </Tabs.Tab>
+                  </Tabs.List>
+                </Tabs.ListContainer>
+                <Tabs.Panel id="cpi">CPI Panel İçeriği</Tabs.Panel>
+                <Tabs.Panel id="rgb">RGB Panel İçeriği</Tabs.Panel>
+              </Tabs>
               <LockedModulePreviewCard locale="tr" moduleId="aimTools" onBackToDevices={onBack} />
-            </div>
-          </div>
+            </Card.Content>
+            <Card.Footer>
+              <Button variant="primary" size="sm">
+                Hazır
+              </Button>
+            </Card.Footer>
+          </Card>
         </WebGGStage>,
       );
 
-      expect(view.container.querySelector("[style]")).toBeNull();
-      expect(document.head.querySelectorAll("style")).toHaveLength(0);
       await runAxe(view.container);
 
-      fireEvent.change(screen.getByLabelText("Aktif CPI"), { target: { value: "3200" } });
-      expect(onSliderChange).toHaveBeenCalledWith(3200);
+      const switchEl = screen.getByLabelText(/Hızlı Tetikleme Anahtarı/i);
+      fireEvent.click(switchEl);
+      expect(onSwitchChange).toHaveBeenCalledWith(true);
 
-      fireEvent.click(screen.getByRole("button", { name: /Sonar/i }));
-      expect(onSelectNav).toHaveBeenCalledWith("sonar");
+      fireEvent.click(screen.getByRole("tab", { name: "RGB" }));
+      expect(screen.getByText("RGB Panel İçeriği")).toBeTruthy();
 
-      fireEvent.click(screen.getByRole("button", { name: /Bağlı Cihaz Stüdyosuna Dön/i }));
+      fireEvent.click(screen.getByRole("button", { name: /Donanımlara Dön/i }));
       expect(onBack).toHaveBeenCalled();
 
       view.unmount();

@@ -1,20 +1,16 @@
+import { Alert, Button } from "@heroui/react";
 import { ISO_UK_TKL_88_KEYS } from "@webgg/drivers";
 import { isWebHidSupported } from "@webgg/transport";
 import {
   ApexAnalogAndOledPanel,
-  type ApexStudioState,
   AuditDiffUndoDrawer,
   BentoOverviewGrid,
   type CockpitNavSection,
-  DeskStageOverview,
   DeviceFocusLayout,
   MouseControlPanel,
-  type MouseStudioState,
   NovaProControlPanel,
-  type NovaProStudioState,
   OnboardingHero,
   QckPrismControlPanel,
-  type QckPrismStudioState,
   UnsupportedBrowserView,
   Wave3StudioPreviewPanel,
   WebGGStage,
@@ -24,14 +20,12 @@ import { useWebStore } from "./store/web-store.js";
 
 export interface AppProps {
   readonly webHidSupportedOverride?: boolean;
-  readonly studio3dEnabledOverride?: boolean;
 }
 
-export function App({ webHidSupportedOverride, studio3dEnabledOverride }: AppProps = {}) {
+export function App({ webHidSupportedOverride }: AppProps = {}) {
   const store = useWebStore();
   const [activeNav, setActiveNav] = useState<CockpitNavSection>("overview");
   const webHidSupported = webHidSupportedOverride ?? isWebHidSupported();
-  const studio3dEnabled = studio3dEnabledOverride ?? store.studio3dEnabled;
 
   const handleSelectNav = (section: CockpitNavSection) => {
     setActiveNav(section);
@@ -59,7 +53,7 @@ export function App({ webHidSupportedOverride, studio3dEnabledOverride }: AppPro
 
   if (!webHidSupported) {
     return (
-      <WebGGStage theme={store.theme} accent={store.accent} quality={store.studioQuality}>
+      <WebGGStage theme={store.theme} accent={store.accent}>
         <UnsupportedBrowserView locale={store.locale} onLocaleChange={store.setLocale} />
       </WebGGStage>
     );
@@ -239,74 +233,24 @@ export function App({ webHidSupportedOverride, studio3dEnabledOverride }: AppPro
     }
   };
 
-  const selectedFocusApexDesc = ISO_UK_TKL_88_KEYS.find(
-    (k) => k.isAnalog && store.selectedKeyIds.includes(k.id),
-  );
-  const activeApexKey =
-    (selectedFocusApexDesc ? store.decodedKeys[selectedFocusApexDesc.physicalIndex] : undefined) ??
-    store.decodedKeys[16] ??
-    store.decodedKeys[0];
-  const focusedApexState: ApexStudioState | undefined =
-    focusedDevice?.family === "keyboard-apex-pro-gen3"
-      ? {
-          selectedKeyIds: store.selectedKeyIds,
-          keyStates: store.decodedKeys,
-          currentActuationTenthsMm: activeApexKey?.actuationTenthsMm ?? 20,
-          currentRtEnabled: activeApexKey?.rtEnabled ?? false,
-          currentRtTenthsMm: activeApexKey?.rtTenthsMm ?? 2,
-          currentProtectionEnabled: activeApexKey?.protectionEnabled ?? true,
-          dualActuationEnabled: activeApexKey?.dualActuationEnabled ?? false,
-          secondaryActuationTenthsMm: activeApexKey?.secondaryActuationTenthsMm ?? 36,
-          perKeyRgb: Object.keys(store.perKeyRgb).length > 0 ? store.perKeyRgb : undefined,
-          oledBitmap640: store.oledBitmap640,
-          onSelectKeys: store.setSelectedKeys,
-        }
-      : undefined;
-
-  const focusedMouseState: MouseStudioState | undefined =
-    focusedDevice?.family === "mouse-aerox3-gen2" ||
-    focusedDevice?.family === "mouse-aerox5-wireless"
-      ? {
-          dpiStages: store.activeShadow?.dpiStages,
-          activeDpiIndex: store.activeShadow?.activeDpiIndex,
-          rgbZones: [
-            store.activeShadow?.rgbZones[0] ?? { r: 255, g: 107, b: 43 },
-            store.activeShadow?.rgbZones[1] ?? { r: 34, g: 211, b: 238 },
-            store.activeShadow?.rgbZones[2] ?? { r: 255, g: 107, b: 43 },
-          ],
-          batteryPercent: store.activeBattery?.percent ?? null,
-          isCharging: store.activeBattery?.isCharging ?? false,
-        }
-      : undefined;
-
-  const focusedNovaProState: NovaProStudioState | undefined =
-    focusedDevice?.family === "headset-nova-pro"
-      ? { status: store.activeNovaStatus, oledBitmap128x64: store.novaOledBitmap128x64 }
-      : undefined;
-
-  const focusedQckPrismState: QckPrismStudioState | undefined =
-    focusedDevice?.family === "mousemat-qck-prism"
-      ? { rgbZones: store.qckPrismRgbZones }
-      : undefined;
-
   return (
-    <WebGGStage theme={store.theme} accent={store.accent} quality={store.studioQuality}>
+    <WebGGStage theme={store.theme} accent={store.accent}>
       {store.statusMessage && (
-        <div
-          role="status"
-          aria-live="polite"
-          data-testid="webgg-status-banner"
-          className="webgg-glass-card px-4 py-2.5 mb-3 flex items-center justify-between gap-3 text-xs"
-        >
-          <span>{store.statusMessage}</span>
-          <button
-            type="button"
-            className="webgg-btn px-2 py-0.5"
-            aria-label={store.locale === "tr" ? "Bildirimi Kapat" : "Dismiss Status"}
-            onClick={store.clearStatusMessage}
-          >
-            ✕
-          </button>
+        <div className="px-4 pt-3">
+          <Alert status="accent" role="status" aria-live="polite" data-testid="webgg-status-banner">
+            <Alert.Indicator />
+            <Alert.Content>
+              <Alert.Description className="text-xs">{store.statusMessage}</Alert.Description>
+            </Alert.Content>
+            <Button
+              size="sm"
+              variant="tertiary"
+              aria-label={store.locale === "tr" ? "Bildirimi Kapat" : "Dismiss Status"}
+              onPress={store.clearStatusMessage}
+            >
+              ✕
+            </Button>
+          </Alert>
         </div>
       )}
       {store.devices.length === 0 ? (
@@ -336,18 +280,9 @@ export function App({ webHidSupportedOverride, studio3dEnabledOverride }: AppPro
           dirtyRam={store.dirtyRam}
           activeSlot={store.activeSlot}
           canUndo={store.canUndo}
-          studioQuality={store.studioQuality}
-          cameraPreset={store.cameraPreset}
-          apexState={focusedApexState}
-          mouseState={focusedMouseState}
-          novaProState={focusedNovaProState}
-          qckPrismState={focusedQckPrismState}
           pendingSiblingPrompt={store.pendingSiblingPrompt}
           onAuthorizeSibling={() => void store.authorizeSiblingPid()}
           onDismissSibling={store.dismissSiblingPrompt}
-          showStudio3D={studio3dEnabled}
-          onQualityChange={store.setStudioQuality}
-          onCameraPresetChange={store.setCameraPreset}
           onLocaleChange={store.setLocale}
           onThemeChange={store.setTheme}
           onAccentChange={store.setAccent}
@@ -383,71 +318,33 @@ export function App({ webHidSupportedOverride, studio3dEnabledOverride }: AppPro
         </DeviceFocusLayout>
       ) : (
         <div className="space-y-4">
-          {studio3dEnabled && store.overviewMode === "desk" ? (
-            <DeskStageOverview
-              locale={store.locale}
-              theme={store.theme}
-              accent={store.accent}
-              devices={store.devices}
-              overviewMode={store.overviewMode}
-              quality={store.studioQuality}
-              activeScenePreset={store.activeScenePreset}
-              streamingPolicy={store.streamingPolicy}
-              apexState={store.deskApexState}
-              mouseState={store.deskMouseState}
-              novaProState={store.deskNovaProState}
-              qckPrismState={store.deskQckPrismState}
-              pendingSiblingPrompt={store.pendingSiblingPrompt}
-              onAuthorizeSibling={() => void store.authorizeSiblingPid()}
-              onDismissSibling={store.dismissSiblingPrompt}
-              onOverviewModeChange={store.setOverviewMode}
-              onQualityChange={store.setStudioQuality}
-              onApplyScenePreset={(presetId) => void store.applyScenePreset(presetId)}
-              onStreamingPolicyChange={store.setStreamingPolicy}
-              onLocaleChange={store.setLocale}
-              onThemeChange={store.setTheme}
-              onAccentChange={store.setAccent}
-              onConnectPrimary={() => void store.connectControlDevices()}
-              onScanGranted={() => void store.scanGrantedDevices()}
-              onSelectTransportMode={(id, mode) => void store.selectTransportMode(id, mode)}
-              onPairSibling={(id) => void store.authorizeSiblingForLogicalDevice(id)}
-              onOpenFocus={(id) => void store.openFocus(id)}
-              onOpenDrawer={() => void store.openDrawer(!store.drawerOpen)}
-              onFlushQueue={(id) => void store.flushSleepQueue(id)}
-            />
-          ) : (
-            <BentoOverviewGrid
-              locale={store.locale}
-              theme={store.theme}
-              accent={store.accent}
-              devices={store.devices}
-              allDevices={store.devices}
-              activeNav={activeNav}
-              overviewMode={studio3dEnabled ? store.overviewMode : "bento"}
-              quality={store.studioQuality}
-              activeScenePreset={store.activeScenePreset}
-              streamingPolicy={store.streamingPolicy}
-              pendingSiblingPrompt={store.pendingSiblingPrompt}
-              onAuthorizeSibling={() => void store.authorizeSiblingPid()}
-              onDismissSibling={store.dismissSiblingPrompt}
-              onOverviewModeChange={studio3dEnabled ? store.setOverviewMode : undefined}
-              onQualityChange={studio3dEnabled ? store.setStudioQuality : undefined}
-              onApplyScenePreset={(presetId) => void store.applyScenePreset(presetId)}
-              onStreamingPolicyChange={store.setStreamingPolicy}
-              onLocaleChange={store.setLocale}
-              onThemeChange={store.setTheme}
-              onAccentChange={store.setAccent}
-              onConnectPrimary={() => void store.connectControlDevices()}
-              onScanGranted={() => void store.scanGrantedDevices()}
-              onSelectTransportMode={(id, mode) => void store.selectTransportMode(id, mode)}
-              onPairSibling={(id) => void store.authorizeSiblingForLogicalDevice(id)}
-              onOpenFocus={handleSelectDevice}
-              onOpenDrawer={() => void store.openDrawer(!store.drawerOpen)}
-              onFlushQueue={(id) => void store.flushSleepQueue(id)}
-              onSelectNav={handleSelectNav}
-              onSelectDevice={handleSelectDevice}
-            />
-          )}
+          <BentoOverviewGrid
+            locale={store.locale}
+            theme={store.theme}
+            accent={store.accent}
+            devices={store.devices}
+            allDevices={store.devices}
+            activeNav={activeNav}
+            activeScenePreset={store.activeScenePreset}
+            streamingPolicy={store.streamingPolicy}
+            pendingSiblingPrompt={store.pendingSiblingPrompt}
+            onAuthorizeSibling={() => void store.authorizeSiblingPid()}
+            onDismissSibling={store.dismissSiblingPrompt}
+            onApplyScenePreset={(presetId) => void store.applyScenePreset(presetId)}
+            onStreamingPolicyChange={store.setStreamingPolicy}
+            onLocaleChange={store.setLocale}
+            onThemeChange={store.setTheme}
+            onAccentChange={store.setAccent}
+            onConnectPrimary={() => void store.connectControlDevices()}
+            onScanGranted={() => void store.scanGrantedDevices()}
+            onSelectTransportMode={(id, mode) => void store.selectTransportMode(id, mode)}
+            onPairSibling={(id) => void store.authorizeSiblingForLogicalDevice(id)}
+            onOpenFocus={handleSelectDevice}
+            onOpenDrawer={() => void store.openDrawer(!store.drawerOpen)}
+            onFlushQueue={(id) => void store.flushSleepQueue(id)}
+            onSelectNav={handleSelectNav}
+            onSelectDevice={handleSelectDevice}
+          />
           <AuditDiffUndoDrawer
             locale={store.locale}
             open={store.drawerOpen}

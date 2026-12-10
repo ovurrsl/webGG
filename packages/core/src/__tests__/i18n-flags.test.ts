@@ -82,8 +82,8 @@ describe("TR/EN lightweight i18n and Feature Flags", () => {
     expect(translate("en", "web.presetOled")).toBe("OLED Macro");
     expect(translate("tr", "web.presetUnderside")).toBe("RGB & Alt Sensör");
     expect(translate("en", "web.presetUnderside")).toBe("RGB & Underside Sensor");
-    expect(translate("tr", "web.wave3PreviewBadge")).toBe("Wave 3 Salt Okunur 3B Önizleme");
-    expect(translate("en", "web.wave3PreviewBadge")).toBe("Wave 3 Read-Only 3D Preview");
+    expect(translate("tr", "web.wave3PreviewBadge")).toBe("Wave 3 Salt Okunur Önizleme");
+    expect(translate("en", "web.wave3PreviewBadge")).toBe("Wave 3 Read-Only Preview");
     expect(translate("tr", "web.pairSiblingWiredAria", { device: "Aerox 3" })).toContain("Aerox 3");
     expect(translate("en", "web.pairSiblingWirelessAria", { device: "Apex Pro" })).toContain(
       "Apex Pro",

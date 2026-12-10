@@ -6,7 +6,7 @@
  */
 export function buildSecurityHeaders({ isDev = false } = {}) {
   const scriptSrc = isDev ? "'self' 'unsafe-inline'" : "'self'";
-  const styleSrc = isDev ? "'self' 'unsafe-inline'" : "'self'";
+  const styleSrc = "'self' 'unsafe-inline'";
   const connectSrc = isDev ? "'self' ws: wss:" : "'self'";
 
   const csp = [

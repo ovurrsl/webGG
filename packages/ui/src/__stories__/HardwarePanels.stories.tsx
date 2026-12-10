@@ -13,8 +13,6 @@ import {
   DeviceFocusLayout,
   MouseControlPanel,
   NovaProControlPanel,
-  type StudioCameraPreset,
-  type StudioQualityTier,
   Wave3StudioPreviewPanel,
   WebGGStage,
 } from "../index.js";
@@ -201,11 +199,9 @@ export const NovaProAcousticPanel: StoryObj = {
   ),
 };
 
-export const ApexProFocusStudio3D: StoryObj = {
+export const ApexProFocusHeroUI: StoryObj = {
   render: () => {
     const [selected, setSelected] = useState<readonly string[]>(["W", "A", "S", "D"]);
-    const [quality, setQuality] = useState<StudioQualityTier>("balanced");
-    const [preset, setPreset] = useState<StudioCameraPreset>("xray");
 
     return (
       <WebGGStage theme="dark" accent="amber">
@@ -217,6 +213,7 @@ export const ApexProFocusStudio3D: StoryObj = {
             logicalId: "keyboard-apex-pro-gen3",
             displayName: "Apex Pro TKL Wireless Gen 3 (ISO UK)",
             family: "keyboard-apex-pro-gen3",
+            category: "keyboard",
             activeMode: "wireless",
             availableModes: ["wireless"],
             ungrantedSiblingMode: "wired",
@@ -230,20 +227,6 @@ export const ApexProFocusStudio3D: StoryObj = {
           dirtyRam={false}
           activeSlot={2}
           canUndo={false}
-          studioQuality={quality}
-          cameraPreset={preset}
-          apexState={{
-            selectedKeyIds: selected,
-            keyStates: INITIAL_KEYS,
-            currentActuationTenthsMm: 4,
-            currentRtEnabled: true,
-            currentRtTenthsMm: 2,
-            currentProtectionEnabled: true,
-            oledBitmap640: INITIAL_OLED,
-            onSelectKeys: setSelected,
-          }}
-          onQualityChange={setQuality}
-          onCameraPresetChange={setPreset}
           onLocaleChange={() => undefined}
           onThemeChange={() => undefined}
           onAccentChange={() => undefined}
@@ -281,20 +264,20 @@ export const ApexProFocusStudio3D: StoryObj = {
   },
 };
 
-export const Wave3ReadOnlyStudioPreview: StoryObj = {
+export const Wave3ReadOnlyPreview: StoryObj = {
   render: () => (
     <WebGGStage theme="dark" accent="cyan">
       <div className="space-y-4">
         <Wave3StudioPreviewPanel
           locale="tr"
           family="audio-arena-9"
-          displayName="SteelSeries Arena 9"
+          displayName="Arena 9"
           activeMode="baseStation"
         />
         <Wave3StudioPreviewPanel
           locale="tr"
           family="mousemat-qck-prism"
-          displayName="SteelSeries QcK Prism Cloth XL"
+          displayName="QcK Prism Cloth XL"
           activeMode="wired"
         />
       </div>

@@ -72,16 +72,10 @@ import {
   WebHidTransport,
 } from "@webgg/transport";
 import type {
-  ApexStudioState,
   BentoDeviceCardItem,
   DualActuationUpdate,
-  MouseStudioState,
-  NovaProStudioState,
-  QckPrismStudioState,
   RapidTapPair,
   ScenePresetId,
-  StudioCameraPreset,
-  StudioQualityTier,
   WebGGAccent,
   WebGGThemeMode,
 } from "@webgg/ui";
@@ -373,6 +367,9 @@ function buildDeviceCards(): BentoDeviceCardItem[] {
       logicalId: snap.logicalId,
       displayName: snap.displayName,
       family,
+      vendor: snap.catalog?.vendor ?? "steelseries",
+      category: snap.catalog?.category ?? null,
+      imagePath: snap.catalog?.imagePath ?? null,
       firmware: rt.firmware,
       activeMode: snap.activeMode,
       availableModes: snap.availableModes,
@@ -420,14 +417,6 @@ export interface WebAppState {
   readonly locale: Locale;
   readonly theme: WebGGThemeMode;
   readonly accent: WebGGAccent;
-  readonly overviewMode: "desk" | "bento";
-  readonly studio3dEnabled: boolean;
-  readonly studioQuality: StudioQualityTier;
-  readonly cameraPreset: StudioCameraPreset;
-  readonly deskApexState: ApexStudioState | undefined;
-  readonly deskMouseState: MouseStudioState | undefined;
-  readonly deskNovaProState: NovaProStudioState | undefined;
-  readonly deskQckPrismState: QckPrismStudioState | undefined;
   readonly devices: readonly BentoDeviceCardItem[];
   readonly focusedLogicalId: string | null;
   readonly drawerOpen: boolean;
@@ -471,10 +460,6 @@ export interface WebAppState {
   setLocale(locale: Locale): void;
   setTheme(theme: WebGGThemeMode): void;
   setAccent(accent: WebGGAccent): void;
-  setOverviewMode(mode: "desk" | "bento"): void;
-  setStudio3dEnabled(enabled: boolean): void;
-  setStudioQuality(quality: StudioQualityTier): void;
-  setCameraPreset(preset: StudioCameraPreset): void;
   setStreamingPolicy(policy: StreamingPolicyMode): void;
   toggleStreaming(active: boolean): Promise<void>;
   applyScenePreset(presetId: ScenePresetId): Promise<void>;
@@ -599,14 +584,12 @@ export const useWebStore = create<WebAppState>((set, get) => {
   const computePauseForBattery = (
     policy: StreamingPolicyMode,
     battery: BatteryState | null,
-    studioQuality: StudioQualityTier,
   ): boolean =>
     shouldPauseLiveStream({
       policy,
       documentHidden: typeof document !== "undefined" ? document.hidden : false,
       batteryPercent: battery?.percent ?? null,
       isCharging: battery?.isCharging ?? false,
-      studioQuality,
     });
 
   const evaluateUiStreamingPaused = (): boolean => {
@@ -621,7 +604,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
           logicalManager.getLogicalDevice("mouse-aerox3-gen2")?.logicalId ??
           null);
     const battery = batteryTargetId ? getOrCreateLogicalRuntime(batteryTargetId).battery : null;
-    return computePauseForBattery(state.streamingPolicy, battery, state.studioQuality);
+    return computePauseForBattery(state.streamingPolicy, battery);
   };
 
   const stopAllStreamSchedulers = () => {
@@ -641,79 +624,10 @@ export const useWebStore = create<WebAppState>((set, get) => {
     const rt = focusedId ? getOrCreateLogicalRuntime(focusedId) : null;
     const snap = focusedId ? logicalManager.getLogicalDevice(focusedId) : null;
 
-    const apexSnap = logicalManager.getLogicalDevice("keyboard-apex-pro-gen3");
-    const apexRt = apexSnap ? getOrCreateLogicalRuntime(apexSnap.logicalId) : null;
-    const selectedApexDesc = ISO_UK_TKL_88_KEYS.find(
-      (k) => k.isAnalog && get().selectedKeyIds.includes(k.id),
-    );
-    const apexKey = apexRt
-      ? (apexRt.decodedKeys[selectedApexDesc?.physicalIndex ?? 16] ??
-        apexRt.decodedKeys[16] ??
-        apexRt.decodedKeys[0])
-      : undefined;
-    const deskApexState: ApexStudioState | undefined = apexRt
-      ? {
-          selectedKeyIds: get().selectedKeyIds,
-          keyStates: apexRt.decodedKeys,
-          currentActuationTenthsMm: apexKey?.actuationTenthsMm ?? 20,
-          currentRtEnabled: apexKey?.rtEnabled ?? false,
-          currentRtTenthsMm: apexKey?.rtTenthsMm ?? 2,
-          currentProtectionEnabled: apexKey?.protectionEnabled ?? true,
-          dualActuationEnabled: apexKey?.dualActuationEnabled ?? false,
-          secondaryActuationTenthsMm: apexKey?.secondaryActuationTenthsMm ?? 36,
-          perKeyRgb: Object.keys(apexRt.perKeyRgb).length > 0 ? apexRt.perKeyRgb : undefined,
-          oledBitmap640: apexRt.oledBitmap640,
-          onSelectKeys: (ids) => get().setSelectedKeys(ids),
-        }
-      : undefined;
-
-    const mouseTargetId =
-      focusedId === "mouse-aerox3-gen2" || focusedId === "mouse-aerox5-wireless"
-        ? focusedId
-        : (logicalManager.getLogicalDevice("mouse-aerox3-gen2")?.logicalId ??
-          logicalManager.getLogicalDevice("mouse-aerox5-wireless")?.logicalId ??
-          null);
-    const mouseRt = mouseTargetId ? getOrCreateLogicalRuntime(mouseTargetId) : null;
-    const rawZones = mouseRt?.mouseShadow?.rgbZones;
-    const deskMouseState: MouseStudioState | undefined = mouseRt
-      ? {
-          dpiStages: mouseRt.mouseShadow?.dpiStages,
-          activeDpiIndex: mouseRt.mouseShadow?.activeDpiIndex,
-          rgbZones: [
-            rawZones?.[0] ?? DEFAULT_AEROX3_RGB[0],
-            rawZones?.[1] ?? DEFAULT_AEROX3_RGB[1],
-            rawZones?.[2] ?? DEFAULT_AEROX3_RGB[2],
-          ],
-          batteryPercent: mouseRt.battery?.percent ?? null,
-          isCharging: mouseRt.battery?.isCharging ?? false,
-        }
-      : undefined;
-
-    const novaSnap = logicalManager.getLogicalDevice("headset-nova-pro");
-    const novaRt = novaSnap ? getOrCreateLogicalRuntime(novaSnap.logicalId) : null;
-    const deskNovaProState: NovaProStudioState | undefined = novaRt
-      ? {
-          status: novaRt.novaStatus ?? DEFAULT_NOVA_STATUS,
-          oledBitmap128x64: novaRt.novaOledBitmap128x64,
-        }
-      : undefined;
-
-    const qckSnap = logicalManager.getLogicalDevice("mousemat-qck-prism");
-    const qckRt = qckSnap ? getOrCreateLogicalRuntime(qckSnap.logicalId) : null;
-    const deskQckPrismState: QckPrismStudioState | undefined = qckRt
-      ? {
-          rgbZones: qckRt.qckPrismRgbZones,
-        }
-      : undefined;
-
     const streamingPaused = evaluateUiStreamingPaused();
 
     set({
       devices: buildDeviceCards(),
-      deskApexState,
-      deskMouseState,
-      deskNovaProState,
-      deskQckPrismState,
       streamingPaused,
       ...(rt
         ? {
@@ -761,9 +675,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
     const apexSnap = logicalManager.getLogicalDevice("keyboard-apex-pro-gen3");
     const apexDriver = apexSnap ? createDriverForSnapshot(apexSnap.logicalId) : null;
     const apexRt = apexSnap ? getOrCreateLogicalRuntime(apexSnap.logicalId) : null;
-    const apexPaused = apexRt
-      ? computePauseForBattery(policy, apexRt.battery, state.studioQuality)
-      : uiPaused;
+    const apexPaused = apexRt ? computePauseForBattery(policy, apexRt.battery) : uiPaused;
 
     const shouldRunApexStream =
       active &&
@@ -791,7 +703,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
           keys: PER_KEY_SPATIAL_DESCRIPTORS,
           shouldPause: () => {
             const cur = get();
-            return computePauseForBattery(cur.streamingPolicy, apexRt.battery, cur.studioQuality);
+            return computePauseForBattery(cur.streamingPolicy, apexRt.battery);
           },
           onFrame: (colors) => {
             apexRt.perKeyRgb = colors;
@@ -825,9 +737,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
           logicalManager.getLogicalDevice("mouse-aerox5-wireless"));
     const aeroxDriver = aeroxSnap ? createDriverForSnapshot(aeroxSnap.logicalId) : null;
     const aeroxRt = aeroxSnap ? getOrCreateLogicalRuntime(aeroxSnap.logicalId) : null;
-    const aeroxPaused = aeroxRt
-      ? computePauseForBattery(policy, aeroxRt.battery, state.studioQuality)
-      : uiPaused;
+    const aeroxPaused = aeroxRt ? computePauseForBattery(policy, aeroxRt.battery) : uiPaused;
     const isSupportedMouseDriver =
       aeroxDriver instanceof Aerox3Gen2Driver || aeroxDriver instanceof Aerox5Driver;
     const mouseConfirmed =
@@ -884,7 +794,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
     const qckSnap = logicalManager.getLogicalDevice("mousemat-qck-prism");
     const qckDriver = qckSnap ? createDriverForSnapshot(qckSnap.logicalId) : null;
     const qckRt = qckSnap ? getOrCreateLogicalRuntime(qckSnap.logicalId) : null;
-    const qckPaused = computePauseForBattery(policy, null, state.studioQuality);
+    const qckPaused = computePauseForBattery(policy, null);
     const shouldRunQckStream =
       active &&
       policy !== "singleFrame" &&
@@ -1642,14 +1552,6 @@ export const useWebStore = create<WebAppState>((set, get) => {
     locale: "tr",
     theme: "dark",
     accent: "amber",
-    overviewMode: "bento",
-    studio3dEnabled: false,
-    studioQuality: "balanced",
-    cameraPreset: "overview",
-    deskApexState: undefined,
-    deskMouseState: undefined,
-    deskNovaProState: undefined,
-    deskQckPrismState: undefined,
     devices: [],
     focusedLogicalId: null,
     drawerOpen: false,
@@ -1693,17 +1595,6 @@ export const useWebStore = create<WebAppState>((set, get) => {
     setLocale: (locale) => set({ locale }),
     setTheme: (theme) => set({ theme }),
     setAccent: (accent) => set({ accent }),
-    setOverviewMode: (overviewMode) => {
-      runWithViewTransition(() => {
-        set({ overviewMode });
-      });
-    },
-    setStudio3dEnabled: (studio3dEnabled) => set({ studio3dEnabled }),
-    setStudioQuality: (studioQuality) => {
-      set({ studioQuality });
-      void syncStreamingState();
-    },
-    setCameraPreset: (cameraPreset) => set({ cameraPreset }),
 
     setStreamingPolicy: (policy) => {
       set({ streamingPolicy: policy });
@@ -2152,7 +2043,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
       }
       lastFocusedLogicalId = logicalId;
       runWithViewTransition(() => {
-        set({ focusedLogicalId: logicalId, cameraPreset: "overview" });
+        set({ focusedLogicalId: logicalId });
         syncViewState();
       });
       await refreshDeviceState(logicalId);
@@ -2161,7 +2052,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
     closeFocus: () => {
       lastFocusedLogicalId = null;
       runWithViewTransition(() => {
-        set({ focusedLogicalId: null, drawerOpen: false, cameraPreset: "overview" });
+        set({ focusedLogicalId: null, drawerOpen: false });
       });
       void syncStreamingState();
     },
@@ -3206,14 +3097,6 @@ export const useWebStore = create<WebAppState>((set, get) => {
       localStore = new WebGGLocalStore(dbName ? { dbName } : {});
       set({
         devices: [],
-        overviewMode: "bento",
-        studio3dEnabled: false,
-        studioQuality: "balanced",
-        cameraPreset: "overview",
-        deskApexState: undefined,
-        deskMouseState: undefined,
-        deskNovaProState: undefined,
-        deskQckPrismState: undefined,
         focusedLogicalId: null,
         drawerOpen: false,
         selectedKeyIds: ["W", "A", "S", "D"],

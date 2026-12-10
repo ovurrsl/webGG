@@ -18,13 +18,14 @@ function parseStaticHeadersFile(raw: string): Record<string, string> {
 }
 
 describe("@webgg/web OWASP security headers & CSP parity", () => {
-  it("matches buildSecurityHeaders({ isDev: false }) across public/_headers", () => {
+  it("matches buildSecurityHeaders({ isDev: false }) across public/_headers with strict script-src and HeroUI-compatible style-src", () => {
     const expected = buildSecurityHeaders({ isDev: false });
     const actual = parseStaticHeadersFile(rawHeadersFile);
 
     expect(actual).toEqual(expected);
-    expect(actual["Content-Security-Policy"]).toContain("style-src 'self'");
-    expect(actual["Content-Security-Policy"]).not.toContain("'unsafe-inline'");
+    expect(actual["Content-Security-Policy"]).toContain("script-src 'self'");
+    expect(actual["Content-Security-Policy"]).not.toContain("script-src 'self' 'unsafe-inline'");
+    expect(actual["Content-Security-Policy"]).toContain("style-src 'self' 'unsafe-inline'");
   });
 
   it("index.html contains zero inline scripts or inline style attributes", () => {

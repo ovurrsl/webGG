@@ -1,5 +1,7 @@
+import { Button } from "@heroui/react";
 import { type Locale, translate } from "@webgg/core";
 import { useId, useState } from "react";
+import { HeroSlider } from "../primitives/Primitives.js";
 
 export interface OledImageDitherUploaderProps {
   readonly locale: Locale;
@@ -57,9 +59,6 @@ async function decodeLocalFileToRgba(
   return ctx.getImageData(0, 0, targetWidth, targetHeight).data;
 }
 
-/**
- * Pure local-browser OLED image uploader & Floyd-Steinberg dithering widget (zero network calls, zero inline CSS).
- */
 export function OledImageDitherUploader({
   locale,
   targetWidth,
@@ -76,7 +75,6 @@ export function OledImageDitherUploader({
   restoreLabel,
 }: OledImageDitherUploaderProps) {
   const fileInputId = useId();
-  const thresholdId = useId();
   const [loadedRgba, setLoadedRgba] = useState<Uint8ClampedArray | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
 
@@ -95,7 +93,10 @@ export function OledImageDitherUploader({
   return (
     <div className="space-y-3 text-xs">
       <div className="flex flex-wrap items-center gap-2">
-        <label htmlFor={fileInputId} className="webgg-btn px-3 py-1.5 cursor-pointer">
+        <label
+          htmlFor={fileInputId}
+          className="inline-flex items-center justify-center rounded-xl bg-default px-3 py-1.5 font-semibold cursor-pointer hover:opacity-90"
+        >
           {translate(locale, "web.oledUploadImage")}
         </label>
         <input
@@ -109,69 +110,54 @@ export function OledImageDitherUploader({
           }}
         />
         {fileName && (
-          <span className="webgg-muted font-mono truncate max-w-[180px]">{fileName}</span>
+          <span className="text-muted font-mono truncate max-w-[180px]">{fileName}</span>
         )}
       </div>
 
-      <div className="space-y-1">
-        <div className="flex justify-between">
-          <label htmlFor={thresholdId} className="font-semibold">
-            {translate(locale, "web.oledDitherThreshold")}
-          </label>
-          <strong className="font-mono tabular-nums">{threshold}</strong>
-        </div>
-        <input
-          id={thresholdId}
-          type="range"
-          min={0}
-          max={255}
-          step={1}
-          value={threshold}
-          onChange={(e) => {
-            const next = Number(e.target.value);
-            onThresholdChange(next);
-            if (loadedRgba) {
-              onDithered(loadedRgba, next);
-            }
-          }}
-          className="w-full"
-        />
-      </div>
+      <HeroSlider
+        label={translate(locale, "web.oledDitherThreshold")}
+        min={0}
+        max={255}
+        step={1}
+        value={threshold}
+        onChange={(next) => {
+          onThresholdChange(next);
+          if (loadedRgba) {
+            onDithered(loadedRgba, next);
+          }
+        }}
+      />
 
       <div className="flex flex-wrap gap-1.5">
         {onApplyClockWidget && (
-          <button type="button" className="webgg-btn px-2.5 py-1.5" onClick={onApplyClockWidget}>
+          <Button size="sm" variant="secondary" onPress={onApplyClockWidget}>
             {translate(locale, "web.oledWidgetClock")}
-          </button>
+          </Button>
         )}
         {onApplyBatteryWidget && (
-          <button type="button" className="webgg-btn px-2.5 py-1.5" onClick={onApplyBatteryWidget}>
+          <Button size="sm" variant="secondary" onPress={onApplyBatteryWidget}>
             {translate(locale, "web.oledWidgetBattery")}
-          </button>
+          </Button>
         )}
         {onApplyTelemetryWidget && (
-          <button
-            type="button"
-            className="webgg-btn px-2.5 py-1.5"
-            onClick={onApplyTelemetryWidget}
-          >
+          <Button size="sm" variant="secondary" onPress={onApplyTelemetryWidget}>
             {translate(locale, "web.oledWidgetTelemetry")}
-          </button>
+          </Button>
         )}
         {onInvert && (
-          <button type="button" className="webgg-btn px-2.5 py-1.5" onClick={onInvert}>
+          <Button size="sm" variant="tertiary" onPress={onInvert}>
             {translate(locale, "web.oledInvert")}
-          </button>
+          </Button>
         )}
         {onClear && (
-          <button type="button" className="webgg-btn px-2.5 py-1.5" onClick={onClear}>
+          <Button size="sm" variant="tertiary" onPress={onClear}>
             {translate(locale, "web.oledClear")}
-          </button>
+          </Button>
         )}
         {onRestoreStock && (
-          <button type="button" className="webgg-btn px-2.5 py-1.5" onClick={onRestoreStock}>
+          <Button size="sm" variant="outline" onPress={onRestoreStock}>
             {restoreLabel ?? translate(locale, "web.oledRestoreStock")}
-          </button>
+          </Button>
         )}
       </div>
     </div>

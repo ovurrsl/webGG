@@ -1,8 +1,8 @@
+import { Button, Card, Surface } from "@heroui/react";
 import type { Locale } from "@webgg/core";
 import type { RgbColor } from "@webgg/drivers";
 import type { StreamingPolicyMode } from "@webgg/effects";
-import { useId } from "react";
-import { GlassCard, StatusPill, StreamingPolicyBar } from "../primitives/Primitives.js";
+import { DeviceProductImage, StatusPill, StreamingPolicyBar } from "../primitives/Primitives.js";
 
 export interface QckPrismControlPanelProps {
   readonly locale: Locale;
@@ -84,7 +84,7 @@ function rgbToHex(c: RgbColor): string {
 
 export function QckPrismControlPanel({
   locale,
-  displayName = "SteelSeries QcK Prism Cloth XL",
+  displayName = "QcK Prism Cloth XL",
   rgbZones,
   streamingPolicy = "smartBattery",
   streamingActive = false,
@@ -94,21 +94,17 @@ export function QckPrismControlPanel({
   onChangeStreamingPolicy,
   onToggleStreaming,
 }: QckPrismControlPanelProps) {
-  const zone0InputId = useId();
-  const zone1InputId = useId();
   const zone0 = rgbZones[0];
   const zone1 = rgbZones[1];
 
   const zoneCards = [
     {
       idx: 0 as const,
-      inputId: zone0InputId,
       title: locale === "tr" ? "Bölge 1 · Sol & Üst Kenar" : "Zone 1 · Left & Top Edge",
       color: zone0,
     },
     {
       idx: 1 as const,
-      inputId: zone1InputId,
       title: locale === "tr" ? "Bölge 2 · Sağ & Alt Kenar" : "Zone 2 · Right & Bottom Edge",
       color: zone1,
     },
@@ -116,27 +112,35 @@ export function QckPrismControlPanel({
 
   return (
     <section
-      className="space-y-4"
       aria-label={
         locale === "tr" ? "QcK Prism Çift Bölgeli RGB Kontrolü" : "QcK Prism 2-Zone RGB Control"
       }
     >
-      <GlassCard className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-bold">{displayName}</h2>
-            <p className="text-xs webgg-muted">
-              {locale === "tr"
-                ? "Çift bölgeli 360° ışık tüpü canlı RGB kontrolü (0x0E Özellik + 0x0D Uygulama)."
-                : "Live dual-zone 360° light-guide RGB control (0x0E Feature + 0x0D Output)."}
-            </p>
+      <Card className="p-1">
+        <Card.Header className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <DeviceProductImage
+              family="mousemat-qck-prism"
+              category="mousepad"
+              displayName={displayName}
+              sizeClass="h-16 w-16"
+            />
+            <div>
+              <Card.Title className="text-base">{displayName}</Card.Title>
+              <Card.Description className="text-xs">
+                {locale === "tr"
+                  ? "Çift bölgeli 360° ışık tüpü canlı RGB kontrolü (0x0E Özellik + 0x0D Uygulama)."
+                  : "Live dual-zone 360° light-guide RGB control (0x0E Feature + 0x0D Output)."}
+              </Card.Description>
+            </div>
           </div>
+
           <div className="flex flex-wrap items-center gap-2">
             <StatusPill tone="ok">Wave 2 · 2-Zone RGB</StatusPill>
-            <button
-              type="button"
-              className="webgg-btn px-2.5 py-1 text-xs"
-              onClick={() => {
+            <Button
+              size="sm"
+              variant="secondary"
+              onPress={() => {
                 if (onApplyStaticRgb) {
                   onApplyStaticRgb(zone0);
                 } else {
@@ -145,88 +149,90 @@ export function QckPrismControlPanel({
               }}
             >
               {locale === "tr" ? "Bölge 1'i İki Tarafa Eşitle" : "Sync Zone 1 to Both"}
-            </button>
+            </Button>
           </div>
-        </div>
+        </Card.Header>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {QCK_DUO_SCENES.map((scene) => (
-            <button
-              key={scene.id}
-              type="button"
-              className="webgg-btn px-3 py-1.5 text-xs"
-              onClick={() => onWriteTwoZoneRgb(scene.zones)}
-            >
-              {locale === "tr" ? scene.labelTr : scene.labelEn}
-            </button>
-          ))}
-        </div>
+        <Card.Content className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2">
+            {QCK_DUO_SCENES.map((scene) => (
+              <Button
+                key={scene.id}
+                size="sm"
+                variant="secondary"
+                onPress={() => onWriteTwoZoneRgb(scene.zones)}
+              >
+                {locale === "tr" ? scene.labelTr : scene.labelEn}
+              </Button>
+            ))}
+          </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {zoneCards.map((zc) => (
-            <div key={zc.idx} className="webgg-key-item space-y-2.5 p-3">
-              <div className="flex items-center justify-between gap-2">
-                <label htmlFor={zc.inputId} className="text-xs font-semibold">
-                  {zc.title}
-                </label>
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-xs webgg-muted">{rgbToHex(zc.color)}</span>
-                  <input
-                    id={zc.inputId}
-                    type="color"
-                    className="webgg-color-input"
-                    aria-label={zc.title}
-                    value={rgbToHex(zc.color)}
-                    onChange={(e) => {
-                      const nextCol = hexToRgb(e.target.value);
-                      const nextZones: readonly [RgbColor, RgbColor] =
-                        zc.idx === 0 ? [nextCol, zone1] : [zone0, nextCol];
-                      onWriteTwoZoneRgb(nextZones);
-                    }}
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-wrap gap-1.5">
-                {QCK_SWATCHES.map((swatch) => {
-                  const matched =
-                    zc.color.r === swatch.color.r &&
-                    zc.color.g === swatch.color.g &&
-                    zc.color.b === swatch.color.b;
-                  return (
-                    <button
-                      key={swatch.label}
-                      type="button"
-                      className="webgg-btn px-2 py-1 text-xs"
-                      data-active={matched ? "true" : "false"}
-                      onClick={() => {
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {zoneCards.map((zc) => (
+              <Surface
+                key={zc.idx}
+                variant="secondary"
+                className="rounded-2xl border border-border space-y-3 p-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold">{zc.title}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs text-muted">{rgbToHex(zc.color)}</span>
+                    <input
+                      type="color"
+                      aria-label={zc.title}
+                      className="h-7 w-9 rounded border border-border bg-transparent cursor-pointer"
+                      value={rgbToHex(zc.color)}
+                      onChange={(e) => {
+                        const nextCol = hexToRgb(e.target.value);
                         const nextZones: readonly [RgbColor, RgbColor] =
-                          zc.idx === 0 ? [swatch.color, zone1] : [zone0, swatch.color];
+                          zc.idx === 0 ? [nextCol, zone1] : [zone0, nextCol];
                         onWriteTwoZoneRgb(nextZones);
                       }}
-                    >
-                      {swatch.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
+                    />
+                  </div>
+                </div>
 
-        <StreamingPolicyBar
-          locale={locale}
-          policy={streamingPolicy}
-          streamingActive={streamingActive}
-          paused={streamingPaused}
-          onChangePolicy={onChangeStreamingPolicy ?? (() => undefined)}
-          onToggleStreaming={onToggleStreaming ?? (() => undefined)}
-          releaseLabel={
-            locale === "tr" ? "Sabit 2-Bölge RGB'ye Dön" : "Release to Static 2-Zone RGB"
-          }
-          onReleaseToHardware={() => onWriteTwoZoneRgb([zone0, zone1])}
-        />
-      </GlassCard>
+                <div className="flex flex-wrap gap-1.5">
+                  {QCK_SWATCHES.map((swatch) => {
+                    const matched =
+                      zc.color.r === swatch.color.r &&
+                      zc.color.g === swatch.color.g &&
+                      zc.color.b === swatch.color.b;
+                    return (
+                      <Button
+                        key={swatch.label}
+                        size="sm"
+                        variant={matched ? "primary" : "tertiary"}
+                        onPress={() => {
+                          const nextZones: readonly [RgbColor, RgbColor] =
+                            zc.idx === 0 ? [swatch.color, zone1] : [zone0, swatch.color];
+                          onWriteTwoZoneRgb(nextZones);
+                        }}
+                      >
+                        {swatch.label}
+                      </Button>
+                    );
+                  })}
+                </div>
+              </Surface>
+            ))}
+          </div>
+
+          <StreamingPolicyBar
+            locale={locale}
+            policy={streamingPolicy}
+            streamingActive={streamingActive}
+            paused={streamingPaused}
+            onChangePolicy={onChangeStreamingPolicy ?? (() => undefined)}
+            onToggleStreaming={onToggleStreaming ?? (() => undefined)}
+            releaseLabel={
+              locale === "tr" ? "Sabit 2-Bölge RGB'ye Dön" : "Release to Static 2-Zone RGB"
+            }
+            onReleaseToHardware={() => onWriteTwoZoneRgb([zone0, zone1])}
+          />
+        </Card.Content>
+      </Card>
     </section>
   );
 }

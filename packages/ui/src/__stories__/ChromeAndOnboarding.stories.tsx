@@ -3,11 +3,9 @@ import { useState } from "react";
 import {
   type BentoDeviceCardItem,
   BentoOverviewGrid,
-  DeskStageOverview,
   OnboardingHero,
   type ScenePresetId,
   SiblingCablePromptBanner,
-  type StudioQualityTier,
   UnsupportedBrowserView,
   WebGGStage,
 } from "../index.js";
@@ -17,6 +15,7 @@ const MOCK_DEVICES: readonly BentoDeviceCardItem[] = [
     logicalId: "keyboard-apex-pro-gen3",
     displayName: "Apex Pro TKL Wireless Gen 3 (ISO UK)",
     family: "keyboard-apex-pro-gen3",
+    category: "keyboard",
     activeMode: "wireless",
     availableModes: ["wired", "wireless"],
     batteryPercent: 72,
@@ -30,6 +29,7 @@ const MOCK_DEVICES: readonly BentoDeviceCardItem[] = [
     logicalId: "mouse-aerox3-gen2",
     displayName: "Aerox 3 Wireless Gen 2",
     family: "mouse-aerox3-gen2",
+    category: "mouse",
     activeMode: "wired",
     availableModes: ["wired", "wireless"],
     batteryPercent: 45,
@@ -44,6 +44,7 @@ const MOCK_DEVICES: readonly BentoDeviceCardItem[] = [
     logicalId: "mouse-aerox5-wireless",
     displayName: "Aerox 5 Wireless",
     family: "mouse-aerox5-wireless",
+    category: "mouse",
     activeMode: "wireless",
     availableModes: ["wireless", "wired"],
     batteryPercent: 14,
@@ -56,8 +57,9 @@ const MOCK_DEVICES: readonly BentoDeviceCardItem[] = [
   },
   {
     logicalId: "headset-nova-pro",
-    displayName: "Arctis Nova Pro Wireless (PC/PS)",
+    displayName: "Arctis Nova Pro Wireless",
     family: "headset-nova-pro",
+    category: "headset",
     activeMode: "baseStation",
     availableModes: ["baseStation"],
     batteryPercent: 75,
@@ -69,8 +71,9 @@ const MOCK_DEVICES: readonly BentoDeviceCardItem[] = [
   },
   {
     logicalId: "audio-arena-9",
-    displayName: "SteelSeries Arena 9",
+    displayName: "Arena 9",
     family: "audio-arena-9",
+    category: "speaker",
     activeMode: "baseStation",
     availableModes: ["baseStation"],
     batteryPercent: null,
@@ -83,8 +86,9 @@ const MOCK_DEVICES: readonly BentoDeviceCardItem[] = [
   },
   {
     logicalId: "mousemat-qck-prism",
-    displayName: "SteelSeries QcK Prism Cloth XL",
+    displayName: "QcK Prism Cloth XL",
     family: "mousemat-qck-prism",
+    category: "mousepad",
     activeMode: "wired",
     availableModes: ["wired"],
     batteryPercent: null,
@@ -122,32 +126,39 @@ export const OnboardingDark: StoryObj = {
 };
 
 export const BentoOverviewLight: StoryObj = {
-  render: () => (
-    <WebGGStage theme="light" accent="cyan">
-      <BentoOverviewGrid
-        locale="tr"
-        theme="light"
-        accent="cyan"
-        devices={MOCK_DEVICES}
-        pendingSiblingPrompt={{
-          displayName: "Apex Pro TKL Wireless Gen 3 (ISO UK)",
-          siblingMode: "wired",
-          siblingPid: 0x1646,
-        }}
-        onAuthorizeSibling={() => undefined}
-        onDismissSibling={() => undefined}
-        onLocaleChange={() => undefined}
-        onThemeChange={() => undefined}
-        onAccentChange={() => undefined}
-        onConnectPrimary={() => undefined}
-        onScanGranted={() => undefined}
-        onSelectTransportMode={() => undefined}
-        onOpenFocus={() => undefined}
-        onOpenDrawer={() => undefined}
-        onFlushQueue={() => undefined}
-      />
-    </WebGGStage>
-  ),
+  render: () => {
+    const [scenePreset, setScenePreset] = useState<ScenePresetId | null>("fps");
+    return (
+      <WebGGStage theme="light" accent="cyan">
+        <BentoOverviewGrid
+          locale="tr"
+          theme="light"
+          accent="cyan"
+          devices={MOCK_DEVICES}
+          activeScenePreset={scenePreset}
+          streamingPolicy="smartBattery"
+          pendingSiblingPrompt={{
+            displayName: "Apex Pro TKL Wireless Gen 3 (ISO UK)",
+            siblingMode: "wired",
+            siblingPid: 0x1646,
+          }}
+          onAuthorizeSibling={() => undefined}
+          onDismissSibling={() => undefined}
+          onApplyScenePreset={setScenePreset}
+          onStreamingPolicyChange={() => undefined}
+          onLocaleChange={() => undefined}
+          onThemeChange={() => undefined}
+          onAccentChange={() => undefined}
+          onConnectPrimary={() => undefined}
+          onScanGranted={() => undefined}
+          onSelectTransportMode={() => undefined}
+          onOpenFocus={() => undefined}
+          onOpenDrawer={() => undefined}
+          onFlushQueue={() => undefined}
+        />
+      </WebGGStage>
+    );
+  },
 };
 
 export const SiblingCablePromptDark: StoryObj = {
@@ -163,47 +174,6 @@ export const SiblingCablePromptDark: StoryObj = {
       />
     </WebGGStage>
   ),
-};
-
-export const DeskStage3DDark: StoryObj = {
-  render: () => {
-    const [overviewMode, setOverviewMode] = useState<"desk" | "bento">("desk");
-    const [quality, setQuality] = useState<StudioQualityTier>("balanced");
-    const [scenePreset, setScenePreset] = useState<ScenePresetId | null>("fps");
-
-    return (
-      <WebGGStage theme="dark" accent="amber">
-        <DeskStageOverview
-          locale="tr"
-          theme="dark"
-          accent="amber"
-          devices={MOCK_DEVICES.map((d) =>
-            d.logicalId === "keyboard-apex-pro-gen3"
-              ? { ...d, availableModes: ["wireless"], ungrantedSiblingMode: "wired" }
-              : d,
-          )}
-          overviewMode={overviewMode}
-          quality={quality}
-          activeScenePreset={scenePreset}
-          streamingPolicy="smartBattery"
-          onOverviewModeChange={setOverviewMode}
-          onQualityChange={setQuality}
-          onApplyScenePreset={setScenePreset}
-          onStreamingPolicyChange={() => undefined}
-          onLocaleChange={() => undefined}
-          onThemeChange={() => undefined}
-          onAccentChange={() => undefined}
-          onConnectPrimary={() => undefined}
-          onScanGranted={() => undefined}
-          onSelectTransportMode={() => undefined}
-          onPairSibling={() => undefined}
-          onOpenFocus={() => undefined}
-          onOpenDrawer={() => undefined}
-          onFlushQueue={() => undefined}
-        />
-      </WebGGStage>
-    );
-  },
 };
 
 export const UnsupportedChromiumGuard: StoryObj = {

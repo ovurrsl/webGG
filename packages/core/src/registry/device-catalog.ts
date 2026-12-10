@@ -8,13 +8,26 @@ export type DeviceFamilyId =
   | "audio-arena-9"
   | "mousemat-qck-prism";
 
+export type DeviceVendorId = "steelseries" | "sony";
+
+export type DeviceCategory =
+  | "mouse"
+  | "keyboard"
+  | "headset"
+  | "speaker"
+  | "mousepad"
+  | "controller";
+
 export type DeviceWave = 1 | 2 | 3;
 
 export type ConnectionMode = "wired" | "wireless" | "baseStation";
 
 export interface DeviceCatalogEntry {
   readonly family: DeviceFamilyId;
+  readonly vendor: DeviceVendorId;
+  readonly category: DeviceCategory;
   readonly displayName: string;
+  readonly imagePath: string;
   readonly wave: DeviceWave;
   readonly vendorId: number;
   readonly pids: Readonly<Partial<Record<ConnectionMode, number>>>;
@@ -22,8 +35,18 @@ export interface DeviceCatalogEntry {
   readonly hasReceiverCacheWarning: boolean;
 }
 
+export interface PlannedMultiVendorDevice {
+  readonly id: string;
+  readonly vendor: DeviceVendorId;
+  readonly category: DeviceCategory;
+  readonly displayName: string;
+  readonly vendorId: number;
+  readonly productId: number;
+  readonly notes: string;
+}
+
 export const BOOTLOADER_PIDS: ReadonlySet<number> = new Set([
-  0x12e1, // Arctis Nova Pro Base Station Bootloader
+  0x12e1, // Arctis Nova Pro Wireless Base Station Bootloader
   0x150e, // QcK Prism Cloth XL Bootloader
   0x1645, // Apex Pro TKL Gen 3 Dongle Bootloader
   0x1647, // Apex Pro TKL Gen 3 Wired Bootloader
@@ -37,7 +60,10 @@ export const BOOTLOADER_PIDS: ReadonlySet<number> = new Set([
 export const DEVICE_CATALOG: readonly DeviceCatalogEntry[] = [
   {
     family: "mouse-aerox3-gen2",
+    vendor: "steelseries",
+    category: "mouse",
     displayName: "Aerox 3 Wireless Gen 2",
+    imagePath: "/assets/devices/aerox-3-wireless-gen2.webp",
     wave: 1,
     vendorId: STEELSERIES_VENDOR_ID,
     pids: { wireless: 0x1890, wired: 0x1892 },
@@ -46,7 +72,10 @@ export const DEVICE_CATALOG: readonly DeviceCatalogEntry[] = [
   },
   {
     family: "keyboard-apex-pro-gen3",
+    vendor: "steelseries",
+    category: "keyboard",
     displayName: "Apex Pro TKL Wireless Gen 3 (ISO UK)",
+    imagePath: "/assets/devices/apex-pro-tkl-wl-gen3.webp",
     wave: 1,
     vendorId: STEELSERIES_VENDOR_ID,
     pids: { wireless: 0x1644, wired: 0x1646 },
@@ -55,7 +84,10 @@ export const DEVICE_CATALOG: readonly DeviceCatalogEntry[] = [
   },
   {
     family: "mouse-aerox5-wireless",
+    vendor: "steelseries",
+    category: "mouse",
     displayName: "Aerox 5 Wireless",
+    imagePath: "/assets/devices/aerox-5-wireless.webp",
     wave: 2,
     vendorId: STEELSERIES_VENDOR_ID,
     pids: { wireless: 0x1852, wired: 0x1854 },
@@ -64,7 +96,10 @@ export const DEVICE_CATALOG: readonly DeviceCatalogEntry[] = [
   },
   {
     family: "headset-nova-pro",
-    displayName: "Arctis Nova Pro Wireless (PC/PS)",
+    vendor: "steelseries",
+    category: "headset",
+    displayName: "Arctis Nova Pro Wireless",
+    imagePath: "/assets/devices/arctis-nova-pro-wireless.webp",
     wave: 2,
     vendorId: STEELSERIES_VENDOR_ID,
     pids: { baseStation: 0x12e0 },
@@ -73,7 +108,10 @@ export const DEVICE_CATALOG: readonly DeviceCatalogEntry[] = [
   },
   {
     family: "audio-arena-9",
-    displayName: "SteelSeries Arena 9",
+    vendor: "steelseries",
+    category: "speaker",
+    displayName: "Arena 9",
+    imagePath: "/assets/devices/arena-9.webp",
     wave: 3,
     vendorId: STEELSERIES_VENDOR_ID,
     pids: { baseStation: 0x1a05, wired: 0x1a02 },
@@ -82,12 +120,36 @@ export const DEVICE_CATALOG: readonly DeviceCatalogEntry[] = [
   },
   {
     family: "mousemat-qck-prism",
-    displayName: "SteelSeries QcK Prism Cloth XL",
+    vendor: "steelseries",
+    category: "mousepad",
+    displayName: "QcK Prism Cloth XL",
+    imagePath: "/assets/devices/qck-prism-cloth-xl.webp",
     wave: 2,
     vendorId: STEELSERIES_VENDOR_ID,
     pids: { wired: 0x150d },
     minCommandIntervalMs: 30,
     hasReceiverCacheWarning: false,
+  },
+] as const;
+
+export const PLANNED_MULTI_VENDOR_DEVICES: readonly PlannedMultiVendorDevice[] = [
+  {
+    id: "sony-dualsense",
+    vendor: "sony",
+    category: "controller",
+    displayName: "PlayStation DualSense Wireless Controller",
+    vendorId: 0x054c,
+    productId: 0x0ce6,
+    notes: "Adaptive Triggers, Haptic Feedback, Lightbar, Mute LED & Battery over WebHID.",
+  },
+  {
+    id: "sony-dualsense-edge",
+    vendor: "sony",
+    category: "controller",
+    displayName: "PlayStation DualSense Edge Wireless Controller",
+    vendorId: 0x054c,
+    productId: 0x0df2,
+    notes: "DualSense features + Stick Curves, Trigger Stops, Back Paddles & Onboard Profiles.",
   },
 ] as const;
 
@@ -101,6 +163,13 @@ export interface SiblingPidInfo {
   readonly currentMode: ConnectionMode;
   readonly siblingMode: ConnectionMode;
   readonly siblingPid: number;
+}
+
+export function getDeviceCatalogEntryByFamily(
+  family: string | null | undefined,
+): DeviceCatalogEntry | null {
+  if (!family) return null;
+  return DEVICE_CATALOG.find((entry) => entry.family === family) ?? null;
 }
 
 export function resolveDeviceByPid(productId: number): ResolvedPidMatch | null {

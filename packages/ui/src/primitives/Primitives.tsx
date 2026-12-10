@@ -1,62 +1,182 @@
-import { CSPProvider } from "@base-ui/react/csp-provider";
-import { type ConnectionMode, type Locale, translate } from "@webgg/core";
+import {
+  Alert,
+  Button,
+  Card,
+  Chip,
+  Label,
+  ListBox,
+  Modal,
+  Select,
+  Separator,
+  Slider,
+  Surface,
+  Switch,
+  Tabs,
+} from "@heroui/react";
+import {
+  type ConnectionMode,
+  type DeviceCategory,
+  getDeviceCatalogEntryByFamily,
+  type Locale,
+  translate,
+} from "@webgg/core";
 import type { StreamingPolicyMode } from "@webgg/effects";
-import { type ReactNode, useEffect, useId, useRef } from "react";
-import { Badge } from "../components/ui/badge.js";
-import { Button } from "../components/ui/button.js";
-import { Card } from "../components/ui/card.js";
-import { cn } from "../lib/utils.js";
-import type { StudioQualityTier } from "../studio3d/types.js";
-import { LiquidGlassDefs } from "./LiquidGlassDefs.js";
+import { Cpu, Gamepad2, Headphones, Keyboard, Mouse, Sparkles, Speaker } from "lucide-react";
+import { type ReactNode, useEffect } from "react";
 
 export type WebGGThemeMode = "dark" | "light";
 export type WebGGAccent = "amber" | "cyan" | "emerald" | "crimson" | "violet" | "ice";
-export type WebGGMotionProfile = "smooth" | "snappy" | "reduced";
-export type WebGGTypographyMode = "t1" | "t2";
 export type StatusTone = "ok" | "warn" | "local" | "danger" | "neutral";
+
+function toneToChipColor(
+  tone: StatusTone,
+): "success" | "warning" | "accent" | "danger" | "default" {
+  switch (tone) {
+    case "ok":
+      return "success";
+    case "warn":
+      return "warning";
+    case "local":
+      return "accent";
+    case "danger":
+      return "danger";
+    case "neutral":
+      return "default";
+  }
+}
+
+export function resolveDeviceCategory(
+  family: string | null | undefined,
+  explicitCategory?: DeviceCategory | null,
+): DeviceCategory {
+  if (explicitCategory) return explicitCategory;
+  const entry = getDeviceCatalogEntryByFamily(family);
+  if (entry) return entry.category;
+  if (family?.includes("keyboard")) return "keyboard";
+  if (family?.includes("mousemat")) return "mousepad";
+  if (family?.includes("mouse")) return "mouse";
+  if (family?.includes("headset")) return "headset";
+  if (family?.includes("audio") || family?.includes("speaker")) return "speaker";
+  return "controller";
+}
+
+export function deviceCategoryLabel(locale: Locale, category: DeviceCategory): string {
+  if (locale === "tr") {
+    switch (category) {
+      case "headset":
+        return "Kulaklık";
+      case "keyboard":
+        return "Klavye";
+      case "mouse":
+        return "Fare";
+      case "mousepad":
+        return "Mousepad";
+      case "speaker":
+        return "5.1 Hoparlör";
+      case "controller":
+        return "Oyun Kumandası";
+    }
+  }
+  switch (category) {
+    case "headset":
+      return "Headset";
+    case "keyboard":
+      return "Keyboard";
+    case "mouse":
+      return "Mouse";
+    case "mousepad":
+      return "Mousepad";
+    case "speaker":
+      return "5.1 Speakers";
+    case "controller":
+      return "Controller";
+  }
+}
+
+export function DeviceCategoryIcon({
+  category,
+  className = "h-4 w-4",
+}: {
+  readonly category: DeviceCategory;
+  readonly className?: string;
+}) {
+  switch (category) {
+    case "keyboard":
+      return <Keyboard className={className} aria-hidden="true" />;
+    case "mouse":
+      return <Mouse className={className} aria-hidden="true" />;
+    case "headset":
+      return <Headphones className={className} aria-hidden="true" />;
+    case "speaker":
+      return <Speaker className={className} aria-hidden="true" />;
+    case "mousepad":
+      return <Sparkles className={className} aria-hidden="true" />;
+    case "controller":
+      return <Gamepad2 className={className} aria-hidden="true" />;
+    default:
+      return <Cpu className={className} aria-hidden="true" />;
+  }
+}
+
+export function DeviceProductImage({
+  family,
+  category,
+  imagePath,
+  displayName,
+  sizeClass = "h-28 w-28",
+}: {
+  readonly family: string | null | undefined;
+  readonly category?: DeviceCategory | null | undefined;
+  readonly imagePath?: string | null | undefined;
+  readonly displayName: string;
+  readonly sizeClass?: string;
+}) {
+  const entry = getDeviceCatalogEntryByFamily(family);
+  const resolvedCategory = resolveDeviceCategory(family, category);
+  const src = imagePath ?? entry?.imagePath ?? null;
+
+  return (
+    <Surface
+      variant="secondary"
+      className={`${sizeClass} shrink-0 rounded-2xl border border-border overflow-hidden flex items-center justify-center p-2`}
+    >
+      {src ? (
+        <img src={src} alt={displayName} className="h-full w-full object-contain" />
+      ) : (
+        <DeviceCategoryIcon category={resolvedCategory} className="h-10 w-10 text-muted" />
+      )}
+    </Surface>
+  );
+}
 
 export interface WebGGStageProps {
   readonly theme: WebGGThemeMode;
   readonly accent: WebGGAccent;
-  readonly motion?: WebGGMotionProfile | undefined;
-  readonly typography?: WebGGTypographyMode | undefined;
-  readonly quality?: StudioQualityTier | undefined;
   readonly children: ReactNode;
 }
 
-export function WebGGStage({
-  theme,
-  accent,
-  motion = "smooth",
-  typography = "t1",
-  quality = "balanced",
-  children,
-}: WebGGStageProps) {
+/**
+ * Pure HeroUI v3 application stage synchronizing root dark/light class & `data-theme`.
+ */
+export function WebGGStage({ theme, accent, children }: WebGGStageProps) {
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const root = document.documentElement;
+    root.dataset.theme = theme;
+    root.dataset.accent = accent;
+    root.classList.toggle("dark", theme === "dark");
+    root.classList.toggle("light", theme === "light");
+  }, [theme, accent]);
+
   return (
     <div
-      className="webgg-stage"
+      className={`min-h-dvh w-full bg-background text-foreground antialiased ${theme}`}
       data-theme={theme}
       data-accent={accent}
-      data-motion={motion}
-      data-typo={typography}
-      data-quality={quality}
     >
-      <CSPProvider disableStyleElements>
-        <LiquidGlassDefs />
-        <div className="w-full min-h-dvh">{children}</div>
-      </CSPProvider>
+      {children}
     </div>
   );
-}
-
-export function GlassCard({
-  children,
-  className = "",
-}: {
-  readonly children: ReactNode;
-  readonly className?: string;
-}) {
-  return <Card className={className}>{children}</Card>;
 }
 
 export function StatusPill({
@@ -66,7 +186,84 @@ export function StatusPill({
   readonly tone?: StatusTone | undefined;
   readonly children: ReactNode;
 }) {
-  return <Badge variant={tone}>{children}</Badge>;
+  return (
+    <Chip size="sm" variant="soft" color={toneToChipColor(tone)}>
+      <Chip.Label>{children}</Chip.Label>
+    </Chip>
+  );
+}
+
+export interface HeroSliderProps {
+  readonly label: string;
+  readonly min: number;
+  readonly max: number;
+  readonly step?: number | undefined;
+  readonly value: number;
+  readonly displayValue?: string | undefined;
+  readonly onChange: (value: number) => void;
+  readonly isDisabled?: boolean | undefined;
+  readonly className?: string | undefined;
+}
+
+/**
+ * Pure HeroUI v3 Slider wrapping Label, Slider.Output, Slider.Track, Slider.Fill, Slider.Thumb.
+ */
+export function HeroSlider({
+  label,
+  min,
+  max,
+  step = 1,
+  value,
+  displayValue,
+  onChange,
+  isDisabled = false,
+  className = "w-full",
+}: HeroSliderProps) {
+  return (
+    <Slider
+      className={className}
+      value={value}
+      minValue={min}
+      maxValue={max}
+      step={step}
+      isDisabled={isDisabled}
+      onChange={(next) => {
+        const numeric = typeof next === "number" ? next : (next[0] ?? min);
+        onChange(numeric);
+      }}
+    >
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <Label className="text-xs font-semibold">{label}</Label>
+        <Slider.Output className="font-mono text-xs tabular-nums">
+          {() => displayValue ?? String(value)}
+        </Slider.Output>
+      </div>
+      <Slider.Track>
+        <Slider.Fill />
+        <Slider.Thumb aria-label={label} />
+      </Slider.Track>
+    </Slider>
+  );
+}
+
+export interface HeroSwitchProps {
+  readonly label: string;
+  readonly checked: boolean;
+  readonly onChange: (checked: boolean) => void;
+  readonly isDisabled?: boolean | undefined;
+}
+
+export function HeroSwitch({ label, checked, onChange, isDisabled = false }: HeroSwitchProps) {
+  return (
+    <Switch isSelected={checked} isDisabled={isDisabled} onChange={onChange}>
+      <Switch.Control>
+        <Switch.Thumb />
+      </Switch.Control>
+      <Switch.Content>
+        <Label className="text-xs font-semibold">{label}</Label>
+      </Switch.Content>
+    </Switch>
+  );
 }
 
 export interface RamDirtyBannerProps {
@@ -101,68 +298,52 @@ export function RamDirtyBanner({
   }
 
   return (
-    <section
+    <Alert
+      status={dirty ? "warning" : "success"}
       aria-label={translate(locale, "web.ramDirtyBanner")}
-      className="webgg-glass-card webgg-ram-banner px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
     >
-      <div className="space-y-0.5">
-        <div className="font-semibold">
+      <Alert.Indicator />
+      <Alert.Content>
+        <Alert.Title className="text-xs font-semibold">
           {dirty
             ? translate(locale, "web.ramDirtyBanner")
             : locale === "tr"
               ? `Slot ${activeSlot} Flash ile %100 senkron`
               : `Synced with Slot ${activeSlot} Flash`}
-        </div>
+        </Alert.Title>
         {variant === "C" && dirty && (
-          <div className="webgg-muted font-mono tabular-nums">
+          <Alert.Description className="font-mono text-xs tabular-nums">
             {locale === "tr"
               ? `Durum Farkı: Flash Slot ${activeSlot} -> Canlı RAM Önizleme (Kaydedilmedi)`
               : `State Diff: Flash Slot ${activeSlot} -> Live RAM Preview (Uncommitted)`}
-          </div>
+          </Alert.Description>
         )}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        {variant === "B" && onToggleAutoFlash && (
-          <label className="flex items-center gap-1.5 cursor-pointer font-semibold mr-2">
-            <input
-              type="checkbox"
-              checked={autoFlashEnabled}
-              onChange={(e) => onToggleAutoFlash(e.target.checked)}
-            />
-            <span>Auto-Flash</span>
-          </label>
+      </Alert.Content>
+      <div className="flex flex-wrap items-center gap-2 shrink-0">
+        {onToggleAutoFlash && (
+          <HeroSwitch
+            label={locale === "tr" ? "Otomatik Kayıt" : "Auto-Save"}
+            checked={autoFlashEnabled}
+            onChange={onToggleAutoFlash}
+          />
         )}
-
         {onUndo && (
-          <Button
-            size="default"
-            className="px-3 py-1.5"
-            disabled={!canUndo || busy}
-            onClick={onUndo}
-          >
-            {translate(locale, "web.undoStep")}
+          <Button size="sm" variant="secondary" isDisabled={busy || !canUndo} onPress={onUndo}>
+            {locale === "tr" ? "Geri Al" : "Undo"}
           </Button>
         )}
-
         {dirty && (
           <>
-            <Button size="default" className="px-3 py-1.5" disabled={busy} onClick={onRevert}>
+            <Button size="sm" variant="tertiary" isDisabled={busy} onPress={onRevert}>
               {translate(locale, "web.ramRevert")}
             </Button>
-            <Button
-              size="default"
-              className="px-3.5 py-1.5"
-              data-variant="primary"
-              disabled={busy}
-              onClick={onCommitFlash}
-            >
+            <Button size="sm" variant="primary" isDisabled={busy} onPress={onCommitFlash}>
               {translate(locale, "web.ramCommitFlash", { slot: activeSlot })}
             </Button>
           </>
         )}
       </div>
-    </section>
+    </Alert>
   );
 }
 
@@ -185,49 +366,35 @@ export function NativeConfirmDialog({
   onApprove,
   onCancel,
 }: NativeConfirmDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
-
-  useEffect(() => {
-    const el = dialogRef.current;
-    if (!el) return;
-    if (open) {
-      if (typeof el.showModal === "function" && !el.open) {
-        el.showModal();
-      } else {
-        el.setAttribute("open", "true");
-      }
-    } else if (typeof el.close === "function" && el.open) {
-      el.close();
-    } else {
-      el.removeAttribute("open");
-    }
-  }, [open]);
-
-  if (!open) return null;
-
   return (
-    <dialog
-      ref={dialogRef}
-      aria-labelledby="webgg-confirm-title"
-      className="webgg-dialog space-y-4 text-xs mx-auto my-auto"
-      onCancel={(e) => {
-        e.preventDefault();
-        onCancel();
-      }}
-    >
-      <h2 id="webgg-confirm-title" className="text-base font-bold">
-        {title}
-      </h2>
-      <p className="webgg-muted text-sm">{body}</p>
-      <div className="flex justify-end gap-2 pt-2">
-        <Button size="lg" className="px-3.5 py-2 text-xs" onClick={onCancel}>
-          {cancelLabel}
-        </Button>
-        <Button size="lg" className="px-4 py-2 text-xs" data-variant="primary" onClick={onApprove}>
-          {approveLabel}
-        </Button>
-      </div>
-    </dialog>
+    <Modal>
+      <Modal.Backdrop
+        isOpen={open}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) onCancel();
+        }}
+      >
+        <Modal.Container placement="center" size="sm">
+          <Modal.Dialog aria-labelledby="webgg-confirm-title">
+            <Modal.CloseTrigger />
+            <Modal.Header>
+              <Modal.Heading id="webgg-confirm-title">{title}</Modal.Heading>
+            </Modal.Header>
+            <Modal.Body>
+              <p className="text-sm text-muted">{body}</p>
+            </Modal.Body>
+            <Modal.Footer className="gap-2">
+              <Button size="sm" variant="tertiary" onPress={onCancel}>
+                {cancelLabel}
+              </Button>
+              <Button size="sm" variant="primary" onPress={onApprove}>
+                {approveLabel}
+              </Button>
+            </Modal.Footer>
+          </Modal.Dialog>
+        </Modal.Container>
+      </Modal.Backdrop>
+    </Modal>
   );
 }
 
@@ -266,20 +433,16 @@ export function TransportSwitchPill({
   const pairButton =
     pairLabel && onPairSibling ? (
       <Button
-        size="xs"
-        className="px-2 py-1"
-        aria-label={siblingAriaLabel}
-        title={siblingAriaLabel}
-        onClick={onPairSibling}
+        size="sm"
+        variant="outline"
+        {...(siblingAriaLabel ? { "aria-label": siblingAriaLabel } : {})}
+        onPress={onPairSibling}
       >
         {pairLabel}
       </Button>
     ) : null;
 
   if (availableModes.length <= 1) {
-    if (!pairButton) {
-      return <StatusPill tone="neutral">{labelFor(activeMode)}</StatusPill>;
-    }
     return (
       <div className="inline-flex flex-wrap items-center gap-1.5">
         <StatusPill tone="neutral">{labelFor(activeMode)}</StatusPill>
@@ -298,9 +461,9 @@ export function TransportSwitchPill({
           <Button
             key={mode}
             size="sm"
-            className="px-2.5 py-1"
+            variant={activeMode === mode ? "primary" : "secondary"}
             data-active={activeMode === mode ? "true" : "false"}
-            onClick={() => onSelectMode(mode)}
+            onPress={() => onSelectMode(mode)}
           >
             {labelFor(mode)}
           </Button>
@@ -343,17 +506,15 @@ export function ThemeAndLocaleToolbar({
       >
         <Button
           size="sm"
-          className="px-2.5 py-1"
-          data-active={locale === "tr" ? "true" : "false"}
-          onClick={() => onLocaleChange("tr")}
+          variant={locale === "tr" ? "primary" : "secondary"}
+          onPress={() => onLocaleChange("tr")}
         >
           TR
         </Button>
         <Button
           size="sm"
-          className="px-2.5 py-1"
-          data-active={locale === "en" ? "true" : "false"}
-          onClick={() => onLocaleChange("en")}
+          variant={locale === "en" ? "primary" : "secondary"}
+          onPress={() => onLocaleChange("en")}
         >
           EN
         </Button>
@@ -362,37 +523,45 @@ export function ThemeAndLocaleToolbar({
       <fieldset className="inline-flex gap-1 border-0 p-0 m-0" aria-label="Tema">
         <Button
           size="sm"
-          className="px-2.5 py-1"
-          data-active={theme === "dark" ? "true" : "false"}
-          onClick={() => onThemeChange("dark")}
+          variant={theme === "dark" ? "primary" : "secondary"}
+          onPress={() => onThemeChange("dark")}
         >
           {translate(locale, "web.themeDark")}
         </Button>
         <Button
           size="sm"
-          className="px-2.5 py-1"
-          data-active={theme === "light" ? "true" : "false"}
-          onClick={() => onThemeChange("light")}
+          variant={theme === "light" ? "primary" : "secondary"}
+          onPress={() => onThemeChange("light")}
         >
           {translate(locale, "web.themeLight")}
         </Button>
       </fieldset>
 
-      <label className="inline-flex items-center gap-1.5">
-        <span className="webgg-muted font-semibold">{translate(locale, "web.accentLabel")}:</span>
-        <select
-          aria-label={translate(locale, "web.accentLabel")}
-          className="webgg-btn px-2 py-1"
-          value={accent}
-          onChange={(e) => onAccentChange(e.target.value as WebGGAccent)}
-        >
-          {ACCENT_LIST.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.label}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Select
+        className="w-28"
+        aria-label={translate(locale, "web.accentLabel")}
+        value={accent}
+        variant="secondary"
+        onChange={(next) => {
+          if (next) onAccentChange(String(next) as WebGGAccent);
+        }}
+      >
+        <Label className="sr-only">{translate(locale, "web.accentLabel")}</Label>
+        <Select.Trigger className="h-8 text-xs">
+          <Select.Value />
+          <Select.Indicator />
+        </Select.Trigger>
+        <Select.Popover>
+          <ListBox>
+            {ACCENT_LIST.map((item) => (
+              <ListBox.Item key={item.id} id={item.id} textValue={item.label}>
+                {item.label}
+                <ListBox.ItemIndicator />
+              </ListBox.Item>
+            ))}
+          </ListBox>
+        </Select.Popover>
+      </Select>
     </div>
   );
 }
@@ -411,50 +580,37 @@ export interface StudioTabBarProps<T extends string = string> {
 }
 
 /**
- * Accessible WAI-ARIA tablist shared across multi-tab hardware studios (zero inline CSS).
+ * Pure HeroUI v3 Tabs bar using underline (`secondary`) indicator.
  */
 export function StudioTabBar<T extends string = string>({
   ariaLabel,
   tabs,
   activeTab,
   onChange,
-  idPrefix,
 }: StudioTabBarProps<T>) {
-  const autoPrefix = useId();
-  const prefix = idPrefix ?? autoPrefix;
-
   return (
-    <div role="tablist" aria-label={ariaLabel} className={cn("webgg-tablist")}>
-      {tabs.map((tab, idx) => {
-        const selected = tab.id === activeTab;
-        return (
-          <button
-            key={tab.id}
-            id={`${prefix}-tab-${tab.id}`}
-            type="button"
-            role="tab"
-            aria-selected={selected}
-            aria-controls={`${prefix}-panel-${tab.id}`}
-            tabIndex={selected ? 0 : -1}
-            className={cn("webgg-tab")}
-            onClick={() => onChange(tab.id)}
-            onKeyDown={(e) => {
-              if (e.key === "ArrowRight") {
-                e.preventDefault();
-                const next = tabs[(idx + 1) % tabs.length];
-                if (next) onChange(next.id);
-              } else if (e.key === "ArrowLeft") {
-                e.preventDefault();
-                const prev = tabs[(idx - 1 + tabs.length) % tabs.length];
-                if (prev) onChange(prev.id);
-              }
-            }}
-          >
-            {tab.label}
-          </button>
-        );
-      })}
-    </div>
+    <Tabs
+      selectedKey={activeTab}
+      onSelectionChange={(key) => onChange(String(key) as T)}
+      variant="secondary"
+      className="w-auto"
+    >
+      <Tabs.ListContainer>
+        <Tabs.List aria-label={ariaLabel}>
+          {tabs.map((tab) => (
+            <Tabs.Tab key={tab.id} id={tab.id}>
+              {tab.label}
+              <Tabs.Indicator />
+            </Tabs.Tab>
+          ))}
+        </Tabs.List>
+      </Tabs.ListContainer>
+      {tabs.map((tab) => (
+        <Tabs.Panel key={tab.id} id={tab.id} className="sr-only">
+          {tab.label}
+        </Tabs.Panel>
+      ))}
+    </Tabs>
   );
 }
 
@@ -486,9 +642,6 @@ function streamPolicyLabel(locale: Locale, mode: StreamingPolicyMode): string {
   }
 }
 
-/**
- * Reusable CSP-clean live RGB/OLED streaming policy selector and hardware release bar.
- */
 export function StreamingPolicyBar({
   locale,
   policy,
@@ -500,7 +653,7 @@ export function StreamingPolicyBar({
   releaseLabel,
 }: StreamingPolicyBarProps) {
   return (
-    <div className="webgg-policy-bar space-y-2 text-xs">
+    <Surface variant="secondary" className="rounded-2xl p-3 space-y-2 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-semibold">{translate(locale, "web.streamPolicyLabel")}:</span>
@@ -512,9 +665,8 @@ export function StreamingPolicyBar({
               <Button
                 key={mode}
                 size="sm"
-                className="px-2.5 py-1"
-                data-active={policy === mode ? "true" : "false"}
-                onClick={() => onChangePolicy(mode)}
+                variant={policy === mode ? "primary" : "tertiary"}
+                onPress={() => onChangePolicy(mode)}
               >
                 {streamPolicyLabel(locale, mode)}
               </Button>
@@ -524,11 +676,9 @@ export function StreamingPolicyBar({
 
         <div className="flex flex-wrap items-center gap-2">
           <Button
-            size="default"
-            className="px-3 py-1.5"
-            data-variant={streamingActive ? undefined : "primary"}
-            data-active={streamingActive ? "true" : "false"}
-            onClick={() => onToggleStreaming(!streamingActive)}
+            size="sm"
+            variant={streamingActive ? "secondary" : "primary"}
+            onPress={() => onToggleStreaming(!streamingActive)}
           >
             {streamingActive
               ? locale === "tr"
@@ -539,7 +689,7 @@ export function StreamingPolicyBar({
                 : "Start Live Stream"}
           </Button>
           {onReleaseToHardware && (
-            <Button size="default" className="px-3 py-1.5" onClick={onReleaseToHardware}>
+            <Button size="sm" variant="outline" onPress={onReleaseToHardware}>
               {releaseLabel ??
                 (locale === "tr" ? "Donanıma Bırak (0x62/0x4B)" : "Release to Hardware")}
             </Button>
@@ -552,6 +702,8 @@ export function StreamingPolicyBar({
           <StatusPill tone="warn">{translate(locale, "web.streamPolicyPausedHint")}</StatusPill>
         </div>
       )}
-    </div>
+    </Surface>
   );
 }
+
+export { Card, Separator, Surface };

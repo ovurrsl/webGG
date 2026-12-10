@@ -89,9 +89,9 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
     ).toBeVisible();
 
     await page.getByRole("button", { name: "Light", exact: true }).click();
-    await expect(page.locator(".webgg-stage")).toHaveAttribute("data-theme", "light");
+    await expect(page.locator('html[data-theme="light"]')).toHaveAttribute("data-theme", "light");
 
-    await page.locator("summary").click();
+    await page.getByRole("button", { name: /Troubleshooting|Sorun Giderme/i }).click();
     await expect(page.getByText(/99-steelseries-webgg\.rules/i)).toBeVisible();
     const cspT2 = await page.evaluate(
       () => (window as unknown as { __GET_CSP_T2__?: () => string[] }).__GET_CSP_T2__?.() ?? [],
@@ -280,7 +280,7 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
       .getByRole("button", { name: /Düzenle/i })
       .first()
       .click();
-    const slider = page.getByLabel(/Actuation Noktası/i);
+    const slider = page.getByRole("slider", { name: /Actuation Noktası/i });
     await expect(slider).toBeVisible();
     await slider.fill("4");
     await slider.dispatchEvent("change");
@@ -293,6 +293,7 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
     await page.getByRole("button", { name: /Mevcut Dışa Aktarılanı Yükle/i }).click();
     await page.getByRole("button", { name: /JSON Diff Önizle/i }).click();
     await expect(page.getByText(/Değişen Tuş:/i)).toBeVisible();
+    await page.getByRole("button", { name: /^Kapat$/i }).click();
 
     // Flash Commit
     await page.getByRole("button", { name: /Slot 2 Flash'a Yaz/i }).click();
@@ -527,7 +528,7 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
     await page.evaluate(() =>
       (window as unknown as { __UNPLUG_APEX_WIRED__?: () => void }).__UNPLUG_APEX_WIRED__?.(),
     );
-    await expect(page.getByText(/%20/)).toBeVisible();
+    await expect(page.getByText(/%20/).first()).toBeVisible();
     await expect(page.getByRole("button", { name: /USB-C Kablo/i })).toHaveCount(0);
 
     // Topology 2 & 4: Focus Aerox 3, unplug dongle with ungranted cable -> banner -> 1-click authorize
@@ -823,30 +824,32 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
     expect(elapsedAfterBatteryMs).toBeLessThan(500);
     await expect(page.getByText(/Code 10/i)).toBeVisible();
 
-    // Bento-first default (Desk 3D Studio disabled by default)
+    // Pure HeroUI v3 Bento Overview (no 3D Studio, no legacy SVG glass filters) & official .webp product imagery
     await expect(page.getByTestId("webgg-studio-3d")).toHaveCount(0);
     await expect(page.getByRole("button", { name: /3B Masa Stüdyosu/i })).toHaveCount(0);
-
-    // Permanent Neutral Apple Crystal Liquid Glass SVG filters & backdrop-filter on Bento header
-    await expect(page.locator("#webgg-liquid-refract-hud")).toHaveCount(1);
-    await expect(page.locator("#webgg-liquid-refract-dock")).toHaveCount(1);
-    const headerBackdrop = await page
-      .locator("header.webgg-glass-card")
-      .first()
-      .evaluate((el) => getComputedStyle(el).backdropFilter);
-    expect(headerBackdrop).toContain("blur(");
+    await expect(page.locator("#webgg-liquid-refract-hud")).toHaveCount(0);
+    await expect(page.locator("#webgg-liquid-refract-dock")).toHaveCount(0);
+    await expect(page.locator('[data-theme="dark"]').first()).toBeVisible();
+    const loadedImages = await page.locator('img[src*="/assets/devices/"]').evaluateAll((imgs) =>
+      imgs.map((img) => ({
+        src: img.getAttribute("src"),
+        ok: (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0,
+      })),
+    );
+    expect(loadedImages.length).toBeGreaterThanOrEqual(2);
+    expect(loadedImages.every((item) => item.ok)).toBe(true);
 
     // 1-click + USB-C sibling pairing on Aerox 3 (second card's + USB-C button)
     await page.getByRole("button", { name: /\+ USB-C — Aerox 3/i }).click();
     await expect(page.getByText(/%70 ⚡/i)).toBeVisible();
 
-    // Focus Apex Pro (3D hero disabled by default)
+    // Focus Apex Pro (no 3D hero)
     await page
       .getByRole("button", { name: /Düzenle/i })
       .nth(0)
       .click();
     await expect(page.getByTestId("webgg-studio-3d")).toHaveCount(0);
-    await expect(page.getByLabel(/Actuation Noktası/i)).toBeVisible();
+    await expect(page.getByRole("slider", { name: /Actuation Noktası/i })).toBeVisible();
 
     // Back -> Focus Aerox 3
     await page.getByRole("button", { name: /Tüm Cihazlar/i }).click();
@@ -854,7 +857,7 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
       .getByRole("button", { name: /Düzenle/i })
       .nth(1)
       .click();
-    await expect(page.getByLabel(/X \/ Y CPI Kilitle/i)).toBeVisible();
+    await expect(page.getByText(/X \/ Y CPI Kilitle/i)).toBeVisible();
 
     // Back -> Focus Arena 9 -> Wave 3 read-only badge
     await page.getByRole("button", { name: /Tüm Cihazlar/i }).click();
@@ -863,7 +866,7 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
       .nth(2)
       .click();
     await expect(page.getByText(/WAVE3_WRITE_LOCKED/i).first()).toBeVisible();
-    await expect(page.getByText(/Wave 3 Salt Okunur 3B Önizleme/i).first()).toBeVisible();
+    await expect(page.getByText(/Wave 3 Salt Okunur Önizleme/i).first()).toBeVisible();
 
     // Back -> Focus QcK Prism -> Wave 2 2-Zone RGB Panel & Live Write
     await page.getByRole("button", { name: /Tüm Cihazlar/i }).click();
@@ -1172,17 +1175,18 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
       .getByRole("button", { name: /Düzenle/i })
       .nth(1)
       .click();
-    await expect(page.getByLabel(/X \/ Y CPI Kilitle/i)).toBeVisible();
-    await expect(page.getByLabel(/Kalkış Mesafesi \(LOD\)/i)).toBeVisible();
+    await expect(page.getByText(/X \/ Y CPI Kilitle/i)).toBeVisible();
+    await expect(page.getByRole("button", { name: /Kalkış Mesafesi \(LOD\)/i })).toBeVisible();
 
     await page.getByRole("tab", { name: /Tuş Haritası/i }).click();
     await expect(page.getByText(/8 Tuş Yuvası/i)).toBeVisible();
-    await page.getByLabel("Button 1 (Left)").selectOption("2:0");
+    await page.getByRole("button", { name: /Button 1 \(Left\)/i }).click();
+    await page.getByRole("option", { name: /Sağ Tık/i }).click();
     await expect(page.getByText(/En az bir tuşta Sol Tık \(0x01\) zorunludur/i)).toBeVisible();
 
     await page.getByRole("tab", { name: /RGB & Güç/i }).click();
-    await expect(page.getByLabel(/Karartma Süresi \(sn\)/i)).toBeVisible();
-    await expect(page.getByLabel(/Yüksek Verimlilik Modu/i)).toBeVisible();
+    await expect(page.getByRole("slider", { name: /Karartma Süresi \(sn\)/i })).toBeVisible();
+    await expect(page.getByText(/Yüksek Verimlilik Modu/i)).toBeVisible();
 
     // Arctis Nova Pro Focus Mode -> verify Mikrofon & Güç + Baz İstasyonu OLED 0x93 strips & 0x95 restore
     await page.getByRole("button", { name: /Tüm Cihazlar/i }).click();
@@ -1191,7 +1195,7 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
       .nth(2)
       .click();
     await page.getByRole("tab", { name: /Mikrofon & Güç/i }).click();
-    await expect(page.getByLabel(/Mikrofon Ses Seviyesi/i)).toBeVisible();
+    await expect(page.getByRole("slider", { name: /Mikrofon Ses Seviyesi/i })).toBeVisible();
     await expect(page.getByText(/2\.4 GHz Kablosuz Modu/i)).toBeVisible();
 
     await page.getByRole("tab", { name: /Baz İstasyonu OLED/i }).click();

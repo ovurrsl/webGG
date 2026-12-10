@@ -1,3 +1,4 @@
+import { Button, Card, Surface } from "@heroui/react";
 import { type Locale, translate } from "@webgg/core";
 import {
   type DecodedSchema19KeyState,
@@ -11,10 +12,11 @@ import {
   shouldPauseLiveStream,
 } from "@webgg/effects";
 import { Zap } from "lucide-react";
-import { useId, useMemo, useState } from "react";
-import { InsetPillCard, StudioSlider } from "../components/ui/dfux-primitives.js";
+import { useMemo, useState } from "react";
 import {
-  GlassCard,
+  DeviceProductImage,
+  HeroSlider,
+  HeroSwitch,
   StatusPill,
   StudioTabBar,
   type StudioTabItem,
@@ -124,10 +126,8 @@ export function ApexAnalogAndOledPanel({
   onChangeStreamingPolicy,
   onToggleStreaming,
 }: ApexAnalogAndOledPanelProps) {
-  const tabPrefix = useId();
   const [activeTab, setActiveTab] = useState<ApexStudioTabId>("actuation");
 
-  // Local fallbacks when optional Wave 2.5 callbacks are not supplied (e.g. Storybook / unit tests)
   const [localDualMap, setLocalDualMap] = useState<
     Record<
       number,
@@ -227,17 +227,25 @@ export function ApexAnalogAndOledPanel({
 
   return (
     <div className="space-y-4">
-      <GlassCard className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-bold">
-              Apex Pro TKL Wireless Gen 3 — {profileName || `Slot ${activeSlot}`}
-            </h2>
-            <p className="text-xs webgg-muted">
-              {locale === "tr"
-                ? "Shift + tık ile çoklu tuş seçin; Actuation (0.1–4.0 mm) ve Rapid Trigger canlı RAM önizleme olarak akar."
-                : "Shift + click for multi-key selection; Actuation (0.1–4.0 mm) and Rapid Trigger stream as live RAM preview."}
-            </p>
+      <Card className="p-1">
+        <Card.Header className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <DeviceProductImage
+              family="keyboard-apex-pro-gen3"
+              category="keyboard"
+              displayName="Apex Pro TKL Wireless Gen 3 (ISO UK)"
+              sizeClass="h-16 w-16"
+            />
+            <div>
+              <Card.Title className="text-base">
+                Apex Pro TKL Wireless Gen 3 — {profileName || `Slot ${activeSlot}`}
+              </Card.Title>
+              <Card.Description className="text-xs">
+                {locale === "tr"
+                  ? "Shift + tık ile çoklu tuş seçin; Actuation (0.1–4.0 mm) ve Rapid Trigger canlı RAM önizleme olarak akar."
+                  : "Shift + click for multi-key selection; Actuation (0.1–4.0 mm) and Rapid Trigger stream as live RAM preview."}
+              </Card.Description>
+            </div>
           </div>
 
           <fieldset
@@ -245,271 +253,240 @@ export function ApexAnalogAndOledPanel({
             aria-label="Profil Slotu"
           >
             {[1, 2, 3, 4, 5].map((slot) => (
-              <button
+              <Button
                 key={slot}
-                type="button"
-                className="webgg-btn px-2.5 py-1 tabular-nums"
-                data-active={activeSlot === slot ? "true" : "false"}
-                onClick={() => onChangeSlot(slot)}
+                size="sm"
+                variant={activeSlot === slot ? "primary" : "secondary"}
+                className="tabular-nums"
+                onPress={() => onChangeSlot(slot)}
               >
                 Slot {slot}
-              </button>
+              </Button>
             ))}
           </fieldset>
-        </div>
+        </Card.Header>
 
-        <IsoUkKeyboardMap
-          locale={locale}
-          selectedKeyIds={selectedKeyIds}
-          keyStates={keyStates}
-          onSelectKeys={onSelectKeys}
-        />
+        <Card.Content className="space-y-4">
+          <IsoUkKeyboardMap
+            locale={locale}
+            selectedKeyIds={selectedKeyIds}
+            keyStates={keyStates}
+            onSelectKeys={onSelectKeys}
+          />
 
-        <StudioTabBar
-          ariaLabel={locale === "tr" ? "Apex Pro Stüdyo Sekmeleri" : "Apex Pro Studio Tabs"}
-          tabs={tabs}
-          activeTab={activeTab}
-          onChange={setActiveTab}
-          idPrefix={tabPrefix}
-        />
-      </GlassCard>
+          <StudioTabBar
+            ariaLabel={locale === "tr" ? "Apex Pro Stüdyo Sekmeleri" : "Apex Pro Studio Tabs"}
+            tabs={tabs}
+            activeTab={activeTab}
+            onChange={setActiveTab}
+          />
+        </Card.Content>
+      </Card>
 
       {activeTab === "actuation" && (
-        <div
-          id={`${tabPrefix}-panel-actuation`}
-          role="tabpanel"
-          aria-labelledby={`${tabPrefix}-tab-actuation`}
-          className="grid grid-cols-1 lg:grid-cols-2 gap-4"
-        >
-          <InsetPillCard
-            title={
-              locale === "tr" ? "Analog Eşik & Rapid Trigger" : "Analog Actuation & Rapid Trigger"
-            }
-            icon={<Zap className="h-3.5 w-3.5" aria-hidden="true" />}
-            trailing={
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <Card className="p-1">
+            <Card.Header className="flex flex-row items-center justify-between gap-2">
+              <Card.Title className="inline-flex items-center gap-2 text-sm">
+                <Zap className="h-4 w-4 text-accent" aria-hidden="true" />
+                {locale === "tr"
+                  ? "Analog Eşik & Rapid Trigger"
+                  : "Analog Actuation & Rapid Trigger"}
+              </Card.Title>
               <StatusPill tone="local">
                 {selectedKeyIds.slice(0, 4).join(", ")}
                 {selectedKeyIds.length > 4 ? ` +${selectedKeyIds.length - 4}` : ""}
               </StatusPill>
-            }
-          >
-            <StudioSlider
-              id="apex-actuation-slider"
-              label={locale === "tr" ? "Actuation Noktası" : "Actuation Point"}
-              min={1}
-              max={40}
-              step={1}
-              showTicks={true}
-              tickCount={5}
-              leftHint="0.1 mm"
-              rightHint="4.0 mm"
-              formatValue={(v) => `${(v / 10).toFixed(1)} mm`}
-              value={currentActuationTenthsMm}
-              onChange={onChangeActuation}
-            />
+            </Card.Header>
 
-            <div className="space-y-2 p-3 rounded-xl border border-current/15 text-xs">
-              <label className="flex items-center justify-between cursor-pointer font-semibold">
-                <span>Rapid Trigger</span>
-                <input
-                  type="checkbox"
+            <Card.Content className="space-y-4">
+              <HeroSlider
+                label={locale === "tr" ? "Actuation Noktası" : "Actuation Point"}
+                min={1}
+                max={40}
+                step={1}
+                value={currentActuationTenthsMm}
+                displayValue={`${(currentActuationTenthsMm / 10).toFixed(1)} mm`}
+                onChange={onChangeActuation}
+              />
+
+              <Surface variant="secondary" className="rounded-2xl p-3 space-y-3 text-xs">
+                <HeroSwitch
+                  label="Rapid Trigger"
                   checked={currentRtEnabled}
-                  onChange={(e) => onChangeRapidTrigger(e.target.checked, currentRtTenthsMm)}
+                  onChange={(checked) => onChangeRapidTrigger(checked, currentRtTenthsMm)}
                 />
-              </label>
-              {currentRtEnabled && (
-                <StudioSlider
-                  id="apex-rt-slider"
-                  label={locale === "tr" ? "RT Hassasiyeti" : "RT Sensitivity"}
-                  min={1}
-                  max={40}
-                  step={1}
-                  leftHint="0.1 mm"
-                  rightHint="4.0 mm"
-                  formatValue={(v) => `${(v / 10).toFixed(1)} mm`}
-                  value={currentRtTenthsMm}
-                  onChange={(val) => onChangeRapidTrigger(true, val)}
-                />
-              )}
-            </div>
+                {currentRtEnabled && (
+                  <HeroSlider
+                    label={locale === "tr" ? "RT Hassasiyeti" : "RT Sensitivity"}
+                    min={1}
+                    max={40}
+                    step={1}
+                    value={currentRtTenthsMm}
+                    displayValue={`${(currentRtTenthsMm / 10).toFixed(1)} mm`}
+                    onChange={(val) => onChangeRapidTrigger(true, val)}
+                  />
+                )}
+              </Surface>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-              <label className="flex items-center justify-between p-2.5 rounded-xl border border-current/15 cursor-pointer font-semibold">
-                <span>Protection Mode</span>
-                <input
-                  type="checkbox"
-                  checked={currentProtectionEnabled}
-                  onChange={(e) => onChangeProtection(e.target.checked)}
-                />
-              </label>
-              <label className="flex items-center justify-between p-2.5 rounded-xl border border-current/15 cursor-pointer font-semibold">
-                <span>Rapid Tap (SOCD)</span>
-                <input
-                  type="checkbox"
-                  checked={rapidTapEnabled}
-                  onChange={(e) => onToggleRapidTap(e.target.checked)}
-                />
-              </label>
-            </div>
-          </InsetPillCard>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                <Surface variant="secondary" className="rounded-2xl p-3">
+                  <HeroSwitch
+                    label="Protection Mode"
+                    checked={currentProtectionEnabled}
+                    onChange={onChangeProtection}
+                  />
+                </Surface>
+                <Surface variant="secondary" className="rounded-2xl p-3">
+                  <HeroSwitch
+                    label="Rapid Tap (SOCD)"
+                    checked={rapidTapEnabled}
+                    onChange={onToggleRapidTap}
+                  />
+                </Surface>
+              </div>
+            </Card.Content>
+          </Card>
 
-          <GlassCard className="dfux-liquid-card space-y-4">
-            <ApexDualActuationSection
-              locale={locale}
-              activeCount={dualActiveCount}
-              enabled={dualEnabled}
-              secondaryTenthsMm={dualSecondaryTenths}
-              consumeFirst={dualConsumeFirst}
-              secondaryAction={dualSecondaryAction}
-              onChange={handleDualChange}
-            />
-          </GlassCard>
+          <Card className="p-1">
+            <Card.Content>
+              <ApexDualActuationSection
+                locale={locale}
+                activeCount={dualActiveCount}
+                enabled={dualEnabled}
+                secondaryTenthsMm={dualSecondaryTenths}
+                consumeFirst={dualConsumeFirst}
+                secondaryAction={dualSecondaryAction}
+                onChange={handleDualChange}
+              />
+            </Card.Content>
+          </Card>
         </div>
       )}
 
       {activeTab === "socd" && (
-        <div
-          id={`${tabPrefix}-panel-socd`}
-          role="tabpanel"
-          aria-labelledby={`${tabPrefix}-tab-socd`}
-        >
-          <ApexRapidTapProtectionTab
-            locale={locale}
-            selectedKeyIds={selectedKeyIds}
-            keyStates={keyStates}
-            rapidTapEnabled={rapidTapEnabled}
-            rapidTapPairs={effectivePairs}
-            protectionEnabled={currentProtectionEnabled}
-            protectionSensitivity={localProtSens}
-            protectionDurationMs={effectiveProtDur}
-            onToggleRapidTap={onToggleRapidTap}
-            onChangeRapidTapPairs={(enabled, pairs) => {
-              if (onChangeRapidTapPairs) {
-                onChangeRapidTapPairs(enabled, pairs);
-              } else {
-                setLocalPairs(pairs);
-              }
-            }}
-            onChangeProtection={onChangeProtection}
-            onChangeProtectionDetails={(sens, dur) => {
-              if (onChangeProtectionDetails) {
-                onChangeProtectionDetails(sens, dur);
-              } else {
-                setLocalProtSens(sens);
-                setLocalProtDur(dur);
-              }
-            }}
-          />
-        </div>
+        <ApexRapidTapProtectionTab
+          locale={locale}
+          selectedKeyIds={selectedKeyIds}
+          keyStates={keyStates}
+          rapidTapEnabled={rapidTapEnabled}
+          rapidTapPairs={effectivePairs}
+          protectionEnabled={currentProtectionEnabled}
+          protectionSensitivity={localProtSens}
+          protectionDurationMs={effectiveProtDur}
+          onToggleRapidTap={onToggleRapidTap}
+          onChangeRapidTapPairs={(enabled, pairs) => {
+            if (onChangeRapidTapPairs) {
+              onChangeRapidTapPairs(enabled, pairs);
+            } else {
+              setLocalPairs(pairs);
+            }
+          }}
+          onChangeProtection={onChangeProtection}
+          onChangeProtectionDetails={(sens, dur) => {
+            if (onChangeProtectionDetails) {
+              onChangeProtectionDetails(sens, dur);
+            } else {
+              setLocalProtSens(sens);
+              setLocalProtDur(dur);
+            }
+          }}
+        />
       )}
 
       {activeTab === "bindings" && (
-        <div
-          id={`${tabPrefix}-panel-bindings`}
-          role="tabpanel"
-          aria-labelledby={`${tabPrefix}-tab-bindings`}
-        >
-          <ApexKeybindingsTab
-            locale={locale}
-            selectedKeyIds={selectedKeyIds}
-            primaryBindings={effectivePrimaryBindings}
-            fnMetaBindings={effectiveFnMetaBindings}
-            pollingByte={effectivePollingByte}
-            onChangeKeyBinding={(layer, fnCode, param0) => {
-              if (onChangeKeyBinding) {
-                onChangeKeyBinding(layer, fnCode, param0);
-                return;
-              }
-              const firstKey = ISO_UK_TKL_88_KEYS.find((k) => k.id === selectedKeyIds[0]);
-              const phys = firstKey?.physicalIndex ?? 0;
-              const entry: Schema19KeyBindingEntry = {
-                physicalIndex: phys,
-                fnCode,
-                param0,
-                extraBytes: [0, 0, 0],
-              };
-              if (layer === "primary") {
-                setLocalPrimaryBindings((prev) => [
-                  ...prev.filter((b) => b.physicalIndex !== phys),
-                  entry,
-                ]);
-              } else {
-                setLocalFnMetaBindings((prev) => [
-                  ...prev.filter((b) => b.physicalIndex !== phys),
-                  entry,
-                ]);
-              }
-            }}
-            onChangePollingByte={(byte) => {
-              if (onChangePollingByte) {
-                onChangePollingByte(byte);
-              } else {
-                setLocalPollingByte(byte);
-              }
-            }}
-          />
-        </div>
+        <ApexKeybindingsTab
+          locale={locale}
+          selectedKeyIds={selectedKeyIds}
+          primaryBindings={effectivePrimaryBindings}
+          fnMetaBindings={effectiveFnMetaBindings}
+          pollingByte={effectivePollingByte}
+          onChangeKeyBinding={(layer, fnCode, param0) => {
+            if (onChangeKeyBinding) {
+              onChangeKeyBinding(layer, fnCode, param0);
+              return;
+            }
+            const firstKey = ISO_UK_TKL_88_KEYS.find((k) => k.id === selectedKeyIds[0]);
+            const phys = firstKey?.physicalIndex ?? 0;
+            const entry: Schema19KeyBindingEntry = {
+              physicalIndex: phys,
+              fnCode,
+              param0,
+              extraBytes: [0, 0, 0],
+            };
+            if (layer === "primary") {
+              setLocalPrimaryBindings((prev) => [
+                ...prev.filter((b) => b.physicalIndex !== phys),
+                entry,
+              ]);
+            } else {
+              setLocalFnMetaBindings((prev) => [
+                ...prev.filter((b) => b.physicalIndex !== phys),
+                entry,
+              ]);
+            }
+          }}
+          onChangePollingByte={(byte) => {
+            if (onChangePollingByte) {
+              onChangePollingByte(byte);
+            } else {
+              setLocalPollingByte(byte);
+            }
+          }}
+        />
       )}
 
       {activeTab === "rgb" && (
-        <div id={`${tabPrefix}-panel-rgb`} role="tabpanel" aria-labelledby={`${tabPrefix}-tab-rgb`}>
-          <ApexPerKeyRgbTab
-            locale={locale}
-            selectedKeyIds={selectedKeyIds}
-            perKeyRgb={effectivePerKeyRgb}
-            streamingPolicy={effectivePolicy}
-            streamingActive={effectiveStreamingActive}
-            streamingPaused={effectivePaused}
-            onChangePerKeyRgb={(rgbMap, spec) => {
-              if (onChangePerKeyRgb) {
-                onChangePerKeyRgb(rgbMap, spec);
-              } else {
-                setLocalPerKeyRgb(rgbMap);
-              }
-            }}
-            onChangeStreamingPolicy={(p) => {
-              if (onChangeStreamingPolicy) onChangeStreamingPolicy(p);
-              else setLocalPolicy(p);
-            }}
-            onToggleStreaming={(active) => {
-              if (onToggleStreaming) onToggleStreaming(active);
-              else setLocalStreamingActive(active);
-            }}
-            onReleaseToHardware={() => {
-              onReleaseTemporaryRgb?.();
-            }}
-          />
-        </div>
+        <ApexPerKeyRgbTab
+          locale={locale}
+          selectedKeyIds={selectedKeyIds}
+          perKeyRgb={effectivePerKeyRgb}
+          streamingPolicy={effectivePolicy}
+          streamingActive={effectiveStreamingActive}
+          streamingPaused={effectivePaused}
+          onChangePerKeyRgb={(rgbMap, spec) => {
+            if (onChangePerKeyRgb) {
+              onChangePerKeyRgb(rgbMap, spec);
+            } else {
+              setLocalPerKeyRgb(rgbMap);
+            }
+          }}
+          onChangeStreamingPolicy={(p) => {
+            if (onChangeStreamingPolicy) onChangeStreamingPolicy(p);
+            else setLocalPolicy(p);
+          }}
+          onToggleStreaming={(active) => {
+            if (onToggleStreaming) onToggleStreaming(active);
+            else setLocalStreamingActive(active);
+          }}
+          onReleaseToHardware={() => {
+            onReleaseTemporaryRgb?.();
+          }}
+        />
       )}
 
       {activeTab === "oled" && (
-        <div
-          id={`${tabPrefix}-panel-oled`}
-          role="tabpanel"
-          aria-labelledby={`${tabPrefix}-tab-oled`}
-        >
-          <ApexOledTab
-            locale={locale}
-            oledBitmap640={oledBitmap640}
-            currentActuationTenthsMm={currentActuationTenthsMm}
-            batteryPercent={batteryPercent}
-            isCharging={isCharging}
-            streamingPolicy={effectivePolicy}
-            streamingActive={effectiveStreamingActive}
-            streamingPaused={effectivePaused}
-            onOledChange={onOledChange}
-            onSendTemporaryOled={onSendTemporaryOled}
-            onRestoreOled={onRestoreOled}
-            onChangeStreamingPolicy={(p) => {
-              if (onChangeStreamingPolicy) onChangeStreamingPolicy(p);
-              else setLocalPolicy(p);
-            }}
-            onToggleStreaming={(active) => {
-              if (onToggleStreaming) onToggleStreaming(active);
-              else setLocalStreamingActive(active);
-            }}
-          />
-        </div>
+        <ApexOledTab
+          locale={locale}
+          oledBitmap640={oledBitmap640}
+          currentActuationTenthsMm={currentActuationTenthsMm}
+          batteryPercent={batteryPercent}
+          isCharging={isCharging}
+          streamingPolicy={effectivePolicy}
+          streamingActive={effectiveStreamingActive}
+          streamingPaused={effectivePaused}
+          onOledChange={onOledChange}
+          onSendTemporaryOled={onSendTemporaryOled}
+          onRestoreOled={onRestoreOled}
+          onChangeStreamingPolicy={(p) => {
+            if (onChangeStreamingPolicy) onChangeStreamingPolicy(p);
+            else setLocalPolicy(p);
+          }}
+          onToggleStreaming={(active) => {
+            if (onToggleStreaming) onToggleStreaming(active);
+            else setLocalStreamingActive(active);
+          }}
+        />
       )}
     </div>
   );
