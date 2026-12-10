@@ -52,7 +52,16 @@ import {
   subscribeWebHidHotplug,
   WebHidTransport,
 } from "@webgg/transport";
-import type { BentoDeviceCardItem, WebGGAccent, WebGGThemeMode } from "@webgg/ui";
+import type {
+  ApexStudioState,
+  BentoDeviceCardItem,
+  MouseStudioState,
+  NovaProStudioState,
+  StudioCameraPreset,
+  StudioQualityTier,
+  WebGGAccent,
+  WebGGThemeMode,
+} from "@webgg/ui";
 import { create } from "zustand";
 
 export interface WebGGE2EMockRegistry {
@@ -171,6 +180,26 @@ function getOrCreateLogicalRuntime(logicalId: string): LogicalRuntime {
   return rt;
 }
 
+function runWithViewTransition(update: () => void): void {
+  if (
+    typeof document !== "undefined" &&
+    "startViewTransition" in document &&
+    typeof document.startViewTransition === "function" &&
+    typeof window !== "undefined" &&
+    !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+  ) {
+    try {
+      document.startViewTransition(() => {
+        update();
+      });
+      return;
+    } catch {
+      // Fallback to immediate state update when ViewTransition throws
+    }
+  }
+  update();
+}
+
 function buildDeviceCards(): BentoDeviceCardItem[] {
   return logicalManager.listLogicalDevices().map((snap) => {
     const rt = getOrCreateLogicalRuntime(snap.logicalId);
@@ -179,12 +208,18 @@ function buildDeviceCards(): BentoDeviceCardItem[] {
     const batteryPercent = rt.novaStatus
       ? rt.novaStatus.headsetBatteryPercent
       : (rt.battery?.percent ?? null);
+    const pid = snap.activeTransport.getSummary().productId;
+    const sibling = resolveSiblingModePid(pid);
+    const ungrantedSiblingMode =
+      sibling && !snap.availableModes.includes(sibling.siblingMode) ? sibling.siblingMode : null;
     return {
       logicalId: snap.logicalId,
       displayName: snap.displayName,
       family,
+      firmware: rt.firmware,
       activeMode: snap.activeMode,
       availableModes: snap.availableModes,
+      ungrantedSiblingMode,
       batteryPercent,
       isCharging: rt.battery?.isCharging ?? false,
       sleeping: isWired
@@ -200,6 +235,7 @@ function buildDeviceCards(): BentoDeviceCardItem[] {
           : family === "mouse-aerox3-gen2"
             ? false
             : undefined,
+      isWave3ReadOnly: snap.catalog?.wave === 3,
     };
   });
 }
@@ -226,6 +262,12 @@ export interface WebAppState {
   readonly locale: Locale;
   readonly theme: WebGGThemeMode;
   readonly accent: WebGGAccent;
+  readonly overviewMode: "desk" | "bento";
+  readonly studioQuality: StudioQualityTier;
+  readonly cameraPreset: StudioCameraPreset;
+  readonly deskApexState: ApexStudioState | undefined;
+  readonly deskMouseState: MouseStudioState | undefined;
+  readonly deskNovaProState: NovaProStudioState | undefined;
   readonly devices: readonly BentoDeviceCardItem[];
   readonly focusedLogicalId: string | null;
   readonly drawerOpen: boolean;
@@ -253,6 +295,9 @@ export interface WebAppState {
   setLocale(locale: Locale): void;
   setTheme(theme: WebGGThemeMode): void;
   setAccent(accent: WebGGAccent): void;
+  setOverviewMode(mode: "desk" | "bento"): void;
+  setStudioQuality(quality: StudioQualityTier): void;
+  setCameraPreset(preset: StudioCameraPreset): void;
   initStorageAndReconnect(): Promise<void>;
   connectControlDevices(): Promise<void>;
   connectAsyncChannel(): Promise<void>;
@@ -260,6 +305,7 @@ export interface WebAppState {
   scanGrantedDevices(): Promise<void>;
   attachCustomTransport(transport: ITransport): Promise<void>;
   authorizeSiblingPid(): Promise<void>;
+  authorizeSiblingForLogicalDevice(logicalId: string): Promise<void>;
   dismissSiblingPrompt(): void;
   selectTransportMode(logicalId: string, mode: ConnectionMode): Promise<void>;
   openFocus(logicalId: string): Promise<void>;
@@ -317,8 +363,56 @@ export const useWebStore = create<WebAppState>((set, get) => {
     const focusedId = get().focusedLogicalId;
     const rt = focusedId ? getOrCreateLogicalRuntime(focusedId) : null;
     const snap = focusedId ? logicalManager.getLogicalDevice(focusedId) : null;
+
+    const apexSnap = logicalManager.getLogicalDevice("keyboard-apex-pro-gen3");
+    const apexRt = apexSnap ? getOrCreateLogicalRuntime(apexSnap.logicalId) : null;
+    const apexKey = apexRt ? (apexRt.decodedKeys[16] ?? apexRt.decodedKeys[0]) : undefined;
+    const deskApexState: ApexStudioState | undefined = apexRt
+      ? {
+          selectedKeyIds: get().selectedKeyIds,
+          keyStates: apexRt.decodedKeys,
+          currentActuationTenthsMm: apexKey?.actuationTenthsMm ?? 20,
+          currentRtEnabled: apexKey?.rtEnabled ?? false,
+          currentRtTenthsMm: apexKey?.rtTenthsMm ?? 2,
+          currentProtectionEnabled: apexKey?.protectionEnabled ?? true,
+          oledBitmap640: apexRt.oledBitmap640,
+          onSelectKeys: (ids) => get().setSelectedKeys(ids),
+        }
+      : undefined;
+
+    const mouseTargetId =
+      focusedId === "mouse-aerox3-gen2" || focusedId === "mouse-aerox5-wireless"
+        ? focusedId
+        : (logicalManager.getLogicalDevice("mouse-aerox3-gen2")?.logicalId ??
+          logicalManager.getLogicalDevice("mouse-aerox5-wireless")?.logicalId ??
+          null);
+    const mouseRt = mouseTargetId ? getOrCreateLogicalRuntime(mouseTargetId) : null;
+    const rawZones = mouseRt?.mouseShadow?.rgbZones;
+    const deskMouseState: MouseStudioState | undefined = mouseRt
+      ? {
+          dpiStages: mouseRt.mouseShadow?.dpiStages,
+          activeDpiIndex: mouseRt.mouseShadow?.activeDpiIndex,
+          rgbZones: [
+            rawZones?.[0] ?? DEFAULT_AEROX3_RGB[0],
+            rawZones?.[1] ?? DEFAULT_AEROX3_RGB[1],
+            rawZones?.[2] ?? DEFAULT_AEROX3_RGB[2],
+          ],
+          batteryPercent: mouseRt.battery?.percent ?? null,
+          isCharging: mouseRt.battery?.isCharging ?? false,
+        }
+      : undefined;
+
+    const novaSnap = logicalManager.getLogicalDevice("headset-nova-pro");
+    const novaRt = novaSnap ? getOrCreateLogicalRuntime(novaSnap.logicalId) : null;
+    const deskNovaProState: NovaProStudioState | undefined = novaRt
+      ? { status: novaRt.novaStatus ?? DEFAULT_NOVA_STATUS }
+      : undefined;
+
     set({
       devices: buildDeviceCards(),
+      deskApexState,
+      deskMouseState,
+      deskNovaProState,
       ...(rt
         ? {
             activeSlot: rt.activeSlot,
@@ -405,8 +499,12 @@ export const useWebStore = create<WebAppState>((set, get) => {
 
   const refreshDeviceState = async (logicalId: string): Promise<void> => {
     const snap = logicalManager.getLogicalDevice(logicalId);
+    if (!snap) return;
     const driver = createDriverForSnapshot(logicalId);
-    if (!snap || !driver) return;
+    if (!driver) {
+      syncViewState();
+      return;
+    }
     const rt = getOrCreateLogicalRuntime(logicalId);
     const family = snap.catalog?.family;
     const prevConnectionState = rt.battery?.connectionState;
@@ -436,35 +534,41 @@ export const useWebStore = create<WebAppState>((set, get) => {
       (driver instanceof Aerox3Gen2Driver || driver instanceof Aerox5Driver)
     ) {
       const existingShadow = await localStore.getDeviceShadow(logicalId);
-      rt.mouseShadow = existingShadow ?? defaultShadowFor(logicalId, family);
-      rt.firmware = await driver.readFirmware().catch(() => null);
+      if (!rt.mouseShadow) {
+        rt.mouseShadow = existingShadow ?? defaultShadowFor(logicalId, family);
+      }
       rt.battery = await driver.readBattery().catch(() => null);
-      if (driver instanceof Aerox3Gen2Driver) {
-        rt.mouseShadow = {
-          ...(rt.mouseShadow ?? defaultShadowFor(logicalId, family)),
-          firstWriteConfirmed: true,
-        };
-        const dpiInfo =
-          typeof driver.readDpiStages === "function"
-            ? await driver.readDpiStages().catch(() => null)
-            : null;
-        if (dpiInfo) {
+      const isSleeping = rt.battery?.connectionState === "connected_sleeping";
+
+      if (!isSleeping) {
+        rt.firmware = await driver.readFirmware().catch(() => rt.firmware ?? null);
+        if (driver instanceof Aerox3Gen2Driver) {
           rt.mouseShadow = {
             ...(rt.mouseShadow ?? defaultShadowFor(logicalId, family)),
             firstWriteConfirmed: true,
-            dpiStages: dpiInfo.stages,
-            activeDpiIndex: dpiInfo.activeIndex,
           };
+          const dpiInfo =
+            typeof driver.readDpiStages === "function"
+              ? await driver.readDpiStages().catch(() => null)
+              : null;
+          if (dpiInfo) {
+            rt.mouseShadow = {
+              ...(rt.mouseShadow ?? defaultShadowFor(logicalId, family)),
+              firstWriteConfirmed: true,
+              dpiStages: dpiInfo.stages,
+              activeDpiIndex: dpiInfo.activeIndex,
+            };
+          }
+          const polling = await driver.readPollingRate().catch(() => null);
+          if (polling) {
+            rt.mouseShadow = {
+              ...rt.mouseShadow,
+              pollingWirelessHz: polling.wirelessHz,
+              pollingWiredHz: polling.wiredHz,
+            };
+          }
+          rt.mouseButtons = await driver.readButtonMap().catch(() => rt.mouseButtons ?? null);
         }
-        const polling = await driver.readPollingRate().catch(() => null);
-        if (polling) {
-          rt.mouseShadow = {
-            ...rt.mouseShadow,
-            pollingWirelessHz: polling.wirelessHz,
-            pollingWiredHz: polling.wiredHz,
-          };
-        }
-        rt.mouseButtons = await driver.readButtonMap().catch(() => null);
       }
     } else if (family === "headset-nova-pro" && driver instanceof NovaProDriver) {
       rt.novaStatus = await driver.readStatus().catch(() => DEFAULT_NOVA_STATUS);
@@ -472,13 +576,19 @@ export const useWebStore = create<WebAppState>((set, get) => {
 
     if (
       snap.activeMode === "wireless" &&
-      prevConnectionState === "connected" &&
+      (!prevConnectionState || prevConnectionState === "connected") &&
       rt.battery?.connectionState === "connected_sleeping"
     ) {
       await checkAndSurfaceSiblingPrompt(
         snap.activeTransport.getSummary().productId,
         "radioSleeping",
       );
+    } else if (
+      rt.battery?.connectionState === "connected" &&
+      get().pendingSiblingPrompt?.family === logicalId &&
+      get().pendingSiblingPrompt?.triggerReason === "radioSleeping"
+    ) {
+      set({ pendingSiblingPrompt: null });
     }
 
     syncViewState();
@@ -784,6 +894,12 @@ export const useWebStore = create<WebAppState>((set, get) => {
     locale: "tr",
     theme: "dark",
     accent: "amber",
+    overviewMode: "desk",
+    studioQuality: "balanced",
+    cameraPreset: "overview",
+    deskApexState: undefined,
+    deskMouseState: undefined,
+    deskNovaProState: undefined,
     devices: [],
     focusedLogicalId: null,
     drawerOpen: false,
@@ -811,6 +927,13 @@ export const useWebStore = create<WebAppState>((set, get) => {
     setLocale: (locale) => set({ locale }),
     setTheme: (theme) => set({ theme }),
     setAccent: (accent) => set({ accent }),
+    setOverviewMode: (overviewMode) => {
+      runWithViewTransition(() => {
+        set({ overviewMode });
+      });
+    },
+    setStudioQuality: (studioQuality) => set({ studioQuality }),
+    setCameraPreset: (cameraPreset) => set({ cameraPreset }),
 
     initStorageAndReconnect: async () => {
       await requestPersistentStorage();
@@ -919,6 +1042,26 @@ export const useWebStore = create<WebAppState>((set, get) => {
       }
     },
 
+    authorizeSiblingForLogicalDevice: async (logicalId) => {
+      const snap = logicalManager.getLogicalDevice(logicalId);
+      if (!snap) return;
+      const sibling = resolveSiblingModePid(snap.activeTransport.getSummary().productId);
+      if (!sibling) return;
+      const hidDevices = await requestSteelSeriesDevice("control", sibling.siblingPid);
+      for (const hid of hidDevices) {
+        await ingestHidDevice(hid);
+      }
+      const updated = logicalManager.getLogicalDevice(logicalId);
+      if (updated?.availableModes.includes(sibling.siblingMode)) {
+        if (updated.activeMode !== sibling.siblingMode) {
+          logicalManager.selectTransportMode(logicalId, sibling.siblingMode);
+          await refreshDeviceState(logicalId);
+        } else {
+          syncViewState();
+        }
+      }
+    },
+
     dismissSiblingPrompt: () => set({ pendingSiblingPrompt: null }),
 
     selectTransportMode: async (logicalId, mode) => {
@@ -928,14 +1071,18 @@ export const useWebStore = create<WebAppState>((set, get) => {
 
     openFocus: async (logicalId) => {
       lastFocusedLogicalId = logicalId;
-      set({ focusedLogicalId: logicalId });
-      syncViewState();
+      runWithViewTransition(() => {
+        set({ focusedLogicalId: logicalId, cameraPreset: "overview" });
+        syncViewState();
+      });
       await refreshDeviceState(logicalId);
     },
 
     closeFocus: () => {
       lastFocusedLogicalId = null;
-      set({ focusedLogicalId: null, drawerOpen: false });
+      runWithViewTransition(() => {
+        set({ focusedLogicalId: null, drawerOpen: false, cameraPreset: "overview" });
+      });
     },
 
     openDrawer: async (open) => {
@@ -943,7 +1090,10 @@ export const useWebStore = create<WebAppState>((set, get) => {
       set({ drawerOpen: open, auditLogs: logs });
     },
 
-    setSelectedKeys: (ids) => set({ selectedKeyIds: ids }),
+    setSelectedKeys: (ids) => {
+      set({ selectedKeyIds: ids });
+      syncViewState();
+    },
 
     changeApexSlot: async (slot) => {
       const id = get().focusedLogicalId;
@@ -1387,6 +1537,12 @@ export const useWebStore = create<WebAppState>((set, get) => {
       localStore = new WebGGLocalStore(dbName ? { dbName } : {});
       set({
         devices: [],
+        overviewMode: "desk",
+        studioQuality: "balanced",
+        cameraPreset: "overview",
+        deskApexState: undefined,
+        deskMouseState: undefined,
+        deskNovaProState: undefined,
         focusedLogicalId: null,
         drawerOpen: false,
         exportedJson: null,

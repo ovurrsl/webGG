@@ -10,12 +10,15 @@ import {
   ApexAnalogAndOledPanel,
   AuditDiffUndoDrawer,
   BentoOverviewGrid,
+  DeskStageOverview,
   DeviceFocusLayout,
   MouseControlPanel,
   NovaProControlPanel,
   OnboardingHero,
   SiblingCablePromptBanner,
+  TransportSwitchPill,
   UnsupportedBrowserView,
+  Wave3StudioPreviewPanel,
   WebGGStage,
 } from "../index.js";
 
@@ -332,5 +335,120 @@ describe("@webgg/ui WCAG AA accessibility & strict zero-inline-style CSP complia
     expect(onDismiss).toHaveBeenCalledTimes(1);
 
     await runAxe(view.container);
+  });
+
+  it("renders DeskStageOverview, TransportSwitchPill 1-click sibling pairing, Wave3StudioPreviewPanel, and Code 10 hint with 0 inline styles & 0 axe violations", async () => {
+    const onPairSibling = vi.fn();
+    const onOpenFocus = vi.fn();
+    const onOverviewModeChange = vi.fn();
+    const onQualityChange = vi.fn();
+
+    const deskDevices = [
+      {
+        ...SAMPLE_DEVICE,
+        availableModes: ["wireless"] as const,
+        ungrantedSiblingMode: "wired" as const,
+      },
+      {
+        logicalId: "audio-arena-9",
+        displayName: "SteelSeries Arena 9",
+        family: "audio-arena-9" as const,
+        activeMode: "baseStation" as const,
+        availableModes: ["baseStation"] as const,
+        batteryPercent: null,
+        isCharging: false,
+        sleeping: false,
+        queuedCount: 0,
+        dirtyRam: false,
+        firstWriteConfirmed: true,
+        isWave3ReadOnly: true,
+      },
+    ];
+
+    const view = render(
+      <WebGGStage theme="dark" accent="amber">
+        <DeskStageOverview
+          locale="tr"
+          theme="dark"
+          accent="amber"
+          devices={deskDevices}
+          overviewMode="desk"
+          quality="balanced"
+          onOverviewModeChange={onOverviewModeChange}
+          onQualityChange={onQualityChange}
+          onLocaleChange={() => undefined}
+          onThemeChange={() => undefined}
+          onAccentChange={() => undefined}
+          onConnectPrimary={() => undefined}
+          onScanGranted={() => undefined}
+          onSelectTransportMode={() => undefined}
+          onPairSibling={onPairSibling}
+          onOpenFocus={onOpenFocus}
+          onOpenDrawer={() => undefined}
+          onFlushQueue={() => undefined}
+        />
+        <TransportSwitchPill
+          locale="tr"
+          activeMode="wired"
+          availableModes={["wired"]}
+          ungrantedSiblingMode="wireless"
+          siblingAriaLabel="+ 2.4 GHz — Aerox 3 Wireless Gen 2"
+          onSelectMode={() => undefined}
+          onPairSibling={() => onPairSibling("mouse-aerox3-gen2")}
+        />
+        <Wave3StudioPreviewPanel
+          locale="tr"
+          family="audio-arena-9"
+          displayName="SteelSeries Arena 9"
+          activeMode="baseStation"
+        />
+        <SiblingCablePromptBanner
+          locale="tr"
+          deviceName="Aerox 3 Wireless Gen 2"
+          siblingMode="wired"
+          siblingPid={0x1892}
+          onAuthorize={() => undefined}
+          onDismiss={() => undefined}
+        />
+      </WebGGStage>,
+    );
+
+    expect(view.container.querySelector("[style]")).toBeNull();
+    expect(screen.getByTestId("webgg-studio-3d").getAttribute("data-mode")).toBe("desk");
+    expect(screen.getAllByText(/Wave 3 Salt Okunur 3B Önizleme/i).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/Code 10/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /\+ USB-C/i }));
+    expect(onPairSibling).toHaveBeenCalledWith("keyboard-apex-pro-gen3");
+
+    fireEvent.click(screen.getByRole("button", { name: /\+ 2\.4 GHz/i }));
+    expect(onPairSibling).toHaveBeenCalledWith("mouse-aerox3-gen2");
+
+    fireEvent.click(screen.getByRole("button", { name: /Bento Izgara/i }));
+    expect(onOverviewModeChange).toHaveBeenCalledWith("bento");
+
+    fireEvent.click(screen.getByRole("button", { name: /^Ultra$/i }));
+    expect(onQualityChange).toHaveBeenCalledWith("ultra");
+
+    await runAxe(view.container);
+    view.unmount();
+
+    const onboardingWithCode10 = render(
+      <WebGGStage theme="dark" accent="amber">
+        <OnboardingHero
+          locale="tr"
+          theme="dark"
+          accent="amber"
+          onLocaleChange={() => undefined}
+          onThemeChange={() => undefined}
+          onAccentChange={() => undefined}
+          onConnectPrimary={() => undefined}
+          onScanGranted={() => undefined}
+        />
+      </WebGGStage>,
+    );
+    expect(onboardingWithCode10.container.querySelector("[style]")).toBeNull();
+    expect(screen.getByText(/Code 10/i)).toBeTruthy();
+    await runAxe(onboardingWithCode10.container);
   });
 });

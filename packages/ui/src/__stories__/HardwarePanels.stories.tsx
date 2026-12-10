@@ -9,8 +9,12 @@ import { OLED_HEIGHT, OLED_WIDTH, Oled128x40Buffer } from "@webgg/effects";
 import { useState } from "react";
 import {
   ApexAnalogAndOledPanel,
+  DeviceFocusLayout,
   MouseControlPanel,
   NovaProControlPanel,
+  type StudioCameraPreset,
+  type StudioQualityTier,
+  Wave3StudioPreviewPanel,
   WebGGStage,
 } from "../index.js";
 
@@ -185,6 +189,107 @@ export const NovaProAcousticPanel: StoryObj = {
         onSetEqPreset={() => undefined}
         onSetGainMode={() => undefined}
       />
+    </WebGGStage>
+  ),
+};
+
+export const ApexProFocusStudio3D: StoryObj = {
+  render: () => {
+    const [selected, setSelected] = useState<readonly string[]>(["W", "A", "S", "D"]);
+    const [quality, setQuality] = useState<StudioQualityTier>("balanced");
+    const [preset, setPreset] = useState<StudioCameraPreset>("xray");
+
+    return (
+      <WebGGStage theme="dark" accent="amber">
+        <DeviceFocusLayout
+          locale="tr"
+          theme="dark"
+          accent="amber"
+          device={{
+            logicalId: "keyboard-apex-pro-gen3",
+            displayName: "Apex Pro TKL Wireless Gen 3 (ISO UK)",
+            family: "keyboard-apex-pro-gen3",
+            activeMode: "wireless",
+            availableModes: ["wireless"],
+            ungrantedSiblingMode: "wired",
+            batteryPercent: 72,
+            isCharging: false,
+            sleeping: false,
+            queuedCount: 0,
+            dirtyRam: false,
+            firstWriteConfirmed: true,
+          }}
+          dirtyRam={false}
+          activeSlot={2}
+          canUndo={false}
+          studioQuality={quality}
+          cameraPreset={preset}
+          apexState={{
+            selectedKeyIds: selected,
+            keyStates: INITIAL_KEYS,
+            currentActuationTenthsMm: 4,
+            currentRtEnabled: true,
+            currentRtTenthsMm: 2,
+            currentProtectionEnabled: true,
+            oledBitmap640: INITIAL_OLED,
+            onSelectKeys: setSelected,
+          }}
+          onQualityChange={setQuality}
+          onCameraPresetChange={setPreset}
+          onLocaleChange={() => undefined}
+          onThemeChange={() => undefined}
+          onAccentChange={() => undefined}
+          onBackToBento={() => undefined}
+          onSelectTransportMode={() => undefined}
+          onPairSibling={() => undefined}
+          onOpenDrawer={() => undefined}
+          onRevertRam={() => undefined}
+          onCommitFlash={() => undefined}
+          onFlushQueue={() => undefined}
+        >
+          <ApexAnalogAndOledPanel
+            locale="tr"
+            activeSlot={2}
+            profileName="Default 1"
+            selectedKeyIds={selected}
+            keyStates={INITIAL_KEYS}
+            currentActuationTenthsMm={4}
+            currentRtEnabled={true}
+            currentRtTenthsMm={2}
+            currentProtectionEnabled={true}
+            rapidTapEnabled={true}
+            oledBitmap640={INITIAL_OLED}
+            onSelectKeys={setSelected}
+            onChangeSlot={() => undefined}
+            onChangeActuation={() => undefined}
+            onChangeRapidTrigger={() => undefined}
+            onChangeProtection={() => undefined}
+            onToggleRapidTap={() => undefined}
+            onOledChange={() => undefined}
+          />
+        </DeviceFocusLayout>
+      </WebGGStage>
+    );
+  },
+};
+
+export const Wave3ReadOnlyStudioPreview: StoryObj = {
+  render: () => (
+    <WebGGStage theme="dark" accent="cyan">
+      <div className="space-y-4">
+        <Wave3StudioPreviewPanel
+          locale="tr"
+          family="audio-arena-9"
+          displayName="SteelSeries Arena 9"
+          activeMode="baseStation"
+        />
+        <Wave3StudioPreviewPanel
+          locale="tr"
+          family="mousemat-qck-prism"
+          displayName="SteelSeries QcK Prism Cloth XL"
+          activeMode="wired"
+        />
+      </div>
     </WebGGStage>
   ),
 };

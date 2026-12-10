@@ -1,9 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 import {
   type BentoDeviceCardItem,
   BentoOverviewGrid,
+  DeskStageOverview,
   OnboardingHero,
   SiblingCablePromptBanner,
+  type StudioQualityTier,
   UnsupportedBrowserView,
   WebGGStage,
 } from "../index.js";
@@ -62,6 +65,34 @@ const MOCK_DEVICES: readonly BentoDeviceCardItem[] = [
     queuedCount: 2,
     dirtyRam: false,
     firstWriteConfirmed: true,
+  },
+  {
+    logicalId: "audio-arena-9",
+    displayName: "SteelSeries Arena 9",
+    family: "audio-arena-9",
+    activeMode: "baseStation",
+    availableModes: ["baseStation"],
+    batteryPercent: null,
+    isCharging: false,
+    sleeping: false,
+    queuedCount: 0,
+    dirtyRam: false,
+    firstWriteConfirmed: true,
+    isWave3ReadOnly: true,
+  },
+  {
+    logicalId: "mousemat-qck-prism",
+    displayName: "SteelSeries QcK Prism Cloth XL",
+    family: "mousemat-qck-prism",
+    activeMode: "wired",
+    availableModes: ["wired"],
+    batteryPercent: null,
+    isCharging: false,
+    sleeping: false,
+    queuedCount: 0,
+    dirtyRam: false,
+    firstWriteConfirmed: true,
+    isWave3ReadOnly: true,
   },
 ];
 
@@ -131,6 +162,42 @@ export const SiblingCablePromptDark: StoryObj = {
       />
     </WebGGStage>
   ),
+};
+
+export const DeskStage3DDark: StoryObj = {
+  render: () => {
+    const [overviewMode, setOverviewMode] = useState<"desk" | "bento">("desk");
+    const [quality, setQuality] = useState<StudioQualityTier>("balanced");
+
+    return (
+      <WebGGStage theme="dark" accent="amber">
+        <DeskStageOverview
+          locale="tr"
+          theme="dark"
+          accent="amber"
+          devices={MOCK_DEVICES.map((d) =>
+            d.logicalId === "keyboard-apex-pro-gen3"
+              ? { ...d, availableModes: ["wireless"], ungrantedSiblingMode: "wired" }
+              : d,
+          )}
+          overviewMode={overviewMode}
+          quality={quality}
+          onOverviewModeChange={setOverviewMode}
+          onQualityChange={setQuality}
+          onLocaleChange={() => undefined}
+          onThemeChange={() => undefined}
+          onAccentChange={() => undefined}
+          onConnectPrimary={() => undefined}
+          onScanGranted={() => undefined}
+          onSelectTransportMode={() => undefined}
+          onPairSibling={() => undefined}
+          onOpenFocus={() => undefined}
+          onOpenDrawer={() => undefined}
+          onFlushQueue={() => undefined}
+        />
+      </WebGGStage>
+    );
+  },
 };
 
 export const UnsupportedChromiumGuard: StoryObj = {

@@ -344,3 +344,116 @@
   flex: 0.4 1 0%;
   min-width: 14px;
 }
+
+/* Heavy 3D Hardware Studio & Floating Glass HUD (0 inline CSS) */
+.webgg-3d-studio {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 384px;
+  background: var(--webgg-surface-alt);
+  border: 1px solid var(--webgg-glass-border);
+  border-radius: 1rem;
+}
+
+.webgg-3d-studio.webgg-3d-studio-desk {
+  height: clamp(360px, 50vh, 540px);
+}
+
+.webgg-3d-studio.webgg-3d-studio-hero {
+  height: clamp(320px, 44vh, 480px);
+}
+
+.webgg-3d-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+.webgg-3d-fallback {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 384px;
+  min-height: 280px;
+  padding-top: 4.75rem;
+  padding-bottom: 4.75rem;
+}
+
+.webgg-3d-hud-top {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  right: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.875rem;
+  background: var(--webgg-glass);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--webgg-glass-border);
+  pointer-events: none;
+  z-index: 10;
+}
+
+.webgg-3d-hud-bottom {
+  position: absolute;
+  bottom: 0.75rem;
+  left: 0.75rem;
+  right: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.875rem;
+  background: var(--webgg-glass);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--webgg-glass-border);
+  pointer-events: none;
+  z-index: 10;
+}
+
+.webgg-3d-hud-top button,
+.webgg-3d-hud-top fieldset,
+.webgg-3d-hud-bottom button,
+.webgg-3d-hud-bottom fieldset {
+  pointer-events: auto;
+}
+
+.webgg-3d-dock {
+  background: var(--webgg-glass);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--webgg-glass-border);
+  border-radius: 1rem;
+  padding: 0.875rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root) {
+    animation: webgg-vt-fade-out 160ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+
+  ::view-transition-new(root) {
+    animation: webgg-vt-fade-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+}
+
+@keyframes webgg-vt-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.86;
+  }
+}
+
+@keyframes webgg-vt-fade-in {
+  from {
+    opacity: 0.86;
+  }
+  to {
+    opacity: 1;
+  }
+}

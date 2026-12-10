@@ -555,4 +555,313 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
     expect(cspHp).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
+
+  test("verifies 3D Desk Stage, Bento/Quality/Preset HUD, 1-click + USB-C, sleeping-dongle <500ms read, Code 10 hint, Wave 3 preview, and zero CSP errors", async ({
+    page,
+  }) => {
+    const validBlobBytes = buildValidSchema19Bytes("Studio 1");
+    const consoleErrors: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") consoleErrors.push(msg.text());
+    });
+
+    await page.addInitScript((slot2Bytes: number[]) => {
+      const slot2 = new Uint8Array(slot2Bytes);
+      const cspList: string[] = [];
+      window.addEventListener("securitypolicyviolation", (e) => {
+        cspList.push(`${e.violatedDirective}:${e.blockedURI}`);
+      });
+      (window as unknown as { __GET_CSP_3D__?: () => string[] }).__GET_CSP_3D__ = () => cspList;
+
+      const aeroxSleepOps: number[] = [];
+      let aeroxSleepStartMs = 0;
+      let aeroxRenderedMs = 0;
+      const startRenderObserver = () => {
+        if (!document.body || aeroxRenderedMs) return;
+        const obs = new MutationObserver(() => {
+          if (!aeroxRenderedMs && document.body?.textContent?.includes("4 mantıksal cihaz bağlı")) {
+            aeroxRenderedMs = performance.now();
+            obs.disconnect();
+          }
+        });
+        obs.observe(document.body, {
+          childList: true,
+          subtree: true,
+          characterData: true,
+        });
+      };
+      (window as unknown as { __GET_AEROX_SLEEP_OPS__?: () => number[] }).__GET_AEROX_SLEEP_OPS__ =
+        () => aeroxSleepOps;
+      (
+        window as unknown as { __GET_AEROX_SLEEP_DURATION_MS__?: () => number }
+      ).__GET_AEROX_SLEEP_DURATION_MS__ = () =>
+        (aeroxRenderedMs || performance.now()) - aeroxSleepStartMs;
+
+      function makeHidDevice(opts: {
+        productId: number;
+        productName: string;
+        featureBytes?: number;
+        onOutput: (payload: Uint8Array, emit: (id: number, data: Uint8Array) => void) => void;
+        onFeature?: (
+          payload: Uint8Array,
+          emit: (id: number, data: Uint8Array) => void,
+          enqueueFeat: (d: Uint8Array) => void,
+        ) => void;
+      }) {
+        let opened = false;
+        const listeners: Record<string, Set<(ev: unknown) => void>> = {};
+        const featQueue: DataView[] = [];
+        const emit = (reportId: number, data: Uint8Array) => {
+          const buf = new Uint8Array(64);
+          buf.set(data.subarray(0, 64));
+          const ev = { reportId, data: new DataView(buf.buffer), device: dev };
+          for (const fn of [...(listeners.inputreport ?? [])]) {
+            fn(ev);
+          }
+        };
+        const enqueueFeat = (d: Uint8Array) => featQueue.push(new DataView(d.buffer));
+        const dev = {
+          vendorId: 0x1038,
+          productId: opts.productId,
+          productName: opts.productName,
+          get opened() {
+            return opened;
+          },
+          collections: [
+            {
+              usagePage: 0xffc0,
+              usage: 0x0001,
+              inputReports: [{ reportId: 0x00, items: [{ reportSize: 8, reportCount: 64 }] }],
+              outputReports: [{ reportId: 0x00, items: [{ reportSize: 8, reportCount: 64 }] }],
+              featureReports: [
+                {
+                  reportId: 0x00,
+                  items: [{ reportSize: 8, reportCount: opts.featureBytes ?? 512 }],
+                },
+              ],
+              children: [],
+            },
+          ],
+          open: async () => {
+            opened = true;
+          },
+          close: async () => {
+            opened = false;
+          },
+          sendReport: async (_id: number, data: ArrayBufferView | ArrayBuffer) => {
+            const bytes =
+              data instanceof ArrayBuffer
+                ? new Uint8Array(data)
+                : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+            opts.onOutput(bytes, emit);
+          },
+          sendFeatureReport: async (_id: number, data: ArrayBufferView | ArrayBuffer) => {
+            const bytes =
+              data instanceof ArrayBuffer
+                ? new Uint8Array(data)
+                : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+            if (opts.onFeature) {
+              opts.onFeature(bytes, emit, enqueueFeat);
+            } else if ((bytes[0] ?? 0) === 0x83) {
+              emit(0x00, new Uint8Array([0x83, 0x01]));
+            }
+          },
+          receiveFeatureReport: async () =>
+            featQueue.shift() ?? new DataView(new ArrayBuffer(opts.featureBytes ?? 512)),
+          addEventListener: (type: string, fn: (ev: unknown) => void) => {
+            listeners[type] = listeners[type] ?? new Set();
+            listeners[type].add(fn);
+          },
+          removeEventListener: (type: string, fn: (ev: unknown) => void) => {
+            listeners[type]?.delete(fn);
+          },
+        };
+        return dev;
+      }
+
+      const encodeDpi = (op: number) => {
+        const out = new Uint8Array(64);
+        const v = new DataView(out.buffer);
+        out[0] = op;
+        out[1] = 4;
+        out[2] = 1;
+        const stages = [800, 1600, 2400, 3200];
+        for (let i = 0; i < stages.length; i++) {
+          const dpi = stages[i] ?? 800;
+          v.setUint16(3 + i * 5, dpi, true);
+          v.setUint16(5 + i * 5, dpi, true);
+          out[7 + i * 5] = 0;
+        }
+        return out;
+      };
+
+      const apexDongle = makeHidDevice({
+        productId: 0x1644,
+        productName: "Apex Pro TKL Wireless Gen 3",
+        featureBytes: 641,
+        onOutput: (payload, emit) => {
+          const op = payload[0] ?? 0;
+          if (op === 0xbc) emit(0x00, new Uint8Array([0xbc, 0x01]));
+          else if (op === 0xd2) emit(0x00, new Uint8Array([0xd2, 0x10]));
+        },
+        onFeature: (payload, emit, enqueueFeat) => {
+          const op = payload[0] ?? 0;
+          if (op === 0x83) {
+            const off = new DataView(
+              payload.buffer,
+              payload.byteOffset,
+              payload.byteLength,
+            ).getUint32(5, true);
+            const feat = new Uint8Array(641);
+            feat[0] = 0x83;
+            feat[1] = 0x00;
+            feat.set(slot2.subarray(off, off + 512), 2);
+            enqueueFeat(feat);
+            emit(0x00, new Uint8Array([0x83, 0x00]));
+          } else {
+            emit(0x00, new Uint8Array([op, 0x00]));
+          }
+        },
+      });
+
+      const aeroxSleepingDongle = makeHidDevice({
+        productId: 0x1890,
+        productName: "Aerox 3 Wireless Gen 2",
+        onOutput: (payload, emit) => {
+          const op = payload[0] ?? 0;
+          aeroxSleepOps.push(op);
+          if (op === 0xd2) {
+            aeroxSleepStartMs = performance.now();
+            startRenderObserver();
+            emit(0x00, new Uint8Array([0x40, 0xff]));
+          }
+        },
+      });
+
+      const aeroxWired = makeHidDevice({
+        productId: 0x1892,
+        productName: "Aerox 3 Wired Gen 2",
+        onOutput: (payload, emit) => {
+          const op = payload[0] ?? 0;
+          if (op === 0x90) emit(0x00, new Uint8Array([0x90, 0x31, 0x2e, 0x32]));
+          else if (op === 0x92) emit(0x00, new Uint8Array([0x92, 0x01, 70]));
+          else if (op === 0xad) emit(0x00, encodeDpi(0xad));
+          else if (op === 0xab) emit(0x00, new Uint8Array([0xab, 0x00, 0x02]));
+          else if (op === 0xea || op === 0xaa) emit(0x00, new Uint8Array([op]));
+        },
+      });
+
+      const arena9 = makeHidDevice({
+        productId: 0x1a05,
+        productName: "SteelSeries Arena 9",
+        onOutput: () => undefined,
+      });
+
+      const qckPrism = makeHidDevice({
+        productId: 0x150d,
+        productName: "SteelSeries QcK Prism Cloth XL",
+        onOutput: () => undefined,
+      });
+
+      let granted = [apexDongle, aeroxSleepingDongle, arena9, qckPrism];
+      const fakeHid = {
+        getDevices: async () => granted,
+        requestDevice: async () => {
+          granted = [apexDongle, aeroxSleepingDongle, aeroxWired, arena9, qckPrism];
+          return [aeroxWired];
+        },
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      };
+
+      Object.defineProperty(Navigator.prototype, "hid", {
+        get: () => fakeHid,
+        configurable: true,
+      });
+    }, validBlobBytes);
+
+    await page.goto("/");
+
+    // Sleeping dongle fast read (<500ms) + only 0xD2 battery probed + Code 10 guidance visible
+    await expect(page.getByText(/4 mantıksal cihaz bağlı/i)).toBeVisible();
+    const { sleepOps, elapsedAfterBatteryMs } = await page.evaluate(() => ({
+      sleepOps:
+        (
+          window as unknown as { __GET_AEROX_SLEEP_OPS__?: () => number[] }
+        ).__GET_AEROX_SLEEP_OPS__?.() ?? [],
+      elapsedAfterBatteryMs:
+        (
+          window as unknown as { __GET_AEROX_SLEEP_DURATION_MS__?: () => number }
+        ).__GET_AEROX_SLEEP_DURATION_MS__?.() ?? 9999,
+    }));
+    expect(sleepOps).toEqual([0xd2]);
+    expect(elapsedAfterBatteryMs).toBeLessThan(500);
+    await expect(page.getByText(/Code 10/i)).toBeVisible();
+
+    // 3D Desk Stage verified
+    const studioEl = page.getByTestId("webgg-studio-3d");
+    await expect(studioEl).toHaveAttribute("data-mode", "desk");
+
+    // Bento Izgara <-> 3B Masa Stüdyosu toggle
+    await page.getByRole("button", { name: /Bento Izgara/i }).click();
+    await expect(page.getByTestId("webgg-studio-3d")).toHaveCount(0);
+    await page.getByRole("button", { name: /3B Masa Stüdyosu/i }).click();
+    await expect(page.getByTestId("webgg-studio-3d")).toHaveAttribute("data-mode", "desk");
+
+    // Ultra / Dengeli / Eko quality switching
+    await page.getByRole("button", { name: /^Ultra$/i }).click();
+    await expect(page.getByTestId("webgg-studio-3d")).toHaveAttribute("data-quality", "ultra");
+    await page.getByRole("button", { name: /^Eko$/i }).click();
+    await expect(page.getByTestId("webgg-studio-3d")).toHaveAttribute("data-quality", "eco");
+    await page.getByRole("button", { name: /^Dengeli$/i }).click();
+    await expect(page.getByTestId("webgg-studio-3d")).toHaveAttribute("data-quality", "balanced");
+
+    // 1-click + USB-C sibling pairing on Aerox 3 (second card's + USB-C button)
+    await page.getByRole("button", { name: /\+ USB-C — Aerox 3/i }).click();
+    await expect(page.getByText(/%70 ⚡/i)).toBeVisible();
+
+    // Focus Apex Pro -> X-Ray Switch Kesiti & OLED Makro presets
+    await page
+      .getByRole("button", { name: /Düzenle/i })
+      .nth(0)
+      .click();
+    await expect(page.getByTestId("webgg-studio-3d")).toHaveAttribute("data-mode", "focus");
+    await page.getByRole("button", { name: /X-Ray Switch Kesiti/i }).click();
+    await expect(page.getByTestId("webgg-studio-3d")).toHaveAttribute("data-preset", "xray");
+    await page.getByRole("button", { name: /OLED Makro/i }).click();
+    await expect(page.getByTestId("webgg-studio-3d")).toHaveAttribute("data-preset", "oled");
+
+    // Back -> Focus Aerox 3 -> RGB & Alt Sensör preset
+    await page.getByRole("button", { name: /Tüm Cihazlar/i }).click();
+    await page
+      .getByRole("button", { name: /Düzenle/i })
+      .nth(1)
+      .click();
+    await page.getByRole("button", { name: /RGB & Alt Sensör/i }).click();
+    await expect(page.getByTestId("webgg-studio-3d")).toHaveAttribute("data-preset", "underside");
+
+    // Back -> Focus Arena 9 -> Wave 3 read-only 3D preview badge
+    await page.getByRole("button", { name: /Tüm Cihazlar/i }).click();
+    await page
+      .getByRole("button", { name: /Düzenle/i })
+      .nth(2)
+      .click();
+    await expect(page.getByText(/WAVE3_WRITE_LOCKED/i).first()).toBeVisible();
+    await expect(page.getByText(/Wave 3 Salt Okunur 3B Önizleme/i).first()).toBeVisible();
+
+    // Back -> Focus QcK Prism -> Wave 3 read-only 3D preview badge
+    await page.getByRole("button", { name: /Tüm Cihazlar/i }).click();
+    await page
+      .getByRole("button", { name: /Düzenle/i })
+      .nth(3)
+      .click();
+    await expect(page.getByText(/WAVE3_WRITE_LOCKED/i).first()).toBeVisible();
+    await expect(page.getByText(/Wave 3 Salt Okunur 3B Önizleme/i).first()).toBeVisible();
+
+    const csp3d = await page.evaluate(
+      () => (window as unknown as { __GET_CSP_3D__?: () => string[] }).__GET_CSP_3D__?.() ?? [],
+    );
+    expect(csp3d).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
 });

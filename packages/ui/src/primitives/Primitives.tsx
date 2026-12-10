@@ -231,44 +231,83 @@ export function NativeConfirmDialog({
   );
 }
 
+export interface TransportSwitchPillProps {
+  readonly locale: Locale;
+  readonly activeMode: ConnectionMode;
+  readonly availableModes: readonly ConnectionMode[];
+  readonly ungrantedSiblingMode?: ConnectionMode | null | undefined;
+  readonly siblingAriaLabel?: string | undefined;
+  readonly onSelectMode: (mode: ConnectionMode) => void;
+  readonly onPairSibling?: (() => void) | undefined;
+}
+
 export function TransportSwitchPill({
   locale,
   activeMode,
   availableModes,
+  ungrantedSiblingMode = null,
+  siblingAriaLabel,
   onSelectMode,
-}: {
-  readonly locale: Locale;
-  readonly activeMode: ConnectionMode;
-  readonly availableModes: readonly ConnectionMode[];
-  readonly onSelectMode: (mode: ConnectionMode) => void;
-}) {
+  onPairSibling,
+}: TransportSwitchPillProps) {
   const labelFor = (mode: ConnectionMode): string => {
     if (mode === "wired") return translate(locale, "device.modeWired");
     if (mode === "wireless") return translate(locale, "device.modeWireless");
     return translate(locale, "device.modeBaseStation");
   };
 
+  const pairLabel =
+    ungrantedSiblingMode === "wired"
+      ? translate(locale, "web.pairSiblingWired")
+      : ungrantedSiblingMode === "wireless"
+        ? translate(locale, "web.pairSiblingWireless")
+        : null;
+
+  const pairButton =
+    pairLabel && onPairSibling ? (
+      <button
+        type="button"
+        className="webgg-btn px-2 py-1"
+        aria-label={siblingAriaLabel}
+        title={siblingAriaLabel}
+        onClick={onPairSibling}
+      >
+        {pairLabel}
+      </button>
+    ) : null;
+
   if (availableModes.length <= 1) {
-    return <StatusPill tone="neutral">{labelFor(activeMode)}</StatusPill>;
+    if (!pairButton) {
+      return <StatusPill tone="neutral">{labelFor(activeMode)}</StatusPill>;
+    }
+    return (
+      <div className="inline-flex flex-wrap items-center gap-1.5">
+        <StatusPill tone="neutral">{labelFor(activeMode)}</StatusPill>
+        {pairButton}
+      </div>
+    );
   }
 
   return (
-    <fieldset
-      className="inline-flex items-center gap-1 border-0 p-0 m-0"
-      aria-label={translate(locale, "device.activeTransport")}
-    >
-      {availableModes.map((mode) => (
-        <button
-          key={mode}
-          type="button"
-          className="webgg-btn px-2.5 py-1"
-          data-active={activeMode === mode ? "true" : "false"}
-          onClick={() => onSelectMode(mode)}
-        >
-          {labelFor(mode)}
-        </button>
-      ))}
-    </fieldset>
+    <div className="inline-flex flex-wrap items-center gap-1.5">
+      <fieldset
+        className="inline-flex items-center gap-1 border-0 p-0 m-0"
+        aria-label={translate(locale, "device.activeTransport")}
+      >
+        {availableModes.map((mode) => (
+          <button
+            key={mode}
+            type="button"
+            className="webgg-btn px-2.5 py-1"
+            data-active={activeMode === mode ? "true" : "false"}
+            onClick={() => onSelectMode(mode)}
+          >
+            {labelFor(mode)}
+          </button>
+        ))}
+      </fieldset>
+      {pairButton}
+    </div>
   );
 }
 

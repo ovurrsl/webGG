@@ -18,6 +18,15 @@ import {
   type WebGGAccent,
   type WebGGThemeMode,
 } from "../primitives/Primitives.js";
+import {
+  type ApexStudioState,
+  HardwareStudio3DCanvas,
+  type MouseStudioState,
+  type NovaProStudioState,
+  type StudioCameraPreset,
+  type StudioDeskDeviceItem,
+  type StudioQualityTier,
+} from "../studio3d/index.js";
 
 export function UnsupportedBrowserView({
   locale,
@@ -98,7 +107,7 @@ export function SiblingCablePromptBanner({
       aria-label={title}
       className="webgg-glass-card webgg-cable-banner px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
     >
-      <div className="space-y-0.5 text-left">
+      <div className="space-y-0.5 text-left max-w-3xl">
         <div className="flex flex-wrap items-center gap-2 font-semibold">
           <span>{title}</span>
           <StatusPill tone="local">
@@ -106,6 +115,7 @@ export function SiblingCablePromptBanner({
           </StatusPill>
         </div>
         <p className="webgg-muted">{body}</p>
+        <p className="webgg-muted">{translate(locale, "web.troubleshootUsbHubCode10")}</p>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -239,6 +249,7 @@ export function OnboardingHero({
             {translate(locale, "web.troubleshootSummary")}
           </summary>
           <p className="webgg-muted pt-2">{translate(locale, "ggWarning.body")}</p>
+          <p className="webgg-muted">{translate(locale, "web.troubleshootUsbHubCode10")}</p>
           <pre className="p-2.5 rounded-lg border border-current/15 font-mono overflow-x-auto text-xs">
             {translate(locale, "web.troubleshootLinux")}
           </pre>
@@ -252,8 +263,10 @@ export interface BentoDeviceCardItem {
   readonly logicalId: string;
   readonly displayName: string;
   readonly family: DeviceFamilyId | null;
+  readonly firmware?: string | null | undefined;
   readonly activeMode: ConnectionMode;
   readonly availableModes: readonly ConnectionMode[];
+  readonly ungrantedSiblingMode?: ConnectionMode | null | undefined;
   readonly batteryPercent: number | null;
   readonly isCharging: boolean;
   readonly sleeping: boolean;
@@ -261,6 +274,387 @@ export interface BentoDeviceCardItem {
   readonly dirtyRam: boolean;
   readonly firstWriteConfirmed: boolean;
   readonly requiresFirstWriteConfirm?: boolean | undefined;
+  readonly isWave3ReadOnly?: boolean | undefined;
+}
+
+const QUALITY_TIERS: readonly StudioQualityTier[] = ["ultra", "balanced", "eco"];
+
+function isWave3Device(dev: Pick<BentoDeviceCardItem, "family" | "isWave3ReadOnly">): boolean {
+  return (
+    Boolean(dev.isWave3ReadOnly) ||
+    dev.family === "audio-arena-9" ||
+    dev.family === "mousemat-qck-prism"
+  );
+}
+
+function toStudioDeskDevice(dev: BentoDeviceCardItem): StudioDeskDeviceItem {
+  return {
+    logicalId: dev.logicalId,
+    displayName: dev.displayName,
+    family: dev.family,
+    activeMode: dev.activeMode,
+    batteryPercent: dev.batteryPercent,
+    isCharging: dev.isCharging,
+    sleeping: dev.sleeping,
+    isWave3ReadOnly: isWave3Device(dev),
+  };
+}
+
+function buildSiblingAriaLabel(locale: Locale, dev: BentoDeviceCardItem): string | undefined {
+  if (!dev.ungrantedSiblingMode) return undefined;
+  const pairText =
+    dev.ungrantedSiblingMode === "wired"
+      ? translate(locale, "web.pairSiblingWired")
+      : translate(locale, "web.pairSiblingWireless");
+  return `${pairText} — ${dev.displayName}`;
+}
+
+function qualityLabel(locale: Locale, tier: StudioQualityTier): string {
+  switch (tier) {
+    case "ultra":
+      return translate(locale, "web.qualityUltra");
+    case "balanced":
+      return translate(locale, "web.qualityBalanced");
+    case "eco":
+      return translate(locale, "web.qualityEco");
+  }
+}
+
+function presetLabel(locale: Locale, preset: StudioCameraPreset): string {
+  switch (preset) {
+    case "overview":
+      return translate(locale, "web.presetOverview");
+    case "xray":
+      return translate(locale, "web.presetXray");
+    case "oled":
+      return translate(locale, "web.presetOled");
+    case "underside":
+      return translate(locale, "web.presetUnderside");
+  }
+}
+
+function getAvailableCameraPresets(family: DeviceFamilyId | null): readonly StudioCameraPreset[] {
+  const presets: StudioCameraPreset[] = ["overview"];
+  if (family !== "audio-arena-9" && family !== "mousemat-qck-prism") {
+    presets.push("xray");
+  }
+  if (family === "keyboard-apex-pro-gen3" || family === "headset-nova-pro") {
+    presets.push("oled");
+  }
+  if (family === "mouse-aerox3-gen2" || family === "mouse-aerox5-wireless") {
+    presets.push("underside");
+  }
+  return presets;
+}
+
+function OverviewModeSwitcher({
+  locale,
+  overviewMode,
+  onChange,
+}: {
+  readonly locale: Locale;
+  readonly overviewMode: "desk" | "bento";
+  readonly onChange: (mode: "desk" | "bento") => void;
+}) {
+  return (
+    <fieldset
+      className="inline-flex items-center gap-1 border-0 p-0 m-0"
+      aria-label={locale === "tr" ? "Görünüm Modu" : "View Mode"}
+    >
+      <button
+        type="button"
+        className="webgg-btn px-2.5 py-1.5"
+        data-active={overviewMode === "desk" ? "true" : "false"}
+        onClick={() => onChange("desk")}
+      >
+        {translate(locale, "web.viewDesk3d")}
+      </button>
+      <button
+        type="button"
+        className="webgg-btn px-2.5 py-1.5"
+        data-active={overviewMode === "bento" ? "true" : "false"}
+        onClick={() => onChange("bento")}
+      >
+        {translate(locale, "web.viewBento")}
+      </button>
+    </fieldset>
+  );
+}
+
+function StudioQualityPills({
+  locale,
+  quality,
+  onChange,
+}: {
+  readonly locale: Locale;
+  readonly quality: StudioQualityTier;
+  readonly onChange: (quality: StudioQualityTier) => void;
+}) {
+  return (
+    <fieldset
+      className="inline-flex items-center gap-1 border-0 p-0 m-0"
+      aria-label={locale === "tr" ? "3B Kalite" : "3D Quality"}
+    >
+      {QUALITY_TIERS.map((tier) => (
+        <button
+          key={tier}
+          type="button"
+          className="webgg-btn px-2 py-1"
+          data-active={quality === tier ? "true" : "false"}
+          onClick={() => onChange(tier)}
+        >
+          {qualityLabel(locale, tier)}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
+function DeviceStatusAndBatteryBlock({
+  locale,
+  dev,
+}: {
+  readonly locale: Locale;
+  readonly dev: BentoDeviceCardItem;
+}) {
+  const lowBat = isLowBatteryWarning(dev.batteryPercent, dev.isCharging);
+  const wave3 = isWave3Device(dev);
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <h2 className="text-base font-bold">{dev.displayName}</h2>
+          {dev.firmware && <div className="text-xs webgg-muted font-mono">FW {dev.firmware}</div>}
+        </div>
+        {dev.sleeping ? (
+          <StatusPill tone="warn">
+            {translate(locale, "web.sleepQueueBadge", { count: dev.queuedCount })}
+          </StatusPill>
+        ) : lowBat ? (
+          <StatusPill tone="danger">%{dev.batteryPercent} !</StatusPill>
+        ) : (
+          <StatusPill tone="ok">
+            {dev.batteryPercent !== null
+              ? `%${dev.batteryPercent}${dev.isCharging ? " ⚡" : ""}`
+              : dev.isCharging
+                ? `${translate(locale, "web.chargingLabel")} ⚡`
+                : "HID OK"}
+          </StatusPill>
+        )}
+      </div>
+
+      {lowBat && (
+        <p className="text-xs font-semibold" role="alert">
+          {translate(locale, "web.lowBatteryAlert")}
+        </p>
+      )}
+
+      <div className="flex flex-wrap gap-1.5">
+        {dev.dirtyRam && <StatusPill tone="warn">RAM Uncommitted</StatusPill>}
+        {wave3 && <StatusPill tone="warn">{translate(locale, "web.wave3PreviewBadge")}</StatusPill>}
+        {(dev.family === "mouse-aerox3-gen2" || dev.family === "mouse-aerox5-wireless") &&
+          (dev.requiresFirstWriteConfirm === false ? (
+            <StatusPill tone="ok">{translate(locale, "web.hardwareReadBadge")}</StatusPill>
+          ) : (
+            <StatusPill tone={dev.firstWriteConfirmed ? "local" : "warn"}>
+              {dev.firstWriteConfirmed
+                ? translate(locale, "web.localShadowBadge")
+                : translate(locale, "web.needsConfirmBadge")}
+            </StatusPill>
+          ))}
+      </div>
+    </div>
+  );
+}
+
+export interface DeskStageOverviewProps {
+  readonly locale: Locale;
+  readonly theme: WebGGThemeMode;
+  readonly accent: WebGGAccent;
+  readonly devices: readonly BentoDeviceCardItem[];
+  readonly overviewMode?: "desk" | "bento" | undefined;
+  readonly quality?: StudioQualityTier | undefined;
+  readonly apexState?: ApexStudioState | undefined;
+  readonly mouseState?: MouseStudioState | undefined;
+  readonly novaProState?: NovaProStudioState | undefined;
+  readonly glbOverrideUrls?: Readonly<Partial<Record<DeviceFamilyId, string>>> | undefined;
+  readonly pendingSiblingPrompt?: PendingSiblingBannerPayload | null | undefined;
+  readonly onAuthorizeSibling?: (() => void) | undefined;
+  readonly onDismissSibling?: (() => void) | undefined;
+  readonly onOverviewModeChange?: ((mode: "desk" | "bento") => void) | undefined;
+  readonly onQualityChange?: ((quality: StudioQualityTier) => void) | undefined;
+  readonly onLocaleChange: (locale: Locale) => void;
+  readonly onThemeChange: (theme: WebGGThemeMode) => void;
+  readonly onAccentChange: (accent: WebGGAccent) => void;
+  readonly onConnectPrimary: () => void;
+  readonly onScanGranted: () => void;
+  readonly onSelectTransportMode: (logicalId: string, mode: ConnectionMode) => void;
+  readonly onPairSibling?: ((logicalId: string) => void) | undefined;
+  readonly onOpenFocus: (logicalId: string) => void;
+  readonly onOpenDrawer: () => void;
+  readonly onFlushQueue: (logicalId: string) => void;
+}
+
+export function DeskStageOverview({
+  locale,
+  theme,
+  accent,
+  devices,
+  overviewMode = "desk",
+  quality = "balanced",
+  apexState,
+  mouseState,
+  novaProState,
+  glbOverrideUrls,
+  pendingSiblingPrompt,
+  onAuthorizeSibling,
+  onDismissSibling,
+  onOverviewModeChange,
+  onQualityChange,
+  onLocaleChange,
+  onThemeChange,
+  onAccentChange,
+  onConnectPrimary,
+  onScanGranted,
+  onSelectTransportMode,
+  onPairSibling,
+  onOpenFocus,
+  onOpenDrawer,
+  onFlushQueue,
+}: DeskStageOverviewProps) {
+  const deskDevices = devices.map(toStudioDeskDevice);
+  const hasWave3 = devices.some(isWave3Device);
+
+  return (
+    <div className="space-y-4">
+      <header className="webgg-glass-card px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="font-bold text-sm">{translate(locale, "web.brandTitle")}</div>
+          <div className="text-xs webgg-muted">
+            {translate(locale, "device.connectedCount", { count: devices.length })}
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {onOverviewModeChange && (
+            <OverviewModeSwitcher
+              locale={locale}
+              overviewMode={overviewMode}
+              onChange={onOverviewModeChange}
+            />
+          )}
+          {onQualityChange && (
+            <StudioQualityPills locale={locale} quality={quality} onChange={onQualityChange} />
+          )}
+          <button type="button" className="webgg-btn px-3 py-1.5" onClick={onConnectPrimary}>
+            {translate(locale, "web.connectPrimary")}
+          </button>
+          <button type="button" className="webgg-btn px-3 py-1.5" onClick={onScanGranted}>
+            {translate(locale, "web.scanGranted")}
+          </button>
+          <button type="button" className="webgg-btn px-3 py-1.5" onClick={onOpenDrawer}>
+            {translate(locale, "web.drawerToggle")}
+          </button>
+          <ThemeAndLocaleToolbar
+            locale={locale}
+            theme={theme}
+            accent={accent}
+            onLocaleChange={onLocaleChange}
+            onThemeChange={onThemeChange}
+            onAccentChange={onAccentChange}
+          />
+        </div>
+      </header>
+
+      {pendingSiblingPrompt && (
+        <SiblingCablePromptBanner
+          locale={locale}
+          deviceName={pendingSiblingPrompt.displayName}
+          siblingMode={pendingSiblingPrompt.siblingMode}
+          siblingPid={pendingSiblingPrompt.siblingPid}
+          onAuthorize={onAuthorizeSibling ?? (() => undefined)}
+          onDismiss={onDismissSibling ?? (() => undefined)}
+        />
+      )}
+
+      <div className="relative">
+        <HardwareStudio3DCanvas
+          locale={locale}
+          theme={theme}
+          accent={accent}
+          mode="desk"
+          quality={quality}
+          deskDevices={deskDevices}
+          apexState={apexState}
+          mouseState={mouseState}
+          novaProState={novaProState}
+          glbOverrideUrls={glbOverrideUrls}
+          onFocusDevice={onOpenFocus}
+          className="webgg-3d-studio-desk"
+        />
+
+        <div className="webgg-3d-hud-top text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusPill tone="local">{translate(locale, "web.viewDesk3d")}</StatusPill>
+            {hasWave3 && (
+              <StatusPill tone="warn">{translate(locale, "web.wave3PreviewBadge")}</StatusPill>
+            )}
+          </div>
+          <StatusPill tone="neutral">{qualityLabel(locale, quality)}</StatusPill>
+        </div>
+
+        <div className="webgg-3d-hud-bottom text-xs">
+          <span className="webgg-muted">
+            {locale === "tr"
+              ? "Sürükle: Döndür · Shift+Sürükle: Kaydır · Cihaza Tıkla: Odak Stüdyosu"
+              : "Drag: Orbit · Shift+Drag: Pan · Click Device: Focus Studio"}
+          </span>
+        </div>
+      </div>
+
+      <section className="webgg-3d-dock space-y-3" aria-label={translate(locale, "web.bentoTitle")}>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          {devices.map((dev) => (
+            <GlassCard key={dev.logicalId} className="flex flex-col justify-between space-y-3">
+              <DeviceStatusAndBatteryBlock locale={locale} dev={dev} />
+
+              <div className="space-y-3 pt-2 border-t border-current/10">
+                <TransportSwitchPill
+                  locale={locale}
+                  activeMode={dev.activeMode}
+                  availableModes={dev.availableModes}
+                  ungrantedSiblingMode={dev.ungrantedSiblingMode}
+                  siblingAriaLabel={buildSiblingAriaLabel(locale, dev)}
+                  onSelectMode={(mode) => onSelectTransportMode(dev.logicalId, mode)}
+                  onPairSibling={onPairSibling ? () => onPairSibling(dev.logicalId) : undefined}
+                />
+
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    className="webgg-btn flex-1 py-2"
+                    data-variant="primary"
+                    onClick={() => onOpenFocus(dev.logicalId)}
+                  >
+                    {translate(locale, "web.openFocus")}
+                  </button>
+                  {dev.queuedCount > 0 && (
+                    <button
+                      type="button"
+                      className="webgg-btn px-3 py-2"
+                      onClick={() => onFlushQueue(dev.logicalId)}
+                    >
+                      {translate(locale, "web.flushQueue")}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </GlassCard>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
 }
 
 export function BentoOverviewGrid({
@@ -268,15 +662,20 @@ export function BentoOverviewGrid({
   theme,
   accent,
   devices,
+  overviewMode = "bento",
+  quality = "balanced",
   pendingSiblingPrompt,
   onAuthorizeSibling,
   onDismissSibling,
+  onOverviewModeChange,
+  onQualityChange,
   onLocaleChange,
   onThemeChange,
   onAccentChange,
   onConnectPrimary,
   onScanGranted,
   onSelectTransportMode,
+  onPairSibling,
   onOpenFocus,
   onOpenDrawer,
   onFlushQueue,
@@ -285,15 +684,20 @@ export function BentoOverviewGrid({
   readonly theme: WebGGThemeMode;
   readonly accent: WebGGAccent;
   readonly devices: readonly BentoDeviceCardItem[];
+  readonly overviewMode?: "desk" | "bento" | undefined;
+  readonly quality?: StudioQualityTier | undefined;
   readonly pendingSiblingPrompt?: PendingSiblingBannerPayload | null | undefined;
   readonly onAuthorizeSibling?: (() => void) | undefined;
   readonly onDismissSibling?: (() => void) | undefined;
+  readonly onOverviewModeChange?: ((mode: "desk" | "bento") => void) | undefined;
+  readonly onQualityChange?: ((quality: StudioQualityTier) => void) | undefined;
   readonly onLocaleChange: (locale: Locale) => void;
   readonly onThemeChange: (theme: WebGGThemeMode) => void;
   readonly onAccentChange: (accent: WebGGAccent) => void;
   readonly onConnectPrimary: () => void;
   readonly onScanGranted: () => void;
   readonly onSelectTransportMode: (logicalId: string, mode: ConnectionMode) => void;
+  readonly onPairSibling?: ((logicalId: string) => void) | undefined;
   readonly onOpenFocus: (logicalId: string) => void;
   readonly onOpenDrawer: () => void;
   readonly onFlushQueue: (logicalId: string) => void;
@@ -308,6 +712,16 @@ export function BentoOverviewGrid({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {onOverviewModeChange && (
+            <OverviewModeSwitcher
+              locale={locale}
+              overviewMode={overviewMode}
+              onChange={onOverviewModeChange}
+            />
+          )}
+          {onQualityChange && (
+            <StudioQualityPills locale={locale} quality={quality} onChange={onQualityChange} />
+          )}
           <button type="button" className="webgg-btn px-3 py-1.5" onClick={onConnectPrimary}>
             {translate(locale, "web.connectPrimary")}
           </button>
@@ -340,84 +754,43 @@ export function BentoOverviewGrid({
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {devices.map((dev) => {
-          const lowBat = isLowBatteryWarning(dev.batteryPercent, dev.isCharging);
-          return (
-            <GlassCard key={dev.logicalId} className="flex flex-col justify-between space-y-4">
-              <div className="space-y-2">
-                <div className="flex items-start justify-between gap-2">
-                  <h2 className="text-base font-bold">{dev.displayName}</h2>
-                  {dev.sleeping ? (
-                    <StatusPill tone="warn">
-                      {translate(locale, "web.sleepQueueBadge", { count: dev.queuedCount })}
-                    </StatusPill>
-                  ) : lowBat ? (
-                    <StatusPill tone="danger">%{dev.batteryPercent} !</StatusPill>
-                  ) : (
-                    <StatusPill tone="ok">
-                      {dev.batteryPercent !== null
-                        ? `%${dev.batteryPercent}${dev.isCharging ? " ⚡" : ""}`
-                        : dev.isCharging
-                          ? `${translate(locale, "web.chargingLabel")} ⚡`
-                          : "HID OK"}
-                    </StatusPill>
-                  )}
-                </div>
+        {devices.map((dev) => (
+          <GlassCard key={dev.logicalId} className="flex flex-col justify-between space-y-4">
+            <DeviceStatusAndBatteryBlock locale={locale} dev={dev} />
 
-                {lowBat && (
-                  <p className="text-xs font-semibold" role="alert">
-                    {translate(locale, "web.lowBatteryAlert")}
-                  </p>
-                )}
+            <div className="space-y-3 pt-2 border-t border-current/10">
+              <TransportSwitchPill
+                locale={locale}
+                activeMode={dev.activeMode}
+                availableModes={dev.availableModes}
+                ungrantedSiblingMode={dev.ungrantedSiblingMode}
+                siblingAriaLabel={buildSiblingAriaLabel(locale, dev)}
+                onSelectMode={(mode) => onSelectTransportMode(dev.logicalId, mode)}
+                onPairSibling={onPairSibling ? () => onPairSibling(dev.logicalId) : undefined}
+              />
 
-                <div className="flex flex-wrap gap-1.5">
-                  {dev.dirtyRam && <StatusPill tone="warn">RAM Uncommitted</StatusPill>}
-                  {(dev.family === "mouse-aerox3-gen2" || dev.family === "mouse-aerox5-wireless") &&
-                    (dev.requiresFirstWriteConfirm === false ? (
-                      <StatusPill tone="ok">
-                        {translate(locale, "web.hardwareReadBadge")}
-                      </StatusPill>
-                    ) : (
-                      <StatusPill tone={dev.firstWriteConfirmed ? "local" : "warn"}>
-                        {dev.firstWriteConfirmed
-                          ? translate(locale, "web.localShadowBadge")
-                          : translate(locale, "web.needsConfirmBadge")}
-                      </StatusPill>
-                    ))}
-                </div>
-              </div>
-
-              <div className="space-y-3 pt-2 border-t border-current/10">
-                <TransportSwitchPill
-                  locale={locale}
-                  activeMode={dev.activeMode}
-                  availableModes={dev.availableModes}
-                  onSelectMode={(mode) => onSelectTransportMode(dev.logicalId, mode)}
-                />
-
-                <div className="flex gap-2">
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  className="webgg-btn flex-1 py-2"
+                  data-variant="primary"
+                  onClick={() => onOpenFocus(dev.logicalId)}
+                >
+                  {translate(locale, "web.openFocus")}
+                </button>
+                {dev.queuedCount > 0 && (
                   <button
                     type="button"
-                    className="webgg-btn flex-1 py-2"
-                    data-variant="primary"
-                    onClick={() => onOpenFocus(dev.logicalId)}
+                    className="webgg-btn px-3 py-2"
+                    onClick={() => onFlushQueue(dev.logicalId)}
                   >
-                    {translate(locale, "web.openFocus")}
+                    {translate(locale, "web.flushQueue")}
                   </button>
-                  {dev.queuedCount > 0 && (
-                    <button
-                      type="button"
-                      className="webgg-btn px-3 py-2"
-                      onClick={() => onFlushQueue(dev.logicalId)}
-                    >
-                      {translate(locale, "web.flushQueue")}
-                    </button>
-                  )}
-                </div>
+                )}
               </div>
-            </GlassCard>
-          );
-        })}
+            </div>
+          </GlassCard>
+        ))}
       </div>
     </div>
   );
@@ -431,14 +804,23 @@ export function DeviceFocusLayout({
   dirtyRam,
   activeSlot,
   canUndo,
+  studioQuality,
+  cameraPreset,
+  apexState,
+  mouseState,
+  novaProState,
+  glbOverrideUrls,
   pendingSiblingPrompt,
   onAuthorizeSibling,
   onDismissSibling,
+  onQualityChange,
+  onCameraPresetChange,
   onLocaleChange,
   onThemeChange,
   onAccentChange,
   onBackToBento,
   onSelectTransportMode,
+  onPairSibling,
   onOpenDrawer,
   onUndo,
   onRevertRam,
@@ -453,14 +835,23 @@ export function DeviceFocusLayout({
   readonly dirtyRam: boolean;
   readonly activeSlot: number;
   readonly canUndo: boolean;
+  readonly studioQuality?: StudioQualityTier | undefined;
+  readonly cameraPreset?: StudioCameraPreset | undefined;
+  readonly apexState?: ApexStudioState | undefined;
+  readonly mouseState?: MouseStudioState | undefined;
+  readonly novaProState?: NovaProStudioState | undefined;
+  readonly glbOverrideUrls?: Readonly<Partial<Record<DeviceFamilyId, string>>> | undefined;
   readonly pendingSiblingPrompt?: PendingSiblingBannerPayload | null | undefined;
   readonly onAuthorizeSibling?: (() => void) | undefined;
   readonly onDismissSibling?: (() => void) | undefined;
+  readonly onQualityChange?: ((quality: StudioQualityTier) => void) | undefined;
+  readonly onCameraPresetChange?: ((preset: StudioCameraPreset) => void) | undefined;
   readonly onLocaleChange: (locale: Locale) => void;
   readonly onThemeChange: (theme: WebGGThemeMode) => void;
   readonly onAccentChange: (accent: WebGGAccent) => void;
   readonly onBackToBento: () => void;
   readonly onSelectTransportMode: (mode: ConnectionMode) => void;
+  readonly onPairSibling?: (() => void) | undefined;
   readonly onOpenDrawer: () => void;
   readonly onUndo?: (() => void) | undefined;
   readonly onRevertRam: () => void;
@@ -468,7 +859,17 @@ export function DeviceFocusLayout({
   readonly onFlushQueue: () => void;
   readonly children: ReactNode;
 }) {
+  const [fallbackQuality, setFallbackQuality] = useState<StudioQualityTier>("balanced");
+  const [fallbackPreset, setFallbackPreset] = useState<StudioCameraPreset>("overview");
+
+  const activeQuality = studioQuality ?? fallbackQuality;
+  const activePreset = cameraPreset ?? fallbackPreset;
+  const handleQualityChange = onQualityChange ?? setFallbackQuality;
+  const handlePresetChange = onCameraPresetChange ?? setFallbackPreset;
+
   const lowBat = isLowBatteryWarning(device.batteryPercent, device.isCharging);
+  const wave3 = isWave3Device(device);
+  const availablePresets = getAvailableCameraPresets(device.family);
 
   return (
     <div className="space-y-4">
@@ -482,7 +883,10 @@ export function DeviceFocusLayout({
             locale={locale}
             activeMode={device.activeMode}
             availableModes={device.availableModes}
+            ungrantedSiblingMode={device.ungrantedSiblingMode}
+            siblingAriaLabel={buildSiblingAriaLabel(locale, device)}
             onSelectMode={onSelectTransportMode}
+            onPairSibling={onPairSibling}
           />
           {device.sleeping ? (
             <StatusPill tone="warn">
@@ -542,6 +946,65 @@ export function DeviceFocusLayout({
         onRevert={onRevertRam}
         onCommitFlash={onCommitFlash}
       />
+
+      <div className="relative">
+        <HardwareStudio3DCanvas
+          locale={locale}
+          theme={theme}
+          accent={accent}
+          mode="focus"
+          quality={activeQuality}
+          cameraPreset={activePreset}
+          focusedDevice={toStudioDeskDevice(device)}
+          apexState={apexState}
+          mouseState={mouseState}
+          novaProState={novaProState}
+          glbOverrideUrls={glbOverrideUrls}
+          onCameraPresetChange={handlePresetChange}
+          className="webgg-3d-studio-hero"
+        />
+
+        <div className="webgg-3d-hud-top text-xs">
+          <fieldset
+            className="inline-flex flex-wrap items-center gap-1 border-0 p-0 m-0"
+            aria-label={locale === "tr" ? "Kamera Açıları" : "Camera Presets"}
+          >
+            {availablePresets.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                className="webgg-btn px-2.5 py-1"
+                data-active={activePreset === preset ? "true" : "false"}
+                onClick={() => handlePresetChange(preset)}
+              >
+                {presetLabel(locale, preset)}
+              </button>
+            ))}
+          </fieldset>
+
+          <StudioQualityPills
+            locale={locale}
+            quality={activeQuality}
+            onChange={handleQualityChange}
+          />
+        </div>
+
+        <div className="webgg-3d-hud-bottom text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            {wave3 ? (
+              <StatusPill tone="warn">{translate(locale, "web.wave3PreviewBadge")}</StatusPill>
+            ) : (
+              <StatusPill tone="local">{presetLabel(locale, activePreset)}</StatusPill>
+            )}
+            {device.firmware && <span className="webgg-muted font-mono">FW {device.firmware}</span>}
+          </div>
+          <span className="webgg-muted">
+            {locale === "tr"
+              ? "Sürükle: Döndür · Tekerlek: Yakınlaştır · Klavye: Ok Tuşları / 0"
+              : "Drag: Orbit · Wheel: Zoom · Keys: Arrows / 0"}
+          </span>
+        </div>
+      </div>
 
       {children}
     </div>

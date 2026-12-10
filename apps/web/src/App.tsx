@@ -1,13 +1,18 @@
 import { isWebHidSupported } from "@webgg/transport";
 import {
   ApexAnalogAndOledPanel,
+  type ApexStudioState,
   AuditDiffUndoDrawer,
   BentoOverviewGrid,
+  DeskStageOverview,
   DeviceFocusLayout,
   MouseControlPanel,
+  type MouseStudioState,
   NovaProControlPanel,
+  type NovaProStudioState,
   OnboardingHero,
   UnsupportedBrowserView,
+  Wave3StudioPreviewPanel,
   WebGGStage,
 } from "@webgg/ui";
 import { useEffect } from "react";
@@ -120,10 +125,55 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
             onSetGainMode={(g) => void store.setNovaGainMode(g)}
           />
         );
+      case "audio-arena-9":
+      case "mousemat-qck-prism":
+        return (
+          <Wave3StudioPreviewPanel
+            locale={store.locale}
+            family={focusedDevice.family}
+            displayName={focusedDevice.displayName}
+            activeMode={focusedDevice.activeMode}
+            firmware={store.activeFirmware}
+          />
+        );
       default:
         return null;
     }
   };
+
+  const activeApexKey = store.decodedKeys[16] ?? store.decodedKeys[0];
+  const focusedApexState: ApexStudioState | undefined =
+    focusedDevice?.family === "keyboard-apex-pro-gen3"
+      ? {
+          selectedKeyIds: store.selectedKeyIds,
+          keyStates: store.decodedKeys,
+          currentActuationTenthsMm: activeApexKey?.actuationTenthsMm ?? 20,
+          currentRtEnabled: activeApexKey?.rtEnabled ?? false,
+          currentRtTenthsMm: activeApexKey?.rtTenthsMm ?? 2,
+          currentProtectionEnabled: activeApexKey?.protectionEnabled ?? true,
+          oledBitmap640: store.oledBitmap640,
+          onSelectKeys: store.setSelectedKeys,
+        }
+      : undefined;
+
+  const focusedMouseState: MouseStudioState | undefined =
+    focusedDevice?.family === "mouse-aerox3-gen2" ||
+    focusedDevice?.family === "mouse-aerox5-wireless"
+      ? {
+          dpiStages: store.activeShadow?.dpiStages,
+          activeDpiIndex: store.activeShadow?.activeDpiIndex,
+          rgbZones: [
+            store.activeShadow?.rgbZones[0] ?? { r: 255, g: 107, b: 43 },
+            store.activeShadow?.rgbZones[1] ?? { r: 34, g: 211, b: 238 },
+            store.activeShadow?.rgbZones[2] ?? { r: 255, g: 107, b: 43 },
+          ],
+          batteryPercent: store.activeBattery?.percent ?? null,
+          isCharging: store.activeBattery?.isCharging ?? false,
+        }
+      : undefined;
+
+  const focusedNovaProState: NovaProStudioState | undefined =
+    focusedDevice?.family === "headset-nova-pro" ? { status: store.activeNovaStatus } : undefined;
 
   return (
     <WebGGStage theme={store.theme} accent={store.accent}>
@@ -152,14 +202,22 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
           dirtyRam={store.dirtyRam}
           activeSlot={store.activeSlot}
           canUndo={store.canUndo}
+          studioQuality={store.studioQuality}
+          cameraPreset={store.cameraPreset}
+          apexState={focusedApexState}
+          mouseState={focusedMouseState}
+          novaProState={focusedNovaProState}
           pendingSiblingPrompt={store.pendingSiblingPrompt}
           onAuthorizeSibling={() => void store.authorizeSiblingPid()}
           onDismissSibling={store.dismissSiblingPrompt}
+          onQualityChange={store.setStudioQuality}
+          onCameraPresetChange={store.setCameraPreset}
           onLocaleChange={store.setLocale}
           onThemeChange={store.setTheme}
           onAccentChange={store.setAccent}
           onBackToBento={store.closeFocus}
           onSelectTransportMode={(m) => void store.selectTransportMode(focusedDevice.logicalId, m)}
+          onPairSibling={() => void store.authorizeSiblingForLogicalDevice(focusedDevice.logicalId)}
           onOpenDrawer={() => void store.openDrawer(!store.drawerOpen)}
           onUndo={() => void store.undoTimeline()}
           onRevertRam={() => void store.revertApexRam()}
@@ -184,24 +242,58 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
         </DeviceFocusLayout>
       ) : (
         <div className="space-y-4">
-          <BentoOverviewGrid
-            locale={store.locale}
-            theme={store.theme}
-            accent={store.accent}
-            devices={store.devices}
-            pendingSiblingPrompt={store.pendingSiblingPrompt}
-            onAuthorizeSibling={() => void store.authorizeSiblingPid()}
-            onDismissSibling={store.dismissSiblingPrompt}
-            onLocaleChange={store.setLocale}
-            onThemeChange={store.setTheme}
-            onAccentChange={store.setAccent}
-            onConnectPrimary={() => void store.connectControlDevices()}
-            onScanGranted={() => void store.scanGrantedDevices()}
-            onSelectTransportMode={(id, mode) => void store.selectTransportMode(id, mode)}
-            onOpenFocus={(id) => void store.openFocus(id)}
-            onOpenDrawer={() => void store.openDrawer(!store.drawerOpen)}
-            onFlushQueue={(id) => void store.flushSleepQueue(id)}
-          />
+          {store.overviewMode === "desk" ? (
+            <DeskStageOverview
+              locale={store.locale}
+              theme={store.theme}
+              accent={store.accent}
+              devices={store.devices}
+              overviewMode={store.overviewMode}
+              quality={store.studioQuality}
+              apexState={store.deskApexState}
+              mouseState={store.deskMouseState}
+              novaProState={store.deskNovaProState}
+              pendingSiblingPrompt={store.pendingSiblingPrompt}
+              onAuthorizeSibling={() => void store.authorizeSiblingPid()}
+              onDismissSibling={store.dismissSiblingPrompt}
+              onOverviewModeChange={store.setOverviewMode}
+              onQualityChange={store.setStudioQuality}
+              onLocaleChange={store.setLocale}
+              onThemeChange={store.setTheme}
+              onAccentChange={store.setAccent}
+              onConnectPrimary={() => void store.connectControlDevices()}
+              onScanGranted={() => void store.scanGrantedDevices()}
+              onSelectTransportMode={(id, mode) => void store.selectTransportMode(id, mode)}
+              onPairSibling={(id) => void store.authorizeSiblingForLogicalDevice(id)}
+              onOpenFocus={(id) => void store.openFocus(id)}
+              onOpenDrawer={() => void store.openDrawer(!store.drawerOpen)}
+              onFlushQueue={(id) => void store.flushSleepQueue(id)}
+            />
+          ) : (
+            <BentoOverviewGrid
+              locale={store.locale}
+              theme={store.theme}
+              accent={store.accent}
+              devices={store.devices}
+              overviewMode={store.overviewMode}
+              quality={store.studioQuality}
+              pendingSiblingPrompt={store.pendingSiblingPrompt}
+              onAuthorizeSibling={() => void store.authorizeSiblingPid()}
+              onDismissSibling={store.dismissSiblingPrompt}
+              onOverviewModeChange={store.setOverviewMode}
+              onQualityChange={store.setStudioQuality}
+              onLocaleChange={store.setLocale}
+              onThemeChange={store.setTheme}
+              onAccentChange={store.setAccent}
+              onConnectPrimary={() => void store.connectControlDevices()}
+              onScanGranted={() => void store.scanGrantedDevices()}
+              onSelectTransportMode={(id, mode) => void store.selectTransportMode(id, mode)}
+              onPairSibling={(id) => void store.authorizeSiblingForLogicalDevice(id)}
+              onOpenFocus={(id) => void store.openFocus(id)}
+              onOpenDrawer={() => void store.openDrawer(!store.drawerOpen)}
+              onFlushQueue={(id) => void store.flushSleepQueue(id)}
+            />
+          )}
           <AuditDiffUndoDrawer
             locale={store.locale}
             open={store.drawerOpen}

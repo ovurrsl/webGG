@@ -243,8 +243,8 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
       await useWebStore.getState().attachCustomTransport(aeroxMock);
     });
 
-    // Bento shows both cards + low battery alert on Aerox 3 (14%) + Donanımdan okundu badge
-    expect(screen.getByText(/Apex Pro TKL Wireless Gen 3/i)).toBeTruthy();
+    // Desk / Bento shows both cards + low battery alert on Aerox 3 (14%) + Donanımdan okundu badge
+    expect(screen.getAllByText(/Apex Pro TKL Wireless Gen 3/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/Düşük Pil Uyarısı/i)).toBeTruthy();
     expect(screen.getByText(/Donanımdan okundu/i)).toBeTruthy();
 
@@ -630,5 +630,134 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
     expect(screen.getByRole("button", { name: /#2 · 1600/i }).getAttribute("data-active")).toBe(
       "true",
     );
+  });
+
+  it("handles sleeping Aerox 3 dongle without hanging (battery-first skip), 1-click + USB-C pairing, 3D Desk/Bento/Quality/Preset HUD, and Wave 3 read-only preview", async () => {
+    const hidListeners = new Map<string, Set<(e: HIDConnectionEvent) => void>>();
+    let grantedDevices: HIDDevice[] = [];
+    let pendingRequestDevices: HIDDevice[] = [];
+    const aeroxSleepQueries: number[] = [];
+
+    const aeroxSleepingDongle = createFakeHidDevice({
+      productId: 0x1890,
+      productName: "Aerox 3 Wireless Gen 2",
+      onOutput: (payload, emit) => {
+        const op = payload[0] ?? 0;
+        aeroxSleepQueries.push(op);
+        // Only reply to 0xD2 (battery) with wireless sleep NACK [0x40, 0xFF]!
+        // Do NOT reply to 0xD0/0xED/0xEB/0xEA — proves they are skipped instead of hanging 1500ms each!
+        if (op === 0xd2) {
+          emit(0x00, new Uint8Array([0x40, 0xff]));
+        }
+      },
+    });
+
+    const aeroxWired = createFakeHidDevice({
+      productId: 0x1892,
+      productName: "Aerox 3 Wired Gen 2",
+      onOutput: (payload, emit) => {
+        const op = payload[0] ?? 0;
+        if (op === 0x90) emit(0x00, new Uint8Array([0x90, 0x31, 0x2e, 0x32]));
+        else if (op === 0x92) emit(0x00, new Uint8Array([0x92, 0x01, 70]));
+        else if (op === 0xad)
+          emit(
+            0x00,
+            encodeAerox3DpiReply(
+              0xad,
+              [
+                { x: 800, y: 800, lod: 0 },
+                { x: 1600, y: 1600, lod: 0 },
+              ],
+              0,
+            ),
+          );
+        else if (op === 0xab) emit(0x00, new Uint8Array([0xab, 0x00, 0x02]));
+        else if (op === 0xaa) emit(0x00, new Uint8Array([0xaa]));
+      },
+    });
+
+    const arena9 = createFakeHidDevice({
+      productId: 0x1a05,
+      productName: "SteelSeries Arena 9",
+      onOutput: () => undefined,
+    });
+
+    const qckPrism = createFakeHidDevice({
+      productId: 0x150d,
+      productName: "SteelSeries QcK Prism Cloth XL",
+      onOutput: () => undefined,
+    });
+
+    grantedDevices = [aeroxSleepingDongle, arena9, qckPrism];
+
+    const fakeNavigatorHid = {
+      getDevices: vi.fn(async () => grantedDevices),
+      requestDevice: vi.fn(async () => pendingRequestDevices),
+      addEventListener: (type: string, fn: (e: HIDConnectionEvent) => void) => {
+        let set = hidListeners.get(type);
+        if (!set) {
+          set = new Set();
+          hidListeners.set(type, set);
+        }
+        set.add(fn);
+      },
+      removeEventListener: (type: string, fn: (e: HIDConnectionEvent) => void) => {
+        hidListeners.get(type)?.delete(fn);
+      },
+    };
+
+    Object.defineProperty(Navigator.prototype, "hid", {
+      get: () => fakeNavigatorHid,
+      configurable: true,
+    });
+
+    const t0 = performance.now();
+    render(<App />);
+    await waitFor(() => expect(screen.getByText(/3 mantıksal cihaz bağlı/i)).toBeTruthy());
+    const elapsedMs = performance.now() - t0;
+    expect(elapsedMs).toBeLessThan(700);
+    expect(aeroxSleepQueries).toEqual([0xd2]);
+    expect(useWebStore.getState().pendingSiblingPrompt?.triggerReason).toBe("radioSleeping");
+    expect(useWebStore.getState().pendingSiblingPrompt?.siblingPid).toBe(0x1892);
+
+    // 3D Desk Stage -> Bento Grid -> back to 3D Desk Stage
+    expect(screen.getByTestId("webgg-studio-3d").getAttribute("data-mode")).toBe("desk");
+    fireEvent.click(screen.getByRole("button", { name: /Bento Izgara/i }));
+    expect(useWebStore.getState().overviewMode).toBe("bento");
+    fireEvent.click(screen.getByRole("button", { name: /3B Masa Stüdyosu/i }));
+    expect(useWebStore.getState().overviewMode).toBe("desk");
+
+    // Quality switching in Desk Stage
+    fireEvent.click(screen.getByRole("button", { name: /^Ultra$/i }));
+    expect(screen.getByTestId("webgg-studio-3d").getAttribute("data-quality")).toBe("ultra");
+
+    // 1-click + USB-C sibling pairing from TransportSwitchPill
+    pendingRequestDevices = [aeroxWired];
+    grantedDevices = [aeroxSleepingDongle, aeroxWired, arena9, qckPrism];
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /\+ USB-C — Aerox 3/i }));
+    });
+    await waitFor(() => expect(screen.getByText(/%70 ⚡/i)).toBeTruthy());
+
+    // Focus Aerox 3 -> RGB & Alt Sensör preset
+    const openBtns = screen.getAllByRole("button", { name: /Düzenle/i });
+    const firstBtn = openBtns[0];
+    if (!firstBtn) throw new Error("Missing first Düzenle button");
+    await act(async () => {
+      fireEvent.click(firstBtn);
+    });
+    fireEvent.click(screen.getByRole("button", { name: /RGB & Alt Sensör/i }));
+    expect(screen.getByTestId("webgg-studio-3d").getAttribute("data-preset")).toBe("underside");
+
+    // Back to Desk -> Focus Arena 9 Wave 3 Read-Only 3D Preview
+    fireEvent.click(screen.getByRole("button", { name: /Tüm Cihazlar/i }));
+    const nextOpenBtns = screen.getAllByRole("button", { name: /Düzenle/i });
+    const arenaBtn = nextOpenBtns[1];
+    if (!arenaBtn) throw new Error("Missing Arena 9 Düzenle button");
+    await act(async () => {
+      fireEvent.click(arenaBtn);
+    });
+    expect(screen.getAllByText(/WAVE3_WRITE_LOCKED/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/Wave 3 Salt Okunur 3B Önizleme/i).length).toBeGreaterThanOrEqual(1);
   });
 });
