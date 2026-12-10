@@ -20,6 +20,11 @@ All agents operating in the `webGG` monorepo MUST follow these mandatory archite
   - NEVER use inline `style={{ ... }}` attributes in React/JSX components (use Tailwind CSS classes, CSS custom properties in stylesheets, or CSS classes instead).
   - NEVER use `eval()`, `new Function()`, string-based `setTimeout`/`setInterval`, `innerHTML`, or `dangerouslySetInnerHTML`.
 - **WebHID Scope:** `Permissions-Policy: hid=(self), usb=(), camera=(), microphone=(), geolocation=()`. Never bundle external analytics, CDNs, or telemetry SDKs.
+- **Heavy 3D Studio WebGL & CSP Rules:**
+  - Use ONLY `three@^0.187.0` (`MIT`) and `three/addons/*` (`EffectComposer`, `RenderPass`, `SAOPass`, `UnrealBloomPass`, `OutputPass`, `RoomEnvironment`, `RoundedBoxGeometry`, `GLTFLoader`). NEVER install or import `postprocessing` (`Zlib`), `@react-three/drei` (CDN HDRI/fonts), `@react-three/fiber` (inline styles), or `OrbitControls` (`domElement.style.touchAction`).
+  - ALWAYS call `renderer.setSize(w, h, false)` with `.webgg-3d-canvas` stylesheet sizing and use the custom `StudioOrbitController` so zero inline `style=` attributes are emitted.
+  - Use procedural `RoomEnvironment` PMREM + offscreen `<canvas>` textures and same-origin `/models/*.glb` overrides only (no remote network fetches; `connect-src 'self'` / `'none'`).
+  - Pause WebGL `requestAnimationFrame` on `document.hidden`, `contentvisibilityautostatechange` (`event.skipped`), and `prefers-reduced-motion: reduce`, and call full GPU `dispose()` on unmount/device switch.
 
 ## 3. Windows PowerShell 5.1 Shell Conventions
 
@@ -41,4 +46,4 @@ All HID writes MUST pass through `SafetyFirewall` (`packages/core/src/safety/saf
 
 - **Prohibited MCP Servers:** NEVER call any `hostinger-*` MCP server tool in `webGG` (`hostinger-hosting`, `hostinger-wordpress`, `hostinger-wordpress-sites`, `hostinger-agency-hosting`, `hostinger-agent-readiness`, `hostinger-domains`, `hostinger-dns`, `hostinger-billing`, `hostinger-reach`, `hostinger-ecommerce`, `hostinger-vps` are disabled in `.agents/mcp_config.json`).
 - **Prohibited Global Skills:** NEVER activate irrelevant global skills in `webGG`, including `firebase-*`, `firestore-*`, `extension-to-functions-codebase`, `xcode-project-setup`, `gdrive`, `chrome-extensions`, `cookie-debugging`, `migrate-agent-settings`, and `migrate-workflows`.
-- **Authoritative Workspace Skills:** Route all SteelSeries WebHID protocol, hardware topology, safety, and transport tasks to `.agents/skills/webgg-hid-protocol/SKILL.md`, and route all monorepo build, lint, CSP, Playwright E2E, security, and commit verification tasks to `.agents/skills/webgg-quality-gates/SKILL.md`.
+- **Authoritative Workspace Skills:** Route all SteelSeries WebHID protocol, hardware topology, safety, and transport tasks to `.agents/skills/webgg-hid-protocol/SKILL.md`, all Heavy 3D Hardware Studio (Three.js PBR, X-Ray, CSP, quality tiers, `.glb` overrides) tasks to `.agents/skills/webgg-3d-studio/SKILL.md` (alongside the curated `threejs-*`, `three-best-practices`, `frontend-design`, `web-design-guidelines`, and `vercel-*` workspace skills; never use R3F), and all monorepo build, lint, CSP, Playwright E2E, security, and commit verification tasks to `.agents/skills/webgg-quality-gates/SKILL.md`.
