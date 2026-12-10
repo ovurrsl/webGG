@@ -61,9 +61,14 @@ export function isWebHidSupported(): boolean {
   );
 }
 
+export interface RequestSteelSeriesDeviceOptions {
+  readonly includeCompanionChannels?: boolean | undefined;
+}
+
 export async function requestSteelSeriesDevice(
   channel: HidChannelKind,
   productId?: number,
+  options?: RequestSteelSeriesDeviceOptions,
 ): Promise<HIDDevice[]> {
   if (!isWebHidSupported()) {
     throw new TransportError(
@@ -71,7 +76,11 @@ export async function requestSteelSeriesDevice(
       "WebHID API is not supported in this browser. Use a Chromium-based browser.",
     );
   }
-  const baseFilters = CHANNEL_FILTERS[channel];
+  const includeCompanionChannels = options?.includeCompanionChannels ?? true;
+  const baseFilters =
+    channel === "control" && includeCompanionChannels
+      ? [...CHANNEL_FILTERS.control, ...CHANNEL_FILTERS.asyncEvent, ...CHANNEL_FILTERS.novaSync]
+      : CHANNEL_FILTERS[channel];
   const filters: HIDDeviceFilter[] = baseFilters.map((f) =>
     productId !== undefined ? { ...f, productId } : { ...f },
   );
