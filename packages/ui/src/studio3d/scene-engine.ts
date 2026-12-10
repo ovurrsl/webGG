@@ -27,6 +27,7 @@ import type {
   ApexStudioState,
   MouseStudioState,
   NovaProStudioState,
+  QckPrismStudioState,
   StudioCameraPreset,
   StudioDeskDeviceItem,
   StudioQualityTier,
@@ -44,6 +45,7 @@ export interface HardwareStudioEngineConfig {
   readonly apexState?: ApexStudioState | undefined;
   readonly mouseState?: MouseStudioState | undefined;
   readonly novaProState?: NovaProStudioState | undefined;
+  readonly qckPrismState?: QckPrismStudioState | undefined;
   readonly glbOverrideUrls?: Readonly<Partial<Record<DeviceFamilyId, string>>> | undefined;
   readonly onFocusDevice?: ((logicalId: string) => void) | undefined;
 }
@@ -655,6 +657,7 @@ export class HardwareStudioEngine {
       apexState: this.config.apexState,
       mouseState: this.config.mouseState,
       novaProState: this.config.novaProState,
+      qckPrismState: this.config.qckPrismState,
     };
 
     for (const item of this.activeModels) {
@@ -704,6 +707,7 @@ export class HardwareStudioEngine {
       apexState: this.config.apexState,
       mouseState: this.config.mouseState,
       novaProState: this.config.novaProState,
+      qckPrismState: this.config.qckPrismState,
     };
 
     for (const item of this.activeModels) {

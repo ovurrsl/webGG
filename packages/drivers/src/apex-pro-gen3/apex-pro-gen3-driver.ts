@@ -258,6 +258,31 @@ export class ApexProGen3Driver implements KeyboardDriverCapabilities {
     await this.sendLiveActuationLayer(1, updates);
   }
 
+  private createLiveMatcher(
+    op: number,
+    expectedId: number | undefined,
+  ): (frame: { reportId: number; data: Uint8Array; timestampMs: number }) => boolean {
+    const wireless = this.isWireless();
+    return (frame) => {
+      if (expectedId !== undefined && frame.reportId !== expectedId) return false;
+      if (wireless && isApexWirelessSleepNackFrame(frame, expectedId)) return true;
+      return frame.data[0] === op;
+    };
+  }
+
+  private assertLiveAck(
+    reply: { reportId: number; data: Uint8Array; timestampMs: number },
+    expectedId: number | undefined,
+    errorMessage: string,
+  ): void {
+    if (this.isWireless() && isApexWirelessSleepNackFrame(reply, expectedId)) {
+      throw new DeviceSleepError(this.family, "Apex Pro Gen 3 is sleeping.");
+    }
+    if (reply.data[1] !== 0x00) {
+      throw new Error(errorMessage);
+    }
+  }
+
   async applyLiveRapidTrigger(
     updates: readonly {
       readonly hidUsage: number;
@@ -269,6 +294,7 @@ export class ApexProGen3Driver implements KeyboardDriverCapabilities {
     const wireless = this.isWireless();
     const toggleOp = wireless ? 0x76 : 0x36;
     const sensOp = wireless ? 0x77 : 0x37;
+    const expectedId = this.ctx.transport.getSummary().input?.reportId;
 
     const togglePayload = new Uint8Array(2 + updates.length * 2);
     togglePayload[0] = toggleOp;
@@ -287,10 +313,9 @@ export class ApexProGen3Driver implements KeyboardDriverCapabilities {
         payload: togglePayload,
         expectedOpcode: toggleOp,
         timeoutMs: 3000,
+        matcher: this.createLiveMatcher(toggleOp, expectedId),
       });
-      if (ackToggle.data[1] !== 0x00) {
-        throw new Error("Live Rapid Trigger toggle failed.");
-      }
+      this.assertLiveAck(ackToggle, expectedId, "Live Rapid Trigger toggle failed.");
       if (enabledOnly.length > 0) {
         const sensPayload = new Uint8Array(2 + enabledOnly.length * 2);
         sensPayload[0] = sensOp;
@@ -306,10 +331,9 @@ export class ApexProGen3Driver implements KeyboardDriverCapabilities {
           payload: sensPayload,
           expectedOpcode: sensOp,
           timeoutMs: 3000,
+          matcher: this.createLiveMatcher(sensOp, expectedId),
         });
-        if (ackSens.data[1] !== 0x00) {
-          throw new Error("Live Rapid Trigger sensitivity update failed.");
-        }
+        this.assertLiveAck(ackSens, expectedId, "Live Rapid Trigger sensitivity update failed.");
       }
     });
   }
@@ -318,6 +342,7 @@ export class ApexProGen3Driver implements KeyboardDriverCapabilities {
     updates: readonly { readonly hidUsage: number; readonly enabled: boolean }[],
   ): Promise<void> {
     if (!this.isWireless() || updates.length === 0) return;
+    const expectedId = this.ctx.transport.getSummary().input?.reportId;
     const payload = new Uint8Array(2 + updates.length * 2);
     payload[0] = 0x54;
     payload[1] = updates.length;
@@ -332,10 +357,9 @@ export class ApexProGen3Driver implements KeyboardDriverCapabilities {
       payload,
       expectedOpcode: 0x54,
       timeoutMs: 3000,
+      matcher: this.createLiveMatcher(0x54, expectedId),
     });
-    if (ack.data[1] !== 0x00) {
-      throw new Error("Live Protection update failed.");
-    }
+    this.assertLiveAck(ack, expectedId, "Live Protection update failed.");
   }
 
   async applyLiveRapidTap(
@@ -343,6 +367,7 @@ export class ApexProGen3Driver implements KeyboardDriverCapabilities {
     pairs: readonly { readonly hidA: number; readonly hidB: number; readonly mode: number }[],
   ): Promise<void> {
     if (!this.isWireless()) return;
+    const expectedId = this.ctx.transport.getSummary().input?.reportId;
     const capped = pairs.slice(0, 10);
     await this.ctx.gate.runExclusive(async (session) => {
       const ackEnable = await session.sendAndAwait({
@@ -350,10 +375,9 @@ export class ApexProGen3Driver implements KeyboardDriverCapabilities {
         payload: new Uint8Array([0x57, enabled ? 1 : 0]),
         expectedOpcode: 0x57,
         timeoutMs: 3000,
+        matcher: this.createLiveMatcher(0x57, expectedId),
       });
-      if (ackEnable.data[1] !== 0x00) {
-        throw new Error("Live Rapid Tap enable/disable failed.");
-      }
+      this.assertLiveAck(ackEnable, expectedId, "Live Rapid Tap enable/disable failed.");
       const pairsPayload = new Uint8Array(2 + capped.length * 6);
       pairsPayload[0] = 0x58;
       pairsPayload[1] = capped.length;
@@ -373,10 +397,9 @@ export class ApexProGen3Driver implements KeyboardDriverCapabilities {
         payload: pairsPayload,
         expectedOpcode: 0x58,
         timeoutMs: 3000,
+        matcher: this.createLiveMatcher(0x58, expectedId),
       });
-      if (ackPairs.data[1] !== 0x00) {
-        throw new Error("Live Rapid Tap pair write failed.");
-      }
+      this.assertLiveAck(ackPairs, expectedId, "Live Rapid Tap pair write failed.");
     });
   }
 
@@ -413,6 +436,7 @@ export class ApexProGen3Driver implements KeyboardDriverCapabilities {
       throw new Error(`OLED bitmap must be exactly 640 bytes (got ${bitmap640.byteLength}).`);
     }
     const drawOp = this.isWireless() ? 0x4a : 0x0a;
+    const expectedId = this.ctx.transport.getSummary().input?.reportId;
     const payload = new Uint8Array(641);
     payload[0] = drawOp;
     payload.set(bitmap640, 1);
@@ -421,23 +445,22 @@ export class ApexProGen3Driver implements KeyboardDriverCapabilities {
       payload,
       expectedOpcode: drawOp,
       timeoutMs: 3000,
+      matcher: this.createLiveMatcher(drawOp, expectedId),
     });
-    if (ack.data[1] !== 0x00) {
-      throw new Error("Temporary OLED draw rejected.");
-    }
+    this.assertLiveAck(ack, expectedId, "Temporary OLED draw rejected.");
   }
 
   async restoreOled(): Promise<void> {
     const restoreOp = this.isWireless() ? 0x4b : 0x0b;
+    const expectedId = this.ctx.transport.getSummary().input?.reportId;
     const ack = await this.ctx.gate.sendAndAwait({
       reportType: "feature",
       payload: new Uint8Array([restoreOp]),
       expectedOpcode: restoreOp,
       timeoutMs: 3000,
+      matcher: this.createLiveMatcher(restoreOp, expectedId),
     });
-    if (ack.data[1] !== 0x00) {
-      throw new Error("OLED restore rejected.");
-    }
+    this.assertLiveAck(ack, expectedId, "OLED restore rejected.");
   }
 
   async commitSlotFlash(

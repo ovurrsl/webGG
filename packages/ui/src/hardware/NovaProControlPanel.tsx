@@ -117,10 +117,27 @@ export function NovaProControlPanel({
   const [ditherThreshold, setDitherThreshold] = useState(128);
 
   const effectiveTranspLevel = status.transparencyLevel ?? localTranspLevel;
-  const effectiveWirelessMode = wirelessSpeedMode ?? localWirelessMode;
+  const effectiveWirelessMode =
+    wirelessSpeedMode ??
+    (status.wirelessSpeedMode && status.wirelessSpeedMode !== "unknown"
+      ? status.wirelessSpeedMode
+      : undefined) ??
+    localWirelessMode;
   const effectiveLineOut = lineOutMode ?? localLineOut;
   const effectiveOledBright = oledBrightness ?? localOledBright;
   const effectiveOledPixels = oledBitmap128x64 ?? localOledPixels;
+
+  useEffect(() => {
+    setLocalMicVol(status.micVolume);
+  }, [status.micVolume]);
+
+  useEffect(() => {
+    setLocalMicLed(status.micLedBrightness);
+  }, [status.micLedBrightness]);
+
+  useEffect(() => {
+    setLocalAutoOff(status.autoOffMinutes);
+  }, [status.autoOffMinutes]);
 
   useEffect(() => {
     if (activeTab !== "oled") return;
@@ -352,7 +369,12 @@ export function NovaProControlPanel({
               <div className="flex justify-between">
                 <span>{locale === "tr" ? "Kulaklık Pili" : "Headset Battery"}</span>
                 <strong>
-                  {status.headsetBatteryBars}/8 ({status.headsetBatteryPercent}%)
+                  {status.headsetBatteryPercent === 0 &&
+                  status.connectionState === "connected_sleeping"
+                    ? locale === "tr"
+                      ? "Kulaklık Kapalı"
+                      : "Headset Off"
+                    : `${status.headsetBatteryBars}/8 (${status.headsetBatteryPercent}%)`}
                 </strong>
               </div>
               <svg width="100%" height="8" aria-hidden="true">

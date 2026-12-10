@@ -52,6 +52,10 @@ export {
   type OledImageDitherUploaderProps,
 } from "./hardware/OledImageDitherUploader.js";
 export {
+  QckPrismControlPanel,
+  type QckPrismControlPanelProps,
+} from "./hardware/QckPrismControlPanel.js";
+export {
   Wave3StudioPreviewPanel,
   type Wave3StudioPreviewPanelProps,
 } from "./hardware/Wave3StudioPreviewPanel.js";
@@ -94,6 +98,7 @@ export {
   type MouseStudioState,
   type NovaProStudioState,
   probeWebGL2Support,
+  type QckPrismStudioState,
   type StudioCameraPreset,
   type StudioDeskDeviceItem,
   StudioOrbitController,

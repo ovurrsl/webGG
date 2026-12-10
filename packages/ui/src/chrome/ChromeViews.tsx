@@ -24,6 +24,7 @@ import {
   HardwareStudio3DCanvas,
   type MouseStudioState,
   type NovaProStudioState,
+  type QckPrismStudioState,
   type StudioCameraPreset,
   type StudioDeskDeviceItem,
   type StudioQualityTier,
@@ -281,11 +282,7 @@ export interface BentoDeviceCardItem {
 const QUALITY_TIERS: readonly StudioQualityTier[] = ["ultra", "balanced", "eco"];
 
 function isWave3Device(dev: Pick<BentoDeviceCardItem, "family" | "isWave3ReadOnly">): boolean {
-  return (
-    Boolean(dev.isWave3ReadOnly) ||
-    dev.family === "audio-arena-9" ||
-    dev.family === "mousemat-qck-prism"
-  );
+  return Boolean(dev.isWave3ReadOnly) || dev.family === "audio-arena-9";
 }
 
 function toStudioDeskDevice(dev: BentoDeviceCardItem): StudioDeskDeviceItem {
@@ -430,7 +427,13 @@ function DeviceStatusAndBatteryBlock({
         </div>
         {dev.sleeping ? (
           <StatusPill tone="warn">
-            {translate(locale, "web.sleepQueueBadge", { count: dev.queuedCount })}
+            {dev.family === "headset-nova-pro" && dev.batteryPercent === 0
+              ? dev.queuedCount > 0
+                ? `${locale === "tr" ? "Kulaklık Kapalı" : "Headset Off"} (${dev.queuedCount})`
+                : locale === "tr"
+                  ? "Kulaklık Kapalı"
+                  : "Headset Off"
+              : translate(locale, "web.sleepQueueBadge", { count: dev.queuedCount })}
           </StatusPill>
         ) : lowBat ? (
           <StatusPill tone="danger">%{dev.batteryPercent} !</StatusPill>
@@ -556,6 +559,7 @@ export interface DeskStageOverviewProps {
   readonly apexState?: ApexStudioState | undefined;
   readonly mouseState?: MouseStudioState | undefined;
   readonly novaProState?: NovaProStudioState | undefined;
+  readonly qckPrismState?: QckPrismStudioState | undefined;
   readonly glbOverrideUrls?: Readonly<Partial<Record<DeviceFamilyId, string>>> | undefined;
   readonly pendingSiblingPrompt?: PendingSiblingBannerPayload | null | undefined;
   readonly onAuthorizeSibling?: (() => void) | undefined;
@@ -588,6 +592,7 @@ export function DeskStageOverview({
   apexState,
   mouseState,
   novaProState,
+  qckPrismState,
   glbOverrideUrls,
   pendingSiblingPrompt,
   onAuthorizeSibling,
@@ -686,6 +691,7 @@ export function DeskStageOverview({
           apexState={apexState}
           mouseState={mouseState}
           novaProState={novaProState}
+          qckPrismState={qckPrismState}
           glbOverrideUrls={glbOverrideUrls}
           onFocusDevice={onOpenFocus}
           className="webgg-3d-studio-desk"
@@ -930,6 +936,7 @@ export function DeviceFocusLayout({
   apexState,
   mouseState,
   novaProState,
+  qckPrismState,
   glbOverrideUrls,
   pendingSiblingPrompt,
   onAuthorizeSibling,
@@ -961,6 +968,7 @@ export function DeviceFocusLayout({
   readonly apexState?: ApexStudioState | undefined;
   readonly mouseState?: MouseStudioState | undefined;
   readonly novaProState?: NovaProStudioState | undefined;
+  readonly qckPrismState?: QckPrismStudioState | undefined;
   readonly glbOverrideUrls?: Readonly<Partial<Record<DeviceFamilyId, string>>> | undefined;
   readonly pendingSiblingPrompt?: PendingSiblingBannerPayload | null | undefined;
   readonly onAuthorizeSibling?: (() => void) | undefined;
@@ -1011,7 +1019,13 @@ export function DeviceFocusLayout({
           />
           {device.sleeping ? (
             <StatusPill tone="warn">
-              {translate(locale, "web.sleepQueueBadge", { count: device.queuedCount })}
+              {device.family === "headset-nova-pro" && device.batteryPercent === 0
+                ? device.queuedCount > 0
+                  ? `${locale === "tr" ? "Kulaklık Kapalı" : "Headset Off"} (${device.queuedCount})`
+                  : locale === "tr"
+                    ? "Kulaklık Kapalı"
+                    : "Headset Off"
+                : translate(locale, "web.sleepQueueBadge", { count: device.queuedCount })}
             </StatusPill>
           ) : (
             (device.batteryPercent !== null || device.isCharging) && (
@@ -1080,6 +1094,7 @@ export function DeviceFocusLayout({
           apexState={apexState}
           mouseState={mouseState}
           novaProState={novaProState}
+          qckPrismState={qckPrismState}
           glbOverrideUrls={glbOverrideUrls}
           onCameraPresetChange={handlePresetChange}
           className="webgg-3d-studio-hero"

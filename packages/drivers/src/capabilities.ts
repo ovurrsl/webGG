@@ -131,6 +131,7 @@ export interface NovaProStatus {
   readonly micVolume: number;
   readonly micLedBrightness: number;
   readonly gainMode: "low" | "high";
+  readonly wirelessSpeedMode?: "speed" | "range" | "unknown" | undefined;
 }
 
 export interface DriverContext {

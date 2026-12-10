@@ -8,7 +8,7 @@ import type {
 } from "./types.js";
 
 function isWave3Family(family: DeviceFamilyId | null): boolean {
-  return family === "audio-arena-9" || family === "mousemat-qck-prism";
+  return family === "audio-arena-9";
 }
 
 function getPresetLabel(locale: Locale, preset: StudioCameraPreset): string {
@@ -57,6 +57,7 @@ export function buildHardwareStudioSummary(
     | "apexState"
     | "mouseState"
     | "novaProState"
+    | "qckPrismState"
     | "ariaLabel"
   >,
 ): HardwareStudioSummary {
@@ -123,6 +124,9 @@ export function buildHardwareStudioSummary(
       telemetryLines.push(
         `HS ${st.headsetBatteryBars}/8 · Dock ${st.dockBatteryBars}/8 · ANC ${st.ancMode.toUpperCase()}`,
       );
+    } else if (focused.family === "mousemat-qck-prism" && props.qckPrismState?.rgbZones) {
+      const [z0, z1] = props.qckPrismState.rgbZones;
+      telemetryLines.push(`Z1 rgb(${z0.r},${z0.g},${z0.b}) · Z2 rgb(${z1.r},${z1.g},${z1.b})`);
     }
   }
 

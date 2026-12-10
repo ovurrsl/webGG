@@ -163,6 +163,49 @@ describe("SafetyFirewall per-family & multi-byte flash policy", () => {
     ).toThrow(SafetyViolationError);
   });
 
+  it("allows QcK Prism 0x0E feature (28..524 B) and 0x0D output while blocking 0x150E bootloader", () => {
+    const firewall = new SafetyFirewall();
+    const feat524 = new Uint8Array(524);
+    feat524[0] = 0x0e;
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x150d,
+        reportId: 0x00,
+        reportType: "feature",
+        payload: feat524,
+      }),
+    ).not.toThrow();
+
+    const out64 = new Uint8Array(64);
+    out64[0] = 0x0d;
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x150d,
+        reportId: 0x00,
+        reportType: "output",
+        payload: out64,
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x150d,
+        reportId: 0x01,
+        reportType: "feature",
+        payload: feat524,
+      }),
+    ).toThrow(SafetyViolationError);
+
+    expect(() =>
+      firewall.assertAllowed({
+        productId: 0x150e,
+        reportId: 0x00,
+        reportType: "feature",
+        payload: feat524,
+      }),
+    ).toThrow(SafetyViolationError);
+  });
+
   it("enforces wired-vs-wireless PID opcode mode strictly on Aerox 3 Gen 2 and Aerox 5 (A1)", () => {
     const validWiredDpi = new Uint8Array(28);
     validWiredDpi[0] = 0x2d;

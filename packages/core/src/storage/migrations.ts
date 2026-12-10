@@ -31,6 +31,14 @@ export interface RgbColorRecord {
   readonly b: number;
 }
 
+export interface NovaProPersistedSettings {
+  readonly sidetoneLevel: number;
+  readonly micVolume: number;
+  readonly gainMode: "low" | "high";
+  readonly lineOutMode: "stream" | "speakers";
+  readonly oledBrightness: number;
+}
+
 export interface DeviceShadowStateRecord {
   readonly logicalId: string;
   readonly deviceFamily: DeviceFamilyId;
@@ -48,6 +56,7 @@ export interface DeviceShadowStateRecord {
   readonly reactiveColor?: RgbColorRecord | null | undefined;
   readonly startupLighting?: number | undefined;
   readonly rainbowEnabled?: boolean | undefined;
+  readonly novaSettings?: NovaProPersistedSettings | undefined;
   readonly updatedAtUtc: string;
 }
 

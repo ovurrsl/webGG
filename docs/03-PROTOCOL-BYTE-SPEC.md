@@ -16,7 +16,7 @@ Bu doküman, kullanıcının gerçek Windows PC'sinden okunan HID tanımlayıcı
 | 2 | **Aerox 5 Wireless** | `0x1852` *(2.4 GHz)* | `0x1854` *(USB-C)* | `MI_03` | `0x00` | 64 B / 64 B / 512 B | `MI_04` `0xFFC1` (In 64 B) |
 | 2 | **Arctis Nova Pro Wireless (PC/PS)** | `0x12E0` *(USB Baz İstasyonu)* | — | `MI_04&COL01` | **`0x06` ONLY** | 63 B / 63 B / 1023 B | `COL02` `0xFF00` / `ReportID 0x07` (63/63/63 B — **Windows Chrome'da temiz açıldı**) |
 | 3+ | **SteelSeries Arena 9** | `0x1A05` *(USB Baz Hoparlör — `baseStation`, 2.4 GHz dongle DEĞİL)* | `0x1A02` *(ikincil USB)* | `MI_04&COL01` | **`0x06`** | 63 B / 63 B / 520 B | `COL02` `0xFF00` / `ReportID 0x07` (63/63/yok — **Windows Chrome'da temiz açıldı**) |
-| 3+ | **SteelSeries QcK Prism Cloth XL** | — *(yalnızca kablolu)* | `0x150D` *(USB Kablo)* | `MI_00` | `0x00` | 64 B / 64 B / 524 B | Yok |
+| 2 | **SteelSeries QcK Prism Cloth XL** | — *(yalnızca kablolu)* | `0x150D` *(USB Kablo)* | `MI_00` | `0x00` | 64 B / 64 B / 524 B | Yok (2-Bölgeli Canlı RGB: `0x0E` 524 B Feature + `0x0D` 64 B Output) |
 
 ---
 
@@ -150,7 +150,7 @@ Doğrusal enterpolasyon **YAPILMAZ**; her 0.1 mm adım donanımın kesin `(actua
 - **Doğrulanmış Komutlar (`rivalcfg` WTFPL referansından teyit edildi):**
   - **CPI/DPI (1–5 kademe, 100–18.000, TrueMove Air 1-bayt LUT):** `0x2D` / `0x6D`
   - **Polling Rate:** `0x2B` / `0x6B` (`1000=0x00`, `500=0x01`, `250=0x02`, `125=0x03`)
-  - **3 Bölge RGB:** `0x21 0x01 <0x00|0x01|0x02> R G B` / `0x61 ...` · **Reactive:** `0x26`/`0x66` · **Rainbow:** `0x22 0xFF`/`0x62 0xFF` · **Açılış Modu:** `0x27`/`0x67` (`00 00` off, `00 01` reactive, `01 00` rainbow, `01 01` reactive-rainbow)
+  - **3 Bölge RGB:** `0x21 0x01 <0x00|0x01|0x02> R G B` / `0x61 ...` · **Reactive:** `[0x26|0x66, 0x01, 0x00, R, G, B]` (kapalı `[cmd, 0x00, 0x00, 0x00, 0x00, 0x00]`) · **Rainbow:** `0x22 0xFF`/`0x62 0xFF` · **Açılış Modu:** `0x27`/`0x67` (`00 00` off, `00 01` reactive, `01 00` rainbow, `01 01` reactive-rainbow — UI `0..3` dörtlü mod) · **Asenkron Olaylar:** `MI_04 0xFFC1` `subscribeAsyncEvents` desteklenir.
   - **Uyku Süresi (0–20 dk, 3 B ms):** `0x29`/`0x69` · **Karartma Süresi (0–1200 sn, 3 B ms):** `0x23 0x0F 0x01 0x00 0x00 <3 B ms>` / `0x63 ...`
   - **Buton Atama (11 slot × 5 B: 9 fiziksel + ScrollUp/Down):** `0x2A`/`0x6A` (Sol yan rocker + sniper dahil 9 buton)
   - **Pil Sorgusu:** `0x92`/`0xD2` → Yanıt 2 B: `isCharging = Boolean(data[1] & 0x80)`, `percent = ((data[1] & 0x7F) - 1) * 5`. **Canlı `0x1852` Uyku NACK Kanıtı (2026-12-10 canlı tekrar doğrulaması PASS):** Fare uykudayken `0xD2` isteğine **`[0x40, 0xFF, ...]`** (`40 ff 31 31 2e 34 ...`, bayt `2..5` eski FW `"11.4"` tampon kuyruğu) dönmektedir; `apps/lab` `Aerox 5 Battery: SLEEPING (0x40 0xFF)` (`ok: true`, sıfır timeout) ile temiz sonuç üretir. `PacketDemuxer` / `0xD2` eşleştiricileri hem **`[0x40, 0xFF, ...]`** (`isWirelessSleepNackFrame`) hem de `[0xD2, 0xFF, ...]` çerçevelerini `connected_sleeping` olarak işler (asla timeout veya `%100 şarj` olmaz).
@@ -168,7 +168,8 @@ Doğrusal enterpolasyon **YAPILMAZ**; her 0.1 mm adım donanımın kesin `(actua
 - **Doğrulanmış Komutlar (Payload `Byte 0` = Alt Komut, `ReportID = 0x06`):**
   - **Durum & Çift Pil Sorgusu:** `B0` → Yanıt (`ReportID 0x06`, `Byte 0 = 0xB0`):
     - `payload[1]` BT güç açılış | `payload[2]` BT oto-susturma | `payload[3]` BT güç | `payload[4]` BT bağlantı
-    - **`payload[5]` Kulaklık pili** | **`payload[6]` Şarj yuvası yedek pil** | `payload[7]` Transparency seviyesi | `payload[8]` Mikrofon durumu | `payload[9]` ANC | `payload[10]` Mic LED parlaklığı | `payload[11]` Otomatik kapanma (dk) | `payload[12]` 2.4G modu | `payload[13]` Eşleşme | **`payload[14]` Kulaklık güç durumu** (`0x01` kapalı, `0x02` kabloda, `0x08` açık)
+    - **`payload[5]` Kulaklık pili** | **`payload[6]` Şarj yuvası yedek pil** | `payload[7]` Transparency seviyesi | `payload[8]` Mikrofon durumu | `payload[9]` ANC | `payload[10]` Mic LED parlaklığı | `payload[11]` Otomatik kapanma (dk) | **`payload[12]` 2.4G kablosuz hız modu** (`0x00` Hız / Speed, `0x01` Menzil / Range) | `payload[13]` Eşleşme | **`payload[14]` Kulaklık güç durumu** (`0x01` kapalı / `Headset Off`, `0x02` kabloda, `0x08` açık)
+    - *(Yazma-yalnız `sidetoneLevel`, `micVolume`, `gainMode`, `lineOutMode`, `oledBrightness` ayarları IndexedDB `deviceShadows.novaSettings` altında kalıcı olarak saklanır ve 10 sn kalp atışında korunur.)*
     - **Faz 0-B `0x12E0` PASS:** `headsetBat=0`, `dockBat=8`, `power=0x01` okunarak `nova_pro_wireless.yaml`'a göre WebHID'de Report ID hariç **`-1` ofset kayması canlı doğrulanmıştır**.
   - **Ses Tekerleği & 10-Bant EQ Okuma:** `20` → Yanıt (`ReportID 0x06`, `Byte 0 = 0x20`): `payload[2]` baz istasyonu ses seviyesi (`0..56`, Report ID hariç ofset) ve devam eden baytlarda **aktif 10-bant EQ değerleri** döner. **Faz 0-B `0x12E0` PASS:** `wheelVolumeByte=40` + 10-bant EQ baytları canlı doğrulandı (`apps/lab` hex çıktısı 20 bayt korur).
   - **Ayarlar (`ReportID 0x06`):**
@@ -184,10 +185,18 @@ Doğrusal enterpolasyon **YAPILMAZ**; her 0.1 mm adım donanımın kesin `(actua
 
 ---
 
+## 4b. Dalga 2 — SteelSeries QcK Prism Cloth XL (`0x150D`, USB Kablolu)
+
+- **Taşıma:** `MI_00`, `0xFFC0`, `ReportID = 0x00`, Feature **524 B** (wire 525 B -> WebHID'de ReportID hariç `-1` ofset), Output/Input **64 B** (`0x150E` bootloader PID'si `SafetyFirewall` tarafından bloklanır).
+- **Doğrulanmış 2-Bölgeli RGB Protokolü (`OpenRGB` clean-room bayt düzeni, `-1` WebHID ofseti):**
+  - **Özellik Çerçevesi (`0x0E`, Feature 524 B):** `feat[0x00]=0x0E`, `feat[0x02]=0x02`, **Bölge 0 (Sol/Üst)** `feat[0x04..0x06]=R,G,B`, `[0x07..0x09]=0xFF 0x32 0xC8`, `[0x0D]=0x01`; **Bölge 1 (Sağ/Alt)** `feat[0x10..0x12]=R,G,B`, `[0x13..0x15]=0xFF 0x32 0xC8`, `[0x18]=0x01`, `[0x19]=0x01`, `[0x1B]=0x01`.
+  - **Uygulama Tetikleyici (`0x0D`, Output 64 B):** `[0x0D, 0x00, ...]` gönderilerek renkler donanımda aktif edilir; `applyScenePreset` PrismSync kapsamındadır.
+
+---
+
 ## 5. Dalga 3+ — Gelecek Kayıtlı Donanımlar
 
-- **SteelSeries QcK Prism Cloth XL (`0x150D`, yalnızca USB kablolu):** Faz 0-B Windows Chrome descriptor **PASS** — `MI_00`, `0xFFC0`, `ReportID 0x00`, In/Out 64 B, Feat 524 B. 2 bölgeli RGB kontrolü `OpenRGB` `SteelSeriesMousematController` referansından clean-room olarak Dalga 3'te eklenecektir.
-- **SteelSeries Arena 9 (`0x1A05` USB kablolu/baz hoparlör [`baseStation`, 2.4 GHz dongle DEĞİL] / `0x1A02` ikincil USB):** Faz 0-B Windows Chrome descriptor **PASS** & 2026-12-10 canlı tekrar doğrulaması **PASS** (`apps/lab` üzerinde **`Baz İstasyonu`** rozeti temiz görüntülendi) — hem `MI_04&COL01` (`0xFFC0`, `ReportID 0x06`, In/Out 63 B, Feat 520 B) hem de **`MI_04&COL02` (`0xFF00`, `ReportID 0x07`, In/Out 63 B, Feat yok) Windows Chrome'da temiz açılmıştır** (Nova Pro ile aynı `0x06`/`0x07` ses baz istasyonu taşıma ailesinde). Açık kaynakta tam komut seti henüz sınırlı olduğu için Dalga 3'te `apps/lab` üzerinden pasif keşifle çıkarılacaktır.
+- **SteelSeries Arena 9 (`0x1A05` USB kablolu/baz hoparlör [`baseStation`, 2.4 GHz dongle DEĞİL] / `0x1A02` ikincil USB):** Faz 0-B Windows Chrome descriptor **PASS** & 2026-12-10 canlı tekrar doğrulaması **PASS** (`apps/lab` üzerinde **`Baz İstasyonu`** rozeti temiz görüntülendi) — hem `MI_04&COL01` (`0xFFC0`, `ReportID 0x06`, In/Out 63 B, Feat 520 B) hem de **`MI_04&COL02` (`0xFF00`, `ReportID 0x07`, In/Out 63 B, Feat yok) Windows Chrome'da temiz açılmıştır** (`WAVE3_WRITE_LOCKED` ile salt-okunur 3B önizlemede tutulur).
 
 ---
 

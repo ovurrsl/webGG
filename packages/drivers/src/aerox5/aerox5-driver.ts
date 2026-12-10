@@ -1,6 +1,7 @@
 import {
   AEROX5_BUTTON_SLOT_COUNT,
   AEROX5_SLOT_NAMES,
+  type AsyncHardwareEvent,
   buildMouseButtonSlotBindings,
   classifyBatteryReply,
   type DeviceShadowStateRecord,
@@ -8,6 +9,7 @@ import {
   encodeMouseButtonMapPayload,
   isWirelessSleepNackFrame,
   type MouseButtonSlotWriteInput,
+  parseAsyncHardwareEvent,
 } from "@webgg/core";
 import {
   type BatteryState,
@@ -60,6 +62,17 @@ export class Aerox5Driver implements MouseDriverCapabilities {
 
   private isWireless(): boolean {
     return this.ctx.transport.getSummary().productId === 0x1852;
+  }
+
+  subscribeAsyncEvents(listener: (ev: AsyncHardwareEvent) => void): () => void {
+    const target = this.ctx.asyncTransport;
+    if (!target) return () => undefined;
+    return target.onInputReport((frame) => {
+      const ev = parseAsyncHardwareEvent(frame.data);
+      if (ev) {
+        listener(ev);
+      }
+    });
   }
 
   private async ensureConfirmedShadow(): Promise<DeviceShadowStateRecord> {
@@ -276,8 +289,8 @@ export class Aerox5Driver implements MouseDriverCapabilities {
     const shadow = await this.ensureConfirmedShadow();
     const cmd = this.isWireless() ? 0x66 : 0x26;
     const payload = color
-      ? new Uint8Array([cmd, color.r & 0xff, color.g & 0xff, color.b & 0xff])
-      : new Uint8Array([cmd, 0x00, 0x00, 0x00]);
+      ? new Uint8Array([cmd, 0x01, 0x00, color.r & 0xff, color.g & 0xff, color.b & 0xff])
+      : new Uint8Array([cmd, 0x00, 0x00, 0x00, 0x00, 0x00]);
     await this.ctx.gate.sendNoReply({
       reportType: "output",
       payload,

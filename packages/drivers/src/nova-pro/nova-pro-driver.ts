@@ -35,6 +35,9 @@ export class NovaProDriver implements HeadsetDriverCapabilities {
       const ancRaw = b0.data[9] ?? 0;
       const micLedBrightness = b0.data[10] ?? 0;
       const autoOffMinutes = b0.data[11] ?? 0;
+      const wirelessSpeedRaw = b0.data[12] ?? 0;
+      const wirelessSpeedMode: NonNullable<NovaProStatus["wirelessSpeedMode"]> =
+        wirelessSpeedRaw === 0x01 ? "range" : wirelessSpeedRaw === 0x00 ? "speed" : "unknown";
       const powerByte = b0.data[14] ?? 0;
 
       const eqReply = await session.sendAndAwait({
@@ -78,6 +81,7 @@ export class NovaProDriver implements HeadsetDriverCapabilities {
         micVolume: 100,
         micLedBrightness,
         gainMode: "high",
+        wirelessSpeedMode,
       };
     });
   }

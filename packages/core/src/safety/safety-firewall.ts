@@ -96,6 +96,54 @@ const NOVA_PRO_OUTPUT_ALLOW = new Set([
 ]);
 const NOVA_PRO_FEATURE_ALLOW = new Set([0x93]);
 
+function checkQckPrismWrite(
+  reportId: number,
+  reportType: string,
+  opcode: number,
+  payload: Uint8Array,
+): void {
+  if (reportId !== 0x00) {
+    throw new SafetyViolationError(
+      "OPCODE_NOT_ALLOWLISTED",
+      `QcK Prism commands require Report ID 0x00 (got 0x${reportId.toString(16)}).`,
+    );
+  }
+  if (reportType === "feature") {
+    if (opcode !== 0x0e) {
+      throw new SafetyViolationError(
+        "OPCODE_NOT_ALLOWLISTED",
+        `QcK Prism feature opcode 0x${opcode.toString(16)} is not allowlisted (expected 0x0E).`,
+      );
+    }
+    if (payload.length < 28 || payload.length > 524) {
+      throw new SafetyViolationError(
+        "OPCODE_NOT_ALLOWLISTED",
+        `QcK Prism 0x0E feature payload length ${payload.length} is out of safe bounds (28..524).`,
+      );
+    }
+    return;
+  }
+  if (reportType === "output") {
+    if (opcode !== 0x0d) {
+      throw new SafetyViolationError(
+        "OPCODE_NOT_ALLOWLISTED",
+        `QcK Prism output opcode 0x${opcode.toString(16)} is not allowlisted (expected 0x0D).`,
+      );
+    }
+    if (payload.length < 1 || payload.length > 64) {
+      throw new SafetyViolationError(
+        "OPCODE_NOT_ALLOWLISTED",
+        `QcK Prism 0x0D output payload length ${payload.length} is out of safe bounds (1..64).`,
+      );
+    }
+    return;
+  }
+  throw new SafetyViolationError(
+    "OPCODE_NOT_ALLOWLISTED",
+    `QcK Prism report type "${reportType}" is not allowlisted.`,
+  );
+}
+
 function hex(n: number): string {
   return `0x${n.toString(16).toUpperCase().padStart(2, "0")}`;
 }
@@ -136,8 +184,10 @@ export class SafetyFirewall {
       case "headset-nova-pro":
         this.checkNovaPro(ctx.reportId, ctx.reportType, opcode, ctx.payload);
         return;
-      case "audio-arena-9":
       case "mousemat-qck-prism":
+        checkQckPrismWrite(ctx.reportId, ctx.reportType, opcode, ctx.payload);
+        return;
+      case "audio-arena-9":
         throw new SafetyViolationError(
           "WAVE3_WRITE_LOCKED",
           `Device family "${match.entry.family}" is Wave 3+ read-only discovery only; commands are locked.`,

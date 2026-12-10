@@ -305,18 +305,16 @@ export function MouseRgbAndPowerTab({
           );
         })}
 
-        {!isAerox5 && (
-          <StreamingPolicyBar
-            locale={locale}
-            policy={streamingPolicy}
-            streamingActive={streamingActive}
-            paused={streamingPaused}
-            onChangePolicy={onChangeStreamingPolicy}
-            onToggleStreaming={onToggleStreaming}
-            releaseLabel={locale === "tr" ? "Sabit RGB'ye Dön" : "Release to Static RGB"}
-            onReleaseToHardware={() => onWriteRgbZones(rgbZones)}
-          />
-        )}
+        <StreamingPolicyBar
+          locale={locale}
+          policy={streamingPolicy}
+          streamingActive={streamingActive}
+          paused={streamingPaused}
+          onChangePolicy={onChangeStreamingPolicy}
+          onToggleStreaming={onToggleStreaming}
+          releaseLabel={locale === "tr" ? "Sabit RGB'ye Dön" : "Release to Static RGB"}
+          onReleaseToHardware={() => onWriteRgbZones(rgbZones)}
+        />
       </GlassCard>
 
       <GlassCard className="space-y-4">
@@ -415,6 +413,9 @@ export function MouseRgbAndPowerTab({
               <option value={1}>{locale === "tr" ? "Sabit (1)" : "Static (1)"}</option>
               <option value={2}>
                 {locale === "tr" ? "Gökkuşağı / Akış (2)" : "Flow / Rainbow (2)"}
+              </option>
+              <option value={3}>
+                {locale === "tr" ? "Tepkisel + Gökkuşağı (3)" : "Reactive + Rainbow (3)"}
               </option>
             </select>
           </label>

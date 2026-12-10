@@ -16,6 +16,7 @@ import {
   MouseControlPanel,
   NovaProControlPanel,
   OnboardingHero,
+  QckPrismControlPanel,
   SiblingCablePromptBanner,
   StreamingPolicyBar,
   TransportSwitchPill,
@@ -768,5 +769,43 @@ describe("@webgg/ui WCAG AA accessibility & strict zero-inline-style CSP complia
     expect(rgba[bottomEdgeIdx + 1]).toBeLessThan(128);
     expect(rgba[topEdgeIdx + 2]).toBe(128);
     expect(rgba[bottomEdgeIdx + 2]).toBe(128);
+  });
+
+  it("renders QckPrismControlPanel with 0 inline styles, 0 axe violations, and fires 2-zone RGB & sync callbacks", async () => {
+    const onWriteTwoZoneRgb = vi.fn();
+    const onApplyStaticRgb = vi.fn();
+    const onChangeStreamingPolicy = vi.fn();
+    const onToggleStreaming = vi.fn();
+
+    const view = render(
+      <WebGGStage theme="dark" accent="cyan">
+        <QckPrismControlPanel
+          locale="tr"
+          rgbZones={[
+            { r: 255, g: 82, b: 0 },
+            { r: 0, g: 168, b: 255 },
+          ]}
+          streamingPolicy="smartBattery"
+          streamingActive={false}
+          onWriteTwoZoneRgb={onWriteTwoZoneRgb}
+          onApplyStaticRgb={onApplyStaticRgb}
+          onChangeStreamingPolicy={onChangeStreamingPolicy}
+          onToggleStreaming={onToggleStreaming}
+        />
+      </WebGGStage>,
+    );
+
+    expect(view.container.querySelector("[style]")).toBeNull();
+    expect(screen.getByText(/Wave 2 · 2-Zone RGB/i)).toBeTruthy();
+    await runAxe(view.container);
+
+    fireEvent.click(screen.getByRole("button", { name: /Camgöbeği \+ Mor/i }));
+    expect(onWriteTwoZoneRgb).toHaveBeenCalledWith([
+      { r: 34, g: 211, b: 238 },
+      { r: 167, g: 139, b: 250 },
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: /Bölge 1'i İki Tarafa Eşitle/i }));
+    expect(onApplyStaticRgb).toHaveBeenCalledWith({ r: 255, g: 82, b: 0 });
   });
 });

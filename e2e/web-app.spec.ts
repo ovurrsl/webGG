@@ -757,10 +757,35 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
         onOutput: () => undefined,
       });
 
+      const qckFeatures: number[][] = [];
+      const qckOutputs: number[] = [];
+      (
+        window as unknown as {
+          __GET_QCK_OPS__?: () => { features: number[][]; outputs: number[] };
+        }
+      ).__GET_QCK_OPS__ = () => ({
+        features: qckFeatures,
+        outputs: qckOutputs,
+      });
+
       const qckPrism = makeHidDevice({
         productId: 0x150d,
         productName: "SteelSeries QcK Prism Cloth XL",
-        onOutput: () => undefined,
+        featureBytes: 524,
+        onFeature: (payload) => {
+          qckFeatures.push([
+            payload[0x00] ?? 0,
+            payload[0x04] ?? 0,
+            payload[0x05] ?? 0,
+            payload[0x06] ?? 0,
+            payload[0x10] ?? 0,
+            payload[0x11] ?? 0,
+            payload[0x12] ?? 0,
+          ]);
+        },
+        onOutput: (payload) => {
+          qckOutputs.push(payload[0] ?? 0);
+        },
       });
 
       let granted = [apexDongle, aeroxSleepingDongle, arena9, qckPrism];
@@ -867,14 +892,29 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
     await expect(page.getByText(/WAVE3_WRITE_LOCKED/i).first()).toBeVisible();
     await expect(page.getByText(/Wave 3 Salt Okunur 3B Önizleme/i).first()).toBeVisible();
 
-    // Back -> Focus QcK Prism -> Wave 3 read-only 3D preview badge
+    // Back -> Focus QcK Prism -> Wave 2 2-Zone RGB Panel & Live Write
     await page.getByRole("button", { name: /Tüm Cihazlar/i }).click();
     await page
       .getByRole("button", { name: /Düzenle/i })
       .nth(3)
       .click();
-    await expect(page.getByText(/WAVE3_WRITE_LOCKED/i).first()).toBeVisible();
-    await expect(page.getByText(/Wave 3 Salt Okunur 3B Önizleme/i).first()).toBeVisible();
+    await expect(page.getByText(/Wave 2 · 2-Zone RGB/i)).toBeVisible();
+    await page.getByRole("button", { name: /Camgöbeği \+ Mor/i }).click();
+    await expect
+      .poll(async () =>
+        page.evaluate(
+          () =>
+            (
+              window as unknown as {
+                __GET_QCK_OPS__?: () => { features: number[][]; outputs: number[] };
+              }
+            ).__GET_QCK_OPS__?.() ?? { features: [], outputs: [] },
+        ),
+      )
+      .toEqual({
+        features: [[0x0e, 34, 211, 238, 167, 139, 250]],
+        outputs: [0x0d],
+      });
 
     const csp3d = await page.evaluate(
       () => (window as unknown as { __GET_CSP_3D__?: () => string[] }).__GET_CSP_3D__?.() ?? [],

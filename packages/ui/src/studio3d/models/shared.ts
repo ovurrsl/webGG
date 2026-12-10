@@ -5,6 +5,7 @@ import type {
   ApexStudioState,
   MouseStudioState,
   NovaProStudioState,
+  QckPrismStudioState,
   StudioCameraPreset,
   StudioDeskDeviceItem,
 } from "../types.js";
@@ -18,6 +19,7 @@ export interface ModelUpdateContext {
   readonly apexState?: ApexStudioState | undefined;
   readonly mouseState?: MouseStudioState | undefined;
   readonly novaProState?: NovaProStudioState | undefined;
+  readonly qckPrismState?: QckPrismStudioState | undefined;
 }
 
 export interface DeviceModelHandle {

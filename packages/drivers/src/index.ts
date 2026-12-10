@@ -9,6 +9,7 @@ import type {
   MouseDriverCapabilities,
 } from "./capabilities.js";
 import { NovaProDriver } from "./nova-pro/nova-pro-driver.js";
+import { type MousematDriverCapabilities, QckPrismDriver } from "./qck-prism/qck-prism-driver.js";
 
 export {
   Aerox3Gen2Driver,
@@ -56,11 +57,17 @@ export {
   ShadowConfirmationRequiredError,
 } from "./capabilities.js";
 export { NovaProDriver } from "./nova-pro/nova-pro-driver.js";
+export {
+  DEFAULT_QCK_PRISM_RGB,
+  type MousematDriverCapabilities,
+  QckPrismDriver,
+} from "./qck-prism/qck-prism-driver.js";
 
 export type AnyWebGGDriver =
   | MouseDriverCapabilities
   | KeyboardDriverCapabilities
-  | HeadsetDriverCapabilities;
+  | HeadsetDriverCapabilities
+  | MousematDriverCapabilities;
 
 export function createDeviceDriver(ctx: DriverContext): AnyWebGGDriver | null {
   const pid = ctx.transport.getSummary().productId;
@@ -75,8 +82,9 @@ export function createDeviceDriver(ctx: DriverContext): AnyWebGGDriver | null {
       return new Aerox5Driver(ctx);
     case "headset-nova-pro":
       return new NovaProDriver(ctx);
-    case "audio-arena-9":
     case "mousemat-qck-prism":
+      return new QckPrismDriver(ctx);
+    case "audio-arena-9":
       return null;
   }
 }

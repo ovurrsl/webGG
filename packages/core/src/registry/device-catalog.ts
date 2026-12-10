@@ -83,7 +83,7 @@ export const DEVICE_CATALOG: readonly DeviceCatalogEntry[] = [
   {
     family: "mousemat-qck-prism",
     displayName: "SteelSeries QcK Prism Cloth XL",
-    wave: 3,
+    wave: 2,
     vendorId: STEELSERIES_VENDOR_ID,
     pids: { wired: 0x150d },
     minCommandIntervalMs: 30,

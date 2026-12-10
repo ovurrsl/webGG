@@ -671,6 +671,9 @@ describe("Clean-Room @webgg/drivers contracts", () => {
       b: 30,
     });
     expect((await a5.writeStartupLighting(3)).startupLighting).toBe(3);
+    expect(a5Mock.sentOutputs[4]?.payload.slice(0, 6)).toEqual(
+      new Uint8Array([0x66, 0x01, 0x00, 10, 20, 30]),
+    );
     expect(a5Mock.sentOutputs.map((o) => o.payload[0])).toEqual([
       0x6a, 0x63, 0x69, 0x62, 0x66, 0x67,
     ]);
@@ -741,6 +744,57 @@ describe("Clean-Room @webgg/drivers contracts", () => {
     d3.dispose();
     d5.dispose();
     dNp.dispose();
+    await store.close();
+  });
+
+  it("QckPrismDriver writes 524-byte 0x0E feature and 64-byte 0x0D output and persists RGB zones", async () => {
+    const qckMock = new MockTransport({
+      vendorId: STEELSERIES_VENDOR_ID,
+      productId: 0x150d,
+      productName: "QcK Prism Cloth XL",
+      channel: "control",
+      usagePage: HID_USAGE_PAGE.CONTROL,
+      usage: HID_USAGE_VENDOR_DEFAULT,
+      input: { reportId: 0x00, byteLength: 64 },
+      output: { reportId: 0x00, byteLength: 64 },
+      feature: { reportId: 0x00, byteLength: 524 },
+    });
+    await qckMock.open();
+    const store = new WebGGLocalStore({ dbName: `qck-drv-${crypto.randomUUID()}` });
+    const demux = new PacketDemuxer(qckMock);
+    const driver = createDeviceDriver({
+      logicalId: "mousemat-qck-prism",
+      transport: qckMock,
+      gate: new ChannelGate(qckMock, demux, new SafetyFirewall(), { minIntervalMs: 0 }),
+      localStore: store,
+      sleepQueue: new SleepCommandQueue(isSleepNackError),
+    });
+
+    expect(driver).not.toBeNull();
+    if (!driver || !("writeTwoZoneRgb" in driver)) {
+      throw new Error("Expected QckPrismDriver instance");
+    }
+
+    const saved = await driver.writeTwoZoneRgb([
+      { r: 255, g: 82, b: 0 },
+      { r: 0, g: 168, b: 255 },
+    ]);
+    expect(saved.rgbZones).toEqual([
+      { r: 255, g: 82, b: 0 },
+      { r: 0, g: 168, b: 255 },
+    ]);
+    expect(qckMock.sentFeatures).toHaveLength(1);
+    const feat = qckMock.sentFeatures[0]?.payload;
+    expect(feat?.byteLength).toBe(524);
+    expect(feat?.[0x00]).toBe(0x0e);
+    expect(feat?.[0x02]).toBe(0x02);
+    expect([feat?.[0x04], feat?.[0x05], feat?.[0x06]]).toEqual([255, 82, 0]);
+    expect([feat?.[0x10], feat?.[0x11], feat?.[0x12]]).toEqual([0, 168, 255]);
+    expect(qckMock.sentOutputs).toHaveLength(1);
+    expect(qckMock.sentOutputs[0]?.payload.byteLength).toBe(64);
+    expect(qckMock.sentOutputs[0]?.payload[0]).toBe(0x0d);
+
+    demux.dispose();
     await store.close();
   });
 });

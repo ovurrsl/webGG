@@ -627,6 +627,21 @@ export function createQckPrismModel(options?: {
     group,
     interactiveTargets: [clothSurface, rubberBase],
     update(ctx: ModelUpdateContext) {
+      const liveZones = ctx.qckPrismState?.rgbZones;
+      if (liveZones && liveZones.length >= 2) {
+        const [z0, z1] = liveZones;
+        if (z0) {
+          c0.setRGB(z0.r / 255, z0.g / 255, z0.b / 255);
+          zone0Mat.emissive.copy(c0);
+          zone0Mat.color.copy(c0);
+        }
+        if (z1) {
+          c1.setRGB(z1.r / 255, z1.g / 255, z1.b / 255);
+          zone1Mat.emissive.copy(c1);
+          zone1Mat.color.copy(c1);
+        }
+        return;
+      }
       if (ctx.reducedMotion) {
         const hex = accentToHex(ctx.accent);
         zone0Mat.emissive.setHex(hex);

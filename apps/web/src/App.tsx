@@ -12,6 +12,8 @@ import {
   NovaProControlPanel,
   type NovaProStudioState,
   OnboardingHero,
+  QckPrismControlPanel,
+  type QckPrismStudioState,
   UnsupportedBrowserView,
   Wave3StudioPreviewPanel,
   WebGGStage,
@@ -159,8 +161,8 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
             onWriteRainbowEffect={isA3 ? undefined : store.writeMouseRainbowEffect}
             onWriteReactiveColor={isA3 ? undefined : store.writeMouseReactiveColor}
             onWriteStartupLighting={isA3 ? undefined : store.writeMouseStartupLighting}
-            onChangeStreamingPolicy={isA3 ? store.setStreamingPolicy : undefined}
-            onToggleStreaming={isA3 ? (active) => void store.toggleStreaming(active) : undefined}
+            onChangeStreamingPolicy={store.setStreamingPolicy}
+            onToggleStreaming={(active) => void store.toggleStreaming(active)}
           />
         );
       }
@@ -189,8 +191,22 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
             onRestoreBaseStationOled={() => void store.restoreNovaBaseStationOled()}
           />
         );
-      case "audio-arena-9":
       case "mousemat-qck-prism":
+        return (
+          <QckPrismControlPanel
+            locale={store.locale}
+            displayName={focusedDevice.displayName}
+            rgbZones={store.qckPrismRgbZones}
+            streamingPolicy={store.streamingPolicy}
+            streamingActive={store.streamingActive}
+            streamingPaused={store.streamingPaused}
+            onWriteTwoZoneRgb={(zones) => void store.writeQckPrismZones(zones)}
+            onApplyStaticRgb={(color) => void store.applyQckPrismStaticRgb(color)}
+            onChangeStreamingPolicy={store.setStreamingPolicy}
+            onToggleStreaming={(active) => void store.toggleStreaming(active)}
+          />
+        );
+      case "audio-arena-9":
         return (
           <Wave3StudioPreviewPanel
             locale={store.locale}
@@ -250,8 +266,31 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
       ? { status: store.activeNovaStatus, oledBitmap128x64: store.novaOledBitmap128x64 }
       : undefined;
 
+  const focusedQckPrismState: QckPrismStudioState | undefined =
+    focusedDevice?.family === "mousemat-qck-prism"
+      ? { rgbZones: store.qckPrismRgbZones }
+      : undefined;
+
   return (
     <WebGGStage theme={store.theme} accent={store.accent} quality={store.studioQuality}>
+      {store.statusMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="webgg-status-banner"
+          className="webgg-glass-card px-4 py-2.5 mb-3 flex items-center justify-between gap-3 text-xs"
+        >
+          <span>{store.statusMessage}</span>
+          <button
+            type="button"
+            className="webgg-btn px-2 py-0.5"
+            aria-label={store.locale === "tr" ? "Bildirimi Kapat" : "Dismiss Status"}
+            onClick={store.clearStatusMessage}
+          >
+            ✕
+          </button>
+        </div>
+      )}
       {store.devices.length === 0 ? (
         <OnboardingHero
           locale={store.locale}
@@ -282,6 +321,7 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
           apexState={focusedApexState}
           mouseState={focusedMouseState}
           novaProState={focusedNovaProState}
+          qckPrismState={focusedQckPrismState}
           pendingSiblingPrompt={store.pendingSiblingPrompt}
           onAuthorizeSibling={() => void store.authorizeSiblingPid()}
           onDismissSibling={store.dismissSiblingPrompt}
@@ -330,6 +370,7 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
               apexState={store.deskApexState}
               mouseState={store.deskMouseState}
               novaProState={store.deskNovaProState}
+              qckPrismState={store.deskQckPrismState}
               pendingSiblingPrompt={store.pendingSiblingPrompt}
               onAuthorizeSibling={() => void store.authorizeSiblingPid()}
               onDismissSibling={store.dismissSiblingPrompt}

@@ -6,6 +6,7 @@ import {
   SCHEMA19_BODY_START,
   SCHEMA19_PROFILE_SIZE,
 } from "@webgg/core";
+import { ISO_UK_TKL_88_KEYS } from "@webgg/drivers";
 import {
   HID_USAGE_PAGE,
   HID_USAGE_VENDOR_DEFAULT,
@@ -1025,5 +1026,177 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
       expect(novaMock.sentOutputs.some((o) => o.payload[0] === 0x95)).toBe(true);
       expect(useWebStore.getState().novaOledBitmap128x64).toBeNull();
     });
+  });
+
+  it("verifies QcK Prism Wave 2 2-zone RGB & PrismSync, Nova Pro persisted settings across heartbeats, Apex real undo & multi-key bind, and dismissible status banner", async () => {
+    const qckMock = new MockTransport({
+      vendorId: STEELSERIES_VENDOR_ID,
+      productId: 0x150d,
+      productName: "SteelSeries QcK Prism Cloth XL",
+      channel: "control",
+      usagePage: HID_USAGE_PAGE.CONTROL,
+      usage: HID_USAGE_VENDOR_DEFAULT,
+      input: { reportId: 0x00, byteLength: 64 },
+      output: { reportId: 0x00, byteLength: 64 },
+      feature: { reportId: 0x00, byteLength: 524 },
+    });
+
+    const novaMock = new MockTransport({
+      vendorId: STEELSERIES_VENDOR_ID,
+      productId: 0x12e0,
+      productName: "Arctis Nova Pro Wireless",
+      channel: "control",
+      usagePage: HID_USAGE_PAGE.CONTROL,
+      usage: HID_USAGE_VENDOR_DEFAULT,
+      input: { reportId: 0x06, byteLength: 63 },
+      output: { reportId: 0x06, byteLength: 63 },
+      feature: { reportId: 0x06, byteLength: 1023 },
+    });
+    novaMock.setAutoResponder((report, emit) => {
+      if (report.kind !== "output") return;
+      if (report.payload[0] === 0xb0) {
+        const rep = new Uint8Array(63);
+        rep[0] = 0xb0;
+        rep[5] = 0; // 0 bars battery
+        rep[6] = 8;
+        rep[9] = 1;
+        rep[12] = 1; // wireless speed mode = range
+        rep[14] = 0x01; // power off -> connected_sleeping ("Kulaklık Kapalı")
+        emit(0x06, rep);
+      } else if (report.payload[0] === 0x20) {
+        const rep = new Uint8Array(63);
+        rep[0] = 0x20;
+        rep[2] = 40;
+        for (let i = 0; i < 10; i++) rep[4 + i] = 20;
+        emit(0x06, rep);
+      }
+    });
+
+    const slot2 = makeValidSchema19Blob("Step5 Undo Test");
+    const apexMock = new MockTransport({
+      vendorId: STEELSERIES_VENDOR_ID,
+      productId: 0x1644,
+      productName: "Apex Pro TKL Wireless Gen 3",
+      channel: "control",
+      usagePage: HID_USAGE_PAGE.CONTROL,
+      usage: HID_USAGE_VENDOR_DEFAULT,
+      input: { reportId: 0x00, byteLength: 64 },
+      output: { reportId: 0x00, byteLength: 64 },
+      feature: { reportId: 0x00, byteLength: 641 },
+    });
+    const sentActuations: number[][] = [];
+    apexMock.setAutoResponder((report, emit) => {
+      const op = report.payload[0] ?? 0;
+      if (op === 0xbc) emit(0x00, new Uint8Array([0xbc, 0x01]));
+      else if (op === 0xd2) emit(0x00, new Uint8Array([0xd2, 0x11]));
+      else if (op === 0x83) {
+        const offset = new DataView(
+          report.payload.buffer,
+          report.payload.byteOffset,
+          report.payload.byteLength,
+        ).getUint32(5, true);
+        const feat = new Uint8Array(641);
+        feat[0] = 0x83;
+        feat[1] = 0x00;
+        feat.set(slot2.subarray(offset, offset + 512), 2);
+        apexMock.enqueueFeatureResponse(feat);
+        emit(0x00, new Uint8Array([0x83, 0x00]));
+      } else if (op === 0x6f) {
+        const count = report.payload[2] ?? 0;
+        const vals: number[] = [];
+        for (let i = 0; i < count; i++) {
+          vals.push(report.payload[3 + i * 3 + 1] ?? 0);
+        }
+        sentActuations.push(vals);
+        emit(0x00, new Uint8Array([0x6f, 0x00]));
+      } else {
+        emit(0x00, new Uint8Array([op, 0x00]));
+      }
+    });
+
+    render(<App webHidSupportedOverride={true} />);
+    await act(async () => {
+      await useWebStore.getState().attachCustomTransport(qckMock);
+      await useWebStore.getState().attachCustomTransport(novaMock);
+      await useWebStore.getState().attachCustomTransport(apexMock);
+    });
+
+    // 1. Nova Pro powerByte=0x01 + 0% shows "Kulaklık Kapalı" and settings survive hardware status re-read
+    await waitFor(() =>
+      expect(screen.getAllByText(/Kulaklık Kapalı/i).length).toBeGreaterThanOrEqual(1),
+    );
+    await act(async () => {
+      await useWebStore.getState().openFocus("headset-nova-pro");
+      await useWebStore.getState().setNovaSidetone(3);
+      await useWebStore.getState().setNovaMicVolume(135);
+      await useWebStore.getState().setNovaGainMode("low");
+      await useWebStore.getState().setNovaLineOutMode("stream");
+      await useWebStore.getState().setNovaOledBrightness(9);
+      await useWebStore.getState().selectTransportMode("headset-nova-pro", "baseStation");
+    });
+    expect(useWebStore.getState().activeNovaStatus.sidetoneLevel).toBe(3);
+    expect(useWebStore.getState().activeNovaStatus.micVolume).toBe(135);
+    expect(useWebStore.getState().activeNovaStatus.gainMode).toBe("low");
+    expect(useWebStore.getState().activeNovaStatus.wirelessSpeedMode).toBe("range");
+
+    // 2. QcK Prism Wave 2 Panel + 2-Zone RGB write + PrismSync
+    await act(async () => {
+      await useWebStore.getState().openFocus("mousemat-qck-prism");
+    });
+    expect(screen.getByText(/Wave 2 · 2-Zone RGB/i)).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Camgöbeği \+ Mor/i }));
+    });
+    await waitFor(() => {
+      expect(qckMock.sentFeatures.some((f) => f.payload[0] === 0x0e)).toBe(true);
+      expect(qckMock.sentOutputs.some((o) => o.payload[0] === 0x0d)).toBe(true);
+    });
+    await act(async () => {
+      await useWebStore.getState().applyScenePreset("fps");
+    });
+    expect(useWebStore.getState().qckPrismRgbZones).toEqual([
+      { r: 255, g: 82, b: 0 },
+      { r: 34, g: 211, b: 238 },
+    ]);
+
+    // 3. Status banner visible and dismissible
+    expect(screen.getByTestId("webgg-status-banner")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Bildirimi Kapat/i }));
+    expect(useWebStore.getState().statusMessage).toBe("");
+
+    // 4. Apex direct Per-Key RGB write (even when streamingActive === false), multi-key bind, and real undo values
+    await act(async () => {
+      await useWebStore.getState().openFocus("keyboard-apex-pro-gen3");
+      useWebStore.getState().setSelectedKeys(["W", "D"]);
+      await useWebStore.getState().updateApexActuation(8);
+      await useWebStore.getState().updateApexActuation(14);
+      await useWebStore.getState().updateApexKeyBinding("primary", 0x07, 0);
+      await useWebStore.getState().updateApexPerKeyRgb(
+        { W: { r: 255, g: 0, b: 128 } },
+        {
+          kind: "tacticalWasd",
+          baseColor: { r: 255, g: 0, b: 128 },
+          accentColor: { r: 0, g: 255, b: 255 },
+          periodMs: 2000,
+        },
+      );
+    });
+    expect(apexMock.sentFeatures.some((f) => f.payload[0] === 0x61)).toBe(true);
+    const wKey = ISO_UK_TKL_88_KEYS.find((k) => k.id === "W");
+    const dKey = ISO_UK_TKL_88_KEYS.find((k) => k.id === "D");
+    const primary = useWebStore.getState().primaryBindings;
+    expect(primary.find((b) => b.physicalIndex === wKey?.physicalIndex)?.fnCode).toBe(0x07);
+    expect(primary.find((b) => b.physicalIndex === dKey?.physicalIndex)?.fnCode).toBe(0x07);
+
+    const expectedAct14Bytes = sentActuations[sentActuations.length - 1];
+    const beforeUndoLen = sentActuations.length;
+    await act(async () => {
+      await useWebStore.getState().undoTimeline();
+    });
+    const wDescIdx = ISO_UK_TKL_88_KEYS.filter((k) => k.isAnalog && k.hidUsage !== null).findIndex(
+      (k) => k.id === "W",
+    );
+    const undoActuationBytes = sentActuations[beforeUndoLen] ?? [];
+    expect(undoActuationBytes[wDescIdx]).toBe(expectedAct14Bytes?.[0]);
   });
 });

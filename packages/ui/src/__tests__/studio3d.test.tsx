@@ -78,6 +78,13 @@ const DESK_DEVICES: readonly StudioDeskDeviceItem[] = [
     displayName: "SteelSeries QcK Prism Cloth XL",
     family: "mousemat-qck-prism",
     activeMode: "wired",
+    isWave3ReadOnly: false,
+  },
+  {
+    logicalId: "audio-arena-9",
+    displayName: "SteelSeries Arena 9",
+    family: "audio-arena-9",
+    activeMode: "baseStation",
     isWave3ReadOnly: true,
   },
 ];
@@ -190,6 +197,23 @@ describe("Heavy 3D Hardware Studio (studio3d)", () => {
     });
     expect(arenaSummary.isWave3ReadOnly).toBe(true);
     expect(arenaSummary.wave3BadgeLabel).toBe("Wave 3 Read-Only 3D Preview");
+
+    const qckSummary = buildHardwareStudioSummary({
+      locale: "en",
+      mode: "focus",
+      quality: "balanced",
+      cameraPreset: "overview",
+      focusedDevice: DESK_DEVICES[3],
+      qckPrismState: {
+        rgbZones: [
+          { r: 255, g: 82, b: 0 },
+          { r: 0, g: 168, b: 255 },
+        ],
+      },
+    });
+    expect(qckSummary.isWave3ReadOnly).toBe(false);
+    expect(qckSummary.wave3BadgeLabel).toBeNull();
+    expect(qckSummary.telemetryLines.some((l) => l.includes("rgb(255,82,0)"))).toBe(true);
   });
 
   it("enforces same-origin and local-only GLB override URL validation", async () => {
@@ -564,6 +588,12 @@ describe("Heavy 3D Hardware Studio (studio3d)", () => {
       reducedMotion: true,
       cameraPreset: "overview",
       accent: "amber",
+      qckPrismState: {
+        rgbZones: [
+          { r: 10, g: 20, b: 30 },
+          { r: 40, g: 50, b: 60 },
+        ],
+      },
     });
     qck.dispose();
   });

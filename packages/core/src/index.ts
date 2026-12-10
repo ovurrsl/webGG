@@ -129,6 +129,7 @@ export {
 export type {
   DeviceShadowStateRecord,
   DpiStageRecord,
+  NovaProPersistedSettings,
   RgbColorRecord,
 } from "./storage/migrations.js";
 export {

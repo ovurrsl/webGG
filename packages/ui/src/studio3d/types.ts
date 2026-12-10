@@ -54,6 +54,10 @@ export interface NovaProStudioState {
   readonly oledBitmap128x64?: Uint8Array | null | undefined;
 }
 
+export interface QckPrismStudioState {
+  readonly rgbZones?: readonly [RgbColor, RgbColor] | undefined;
+}
+
 export interface HardwareStudio3DCanvasProps {
   readonly locale: Locale;
   readonly theme?: WebGGThemeMode | undefined;
@@ -66,6 +70,7 @@ export interface HardwareStudio3DCanvasProps {
   readonly apexState?: ApexStudioState | undefined;
   readonly mouseState?: MouseStudioState | undefined;
   readonly novaProState?: NovaProStudioState | undefined;
+  readonly qckPrismState?: QckPrismStudioState | undefined;
   readonly glbOverrideUrls?: Readonly<Partial<Record<DeviceFamilyId, string>>> | undefined;
   readonly onFocusDevice?: ((logicalId: string) => void) | undefined;
   readonly onCameraPresetChange?: ((preset: StudioCameraPreset) => void) | undefined;

@@ -21,6 +21,7 @@ export type {
   HardwareStudioSummary,
   MouseStudioState,
   NovaProStudioState,
+  QckPrismStudioState,
   StudioCameraPreset,
   StudioDeskDeviceItem,
   StudioQualityTier,
