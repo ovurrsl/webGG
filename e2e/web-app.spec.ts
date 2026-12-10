@@ -823,67 +823,40 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
     expect(elapsedAfterBatteryMs).toBeLessThan(500);
     await expect(page.getByText(/Code 10/i)).toBeVisible();
 
-    // 3D Desk Stage verified
-    const studioEl = page.getByTestId("webgg-studio-3d");
-    await expect(studioEl).toHaveAttribute("data-mode", "desk");
+    // Bento-first default (Desk 3D Studio disabled by default)
+    await expect(page.getByTestId("webgg-studio-3d")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /3B Masa Stüdyosu/i })).toHaveCount(0);
 
-    // Permanent Neutral Apple Crystal Liquid Glass SVG filters & quality-gated backdrop-filter
+    // Permanent Neutral Apple Crystal Liquid Glass SVG filters & backdrop-filter on Bento header
     await expect(page.locator("#webgg-liquid-refract-hud")).toHaveCount(1);
     await expect(page.locator("#webgg-liquid-refract-dock")).toHaveCount(1);
-    const hudBackdropBalanced = await page
-      .locator(".webgg-3d-hud-top")
+    const headerBackdrop = await page
+      .locator("header.webgg-glass-card")
+      .first()
       .evaluate((el) => getComputedStyle(el).backdropFilter);
-    expect(hudBackdropBalanced).toContain("url(");
-
-    // Bento Izgara <-> 3B Masa Stüdyosu toggle
-    await page.getByRole("button", { name: /Bento Izgara/i }).click();
-    await expect(page.getByTestId("webgg-studio-3d")).toHaveCount(0);
-    await page.getByRole("button", { name: /3B Masa Stüdyosu/i }).click();
-    await expect(page.getByTestId("webgg-studio-3d")).toHaveAttribute("data-mode", "desk");
-
-    // Ultra / Dengeli / Eko quality switching + Eco GPU fallback for Liquid Glass refraction
-    await page.getByRole("button", { name: /^Ultra$/i }).click();
-    await expect(page.getByTestId("webgg-studio-3d")).toHaveAttribute("data-quality", "ultra");
-    const hudBackdropUltra = await page
-      .locator(".webgg-3d-hud-top")
-      .evaluate((el) => getComputedStyle(el).backdropFilter);
-    expect(hudBackdropUltra).toContain("url(");
-
-    await page.getByRole("button", { name: /^Eko$/i }).click();
-    await expect(page.getByTestId("webgg-studio-3d")).toHaveAttribute("data-quality", "eco");
-    const hudBackdropEco = await page
-      .locator(".webgg-3d-hud-top")
-      .evaluate((el) => getComputedStyle(el).backdropFilter);
-    expect(hudBackdropEco).not.toContain("url(");
-
-    await page.getByRole("button", { name: /^Dengeli$/i }).click();
-    await expect(page.getByTestId("webgg-studio-3d")).toHaveAttribute("data-quality", "balanced");
+    expect(headerBackdrop).toContain("blur(");
 
     // 1-click + USB-C sibling pairing on Aerox 3 (second card's + USB-C button)
     await page.getByRole("button", { name: /\+ USB-C — Aerox 3/i }).click();
     await expect(page.getByText(/%70 ⚡/i)).toBeVisible();
 
-    // Focus Apex Pro -> X-Ray Switch Kesiti & OLED Makro presets
+    // Focus Apex Pro (3D hero disabled by default)
     await page
       .getByRole("button", { name: /Düzenle/i })
       .nth(0)
       .click();
-    await expect(page.getByTestId("webgg-studio-3d")).toHaveAttribute("data-mode", "focus");
-    await page.getByRole("button", { name: /X-Ray Switch Kesiti/i }).click();
-    await expect(page.getByTestId("webgg-studio-3d")).toHaveAttribute("data-preset", "xray");
-    await page.getByRole("button", { name: /OLED Makro/i }).click();
-    await expect(page.getByTestId("webgg-studio-3d")).toHaveAttribute("data-preset", "oled");
+    await expect(page.getByTestId("webgg-studio-3d")).toHaveCount(0);
+    await expect(page.getByLabel(/Actuation Noktası/i)).toBeVisible();
 
-    // Back -> Focus Aerox 3 -> RGB & Alt Sensör preset
+    // Back -> Focus Aerox 3
     await page.getByRole("button", { name: /Tüm Cihazlar/i }).click();
     await page
       .getByRole("button", { name: /Düzenle/i })
       .nth(1)
       .click();
-    await page.getByRole("button", { name: /RGB & Alt Sensör/i }).click();
-    await expect(page.getByTestId("webgg-studio-3d")).toHaveAttribute("data-preset", "underside");
+    await expect(page.getByLabel(/X \/ Y CPI Kilitle/i)).toBeVisible();
 
-    // Back -> Focus Arena 9 -> Wave 3 read-only 3D preview badge
+    // Back -> Focus Arena 9 -> Wave 3 read-only badge
     await page.getByRole("button", { name: /Tüm Cihazlar/i }).click();
     await page
       .getByRole("button", { name: /Düzenle/i })

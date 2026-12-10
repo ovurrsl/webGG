@@ -725,7 +725,14 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
     expect(useWebStore.getState().pendingSiblingPrompt?.triggerReason).toBe("radioSleeping");
     expect(useWebStore.getState().pendingSiblingPrompt?.siblingPid).toBe(0x1892);
 
-    // 3D Desk Stage -> Bento Grid -> back to 3D Desk Stage
+    // Default starts in Bento Grid with 3D Desk Studio disabled; opt-in enables 3D Desk Stage -> Bento Grid -> Desk Stage
+    expect(useWebStore.getState().overviewMode).toBe("bento");
+    expect(useWebStore.getState().studio3dEnabled).toBe(false);
+    expect(screen.queryByTestId("webgg-studio-3d")).toBeNull();
+    act(() => {
+      useWebStore.getState().setStudio3dEnabled(true);
+      useWebStore.getState().setOverviewMode("desk");
+    });
     expect(screen.getByTestId("webgg-studio-3d").getAttribute("data-mode")).toBe("desk");
     fireEvent.click(screen.getByRole("button", { name: /Bento Izgara/i }));
     expect(useWebStore.getState().overviewMode).toBe("bento");

@@ -23,11 +23,13 @@ import { useWebStore } from "./store/web-store.js";
 
 export interface AppProps {
   readonly webHidSupportedOverride?: boolean;
+  readonly studio3dEnabledOverride?: boolean;
 }
 
-export function App({ webHidSupportedOverride }: AppProps = {}) {
+export function App({ webHidSupportedOverride, studio3dEnabledOverride }: AppProps = {}) {
   const store = useWebStore();
   const webHidSupported = webHidSupportedOverride ?? isWebHidSupported();
+  const studio3dEnabled = studio3dEnabledOverride ?? store.studio3dEnabled;
 
   useEffect(() => {
     document.documentElement.lang = store.locale;
@@ -325,6 +327,7 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
           pendingSiblingPrompt={store.pendingSiblingPrompt}
           onAuthorizeSibling={() => void store.authorizeSiblingPid()}
           onDismissSibling={store.dismissSiblingPrompt}
+          showStudio3D={studio3dEnabled}
           onQualityChange={store.setStudioQuality}
           onCameraPresetChange={store.setCameraPreset}
           onLocaleChange={store.setLocale}
@@ -357,7 +360,7 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
         </DeviceFocusLayout>
       ) : (
         <div className="space-y-4">
-          {store.overviewMode === "desk" ? (
+          {studio3dEnabled && store.overviewMode === "desk" ? (
             <DeskStageOverview
               locale={store.locale}
               theme={store.theme}
@@ -395,15 +398,15 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
               theme={store.theme}
               accent={store.accent}
               devices={store.devices}
-              overviewMode={store.overviewMode}
+              overviewMode={studio3dEnabled ? store.overviewMode : "bento"}
               quality={store.studioQuality}
               activeScenePreset={store.activeScenePreset}
               streamingPolicy={store.streamingPolicy}
               pendingSiblingPrompt={store.pendingSiblingPrompt}
               onAuthorizeSibling={() => void store.authorizeSiblingPid()}
               onDismissSibling={store.dismissSiblingPrompt}
-              onOverviewModeChange={store.setOverviewMode}
-              onQualityChange={store.setStudioQuality}
+              onOverviewModeChange={studio3dEnabled ? store.setOverviewMode : undefined}
+              onQualityChange={studio3dEnabled ? store.setStudioQuality : undefined}
               onApplyScenePreset={(presetId) => void store.applyScenePreset(presetId)}
               onStreamingPolicyChange={store.setStreamingPolicy}
               onLocaleChange={store.setLocale}

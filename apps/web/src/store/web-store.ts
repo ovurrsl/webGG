@@ -419,6 +419,7 @@ export interface WebAppState {
   readonly theme: WebGGThemeMode;
   readonly accent: WebGGAccent;
   readonly overviewMode: "desk" | "bento";
+  readonly studio3dEnabled: boolean;
   readonly studioQuality: StudioQualityTier;
   readonly cameraPreset: StudioCameraPreset;
   readonly deskApexState: ApexStudioState | undefined;
@@ -469,6 +470,7 @@ export interface WebAppState {
   setTheme(theme: WebGGThemeMode): void;
   setAccent(accent: WebGGAccent): void;
   setOverviewMode(mode: "desk" | "bento"): void;
+  setStudio3dEnabled(enabled: boolean): void;
   setStudioQuality(quality: StudioQualityTier): void;
   setCameraPreset(preset: StudioCameraPreset): void;
   setStreamingPolicy(policy: StreamingPolicyMode): void;
@@ -1607,7 +1609,8 @@ export const useWebStore = create<WebAppState>((set, get) => {
     locale: "tr",
     theme: "dark",
     accent: "amber",
-    overviewMode: "desk",
+    overviewMode: "bento",
+    studio3dEnabled: false,
     studioQuality: "balanced",
     cameraPreset: "overview",
     deskApexState: undefined,
@@ -1662,6 +1665,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
         set({ overviewMode });
       });
     },
+    setStudio3dEnabled: (studio3dEnabled) => set({ studio3dEnabled }),
     setStudioQuality: (studioQuality) => {
       set({ studioQuality });
       void syncStreamingState();
@@ -3169,7 +3173,8 @@ export const useWebStore = create<WebAppState>((set, get) => {
       localStore = new WebGGLocalStore(dbName ? { dbName } : {});
       set({
         devices: [],
-        overviewMode: "desk",
+        overviewMode: "bento",
+        studio3dEnabled: false,
         studioQuality: "balanced",
         cameraPreset: "overview",
         deskApexState: undefined,

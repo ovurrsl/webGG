@@ -943,6 +943,7 @@ export function DeviceFocusLayout({
   onDismissSibling,
   onQualityChange,
   onCameraPresetChange,
+  showStudio3D = true,
   onLocaleChange,
   onThemeChange,
   onAccentChange,
@@ -975,6 +976,7 @@ export function DeviceFocusLayout({
   readonly onDismissSibling?: (() => void) | undefined;
   readonly onQualityChange?: ((quality: StudioQualityTier) => void) | undefined;
   readonly onCameraPresetChange?: ((preset: StudioCameraPreset) => void) | undefined;
+  readonly showStudio3D?: boolean | undefined;
   readonly onLocaleChange: (locale: Locale) => void;
   readonly onThemeChange: (theme: WebGGThemeMode) => void;
   readonly onAccentChange: (accent: WebGGAccent) => void;
@@ -1082,65 +1084,69 @@ export function DeviceFocusLayout({
         onCommitFlash={onCommitFlash}
       />
 
-      <div className="relative">
-        <HardwareStudio3DCanvas
-          locale={locale}
-          theme={theme}
-          accent={accent}
-          mode="focus"
-          quality={activeQuality}
-          cameraPreset={activePreset}
-          focusedDevice={toStudioDeskDevice(device)}
-          apexState={apexState}
-          mouseState={mouseState}
-          novaProState={novaProState}
-          qckPrismState={qckPrismState}
-          glbOverrideUrls={glbOverrideUrls}
-          onCameraPresetChange={handlePresetChange}
-          className="webgg-3d-studio-hero"
-        />
-
-        <div className="webgg-3d-hud-top text-xs">
-          <fieldset
-            className="inline-flex flex-wrap items-center gap-1 border-0 p-0 m-0"
-            aria-label={locale === "tr" ? "Kamera Açıları" : "Camera Presets"}
-          >
-            {availablePresets.map((preset) => (
-              <button
-                key={preset}
-                type="button"
-                className="webgg-btn px-2.5 py-1"
-                data-active={activePreset === preset ? "true" : "false"}
-                onClick={() => handlePresetChange(preset)}
-              >
-                {presetLabel(locale, preset)}
-              </button>
-            ))}
-          </fieldset>
-
-          <StudioQualityPills
+      {showStudio3D && (
+        <div className="relative">
+          <HardwareStudio3DCanvas
             locale={locale}
+            theme={theme}
+            accent={accent}
+            mode="focus"
             quality={activeQuality}
-            onChange={handleQualityChange}
+            cameraPreset={activePreset}
+            focusedDevice={toStudioDeskDevice(device)}
+            apexState={apexState}
+            mouseState={mouseState}
+            novaProState={novaProState}
+            qckPrismState={qckPrismState}
+            glbOverrideUrls={glbOverrideUrls}
+            onCameraPresetChange={handlePresetChange}
+            className="webgg-3d-studio-hero"
           />
-        </div>
 
-        <div className="webgg-3d-hud-bottom text-xs">
-          <div className="flex flex-wrap items-center gap-2">
-            {wave3 ? (
-              <StatusPill tone="warn">{translate(locale, "web.wave3PreviewBadge")}</StatusPill>
-            ) : (
-              <StatusPill tone="local">{presetLabel(locale, activePreset)}</StatusPill>
-            )}
-            {device.firmware && <span className="webgg-muted font-mono">FW {device.firmware}</span>}
+          <div className="webgg-3d-hud-top text-xs">
+            <fieldset
+              className="inline-flex flex-wrap items-center gap-1 border-0 p-0 m-0"
+              aria-label={locale === "tr" ? "Kamera Açıları" : "Camera Presets"}
+            >
+              {availablePresets.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  className="webgg-btn px-2.5 py-1"
+                  data-active={activePreset === preset ? "true" : "false"}
+                  onClick={() => handlePresetChange(preset)}
+                >
+                  {presetLabel(locale, preset)}
+                </button>
+              ))}
+            </fieldset>
+
+            <StudioQualityPills
+              locale={locale}
+              quality={activeQuality}
+              onChange={handleQualityChange}
+            />
           </div>
-          <span className="webgg-muted">
-            {locale === "tr"
-              ? "Sürükle: Döndür · Tekerlek: Yakınlaştır · Klavye: Ok Tuşları / 0"
-              : "Drag: Orbit · Wheel: Zoom · Keys: Arrows / 0"}
-          </span>
+
+          <div className="webgg-3d-hud-bottom text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              {wave3 ? (
+                <StatusPill tone="warn">{translate(locale, "web.wave3PreviewBadge")}</StatusPill>
+              ) : (
+                <StatusPill tone="local">{presetLabel(locale, activePreset)}</StatusPill>
+              )}
+              {device.firmware && (
+                <span className="webgg-muted font-mono">FW {device.firmware}</span>
+              )}
+            </div>
+            <span className="webgg-muted">
+              {locale === "tr"
+                ? "Sürükle: Döndür · Tekerlek: Yakınlaştır · Klavye: Ok Tuşları / 0"
+                : "Drag: Orbit · Wheel: Zoom · Keys: Arrows / 0"}
+            </span>
+          </div>
         </div>
-      </div>
+      )}
 
       {children}
     </div>
