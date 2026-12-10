@@ -15,7 +15,8 @@
       "!test-results",
       "!coverage",
       "!**/*.html",
-      "!docs"
+      "!docs",
+      "!.agents/skills"
     ]
   },
   "formatter": {

@@ -1,0 +1,37 @@
+{
+  "mcpServers": {
+    "hostinger-hosting": {
+      "disabled": true
+    },
+    "hostinger-wordpress": {
+      "disabled": true
+    },
+    "hostinger-wordpress-sites": {
+      "disabled": true
+    },
+    "hostinger-agency-hosting": {
+      "disabled": true
+    },
+    "hostinger-agent-readiness": {
+      "disabled": true
+    },
+    "hostinger-domains": {
+      "disabled": true
+    },
+    "hostinger-dns": {
+      "disabled": true
+    },
+    "hostinger-billing": {
+      "disabled": true
+    },
+    "hostinger-reach": {
+      "disabled": true
+    },
+    "hostinger-ecommerce": {
+      "disabled": true
+    },
+    "hostinger-vps": {
+      "disabled": true
+    }
+  }
+}
