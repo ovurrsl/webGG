@@ -1,6 +1,18 @@
 {
   "version": 1,
   "skills": {
+    "apple-design": {
+      "source": "emilkowalski/skills",
+      "sourceType": "github",
+      "skillPath": "skills/apple-design/SKILL.md",
+      "computedHash": "8e35a4428a8a9f301c508b01d6cd574cd6879123734c950110ba5271766248ec"
+    },
+    "apple-liquid-glass": {
+      "source": "xenitV1/liquid-glass-skill",
+      "sourceType": "github",
+      "skillPath": "SKILL.md",
+      "computedHash": "527b42a4cee226d597ecfa4ba953bad5cf4307df5819381d54980ca303f24485"
+    },
     "emil-design-eng": {
       "source": "emilkowalski/skills",
       "sourceType": "github",
