@@ -1,6 +1,6 @@
 # webGG Design System (`DESIGN.md`)
 
-**Aesthetic Direction:** Apple / macOS Pro Apps Hardware Studio — grounded in **Apple HIG (macOS System Settings / Pro Apps)**, **Linear**, and **Wootility**. Pure black/graphite dark and `#F5F5F7` daylight surfaces, whisper-thin `1px` hairlines, crisp tabular numbers, generous whitespace, and direct-manipulation hardware feedback without visual kit clutter.
+**Aesthetic Direction:** Apple Liquid Glass Hardware Studio (macOS Tahoe / iOS 26 HIG) — translucent frosted surfaces (`blur(12px–16px) saturate(180%)`), top-left directional specular rims (`inset 0 1px`), depth-producing ambient mesh canvas (`#05070B` dark / `#E9EEF6` light), crisp tabular numbers, and `prefers-reduced-transparency` solid fallbacks without visual kit clutter.
 
 ---
 

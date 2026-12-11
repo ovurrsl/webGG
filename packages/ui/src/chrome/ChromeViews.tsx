@@ -859,7 +859,7 @@ function CockpitShell({
     <div className="min-h-dvh w-full flex flex-col lg:flex-row text-foreground">
       <aside
         aria-label={locale === "tr" ? "Donanım Gezinme Menüsü" : "Hardware Navigation"}
-        className="w-full lg:w-[232px] xl:w-[248px] shrink-0 lg:sticky lg:top-0 lg:h-dvh border-b lg:border-b-0 lg:border-r border-border bg-background flex flex-col px-3.5 py-5 gap-4"
+        className="webgg-liquid-chrome w-full lg:w-[232px] xl:w-[248px] shrink-0 lg:sticky lg:top-0 lg:h-dvh border-b lg:border-b-0 lg:border-r border-border flex flex-col px-3.5 py-5 gap-4"
       >
         <div className="flex items-center justify-between gap-2 pb-3 px-2 border-b border-border shrink-0">
           <div className="flex items-center gap-2 min-w-0">
@@ -1016,7 +1016,7 @@ function CockpitShell({
       </aside>
 
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="min-h-14 border-b border-border bg-background/90 backdrop-blur-md px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-20">
+        <header className="webgg-liquid-chrome min-h-14 border-b border-border px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-20">
           {topBar}
         </header>
         <main className="flex-1 p-4 sm:p-6 space-y-5 max-w-[1600px] w-full mx-auto">

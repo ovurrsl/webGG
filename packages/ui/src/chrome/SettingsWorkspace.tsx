@@ -293,7 +293,7 @@ export function SettingsWorkspace({
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-border bg-surface px-5 py-1">
+              <div className="card px-5 py-1">
                 <SettingsRow
                   title={locale === "tr" ? "Geçerli Dil" : "Language"}
                   description={
@@ -452,7 +452,7 @@ export function SettingsWorkspace({
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-border bg-surface px-5 py-1">
+              <div className="card px-5 py-1">
                 {onApplyScenePreset && (
                   <SettingsRow
                     title={
@@ -572,7 +572,7 @@ export function SettingsWorkspace({
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-border bg-surface px-5 py-1">
+              <div className="card px-5 py-1">
                 <SettingsRow
                   title={locale === "tr" ? "Pil katmanlarını göster" : "Show battery alerts"}
                   description={
@@ -643,7 +643,7 @@ export function SettingsWorkspace({
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-border bg-surface px-5 py-1">
+              <div className="card px-5 py-1">
                 <SettingsRow
                   title={locale === "tr" ? "webGG Sürümü" : "webGG Version"}
                   description="Pure WebHID · HeroUI v3 · Strict CSP"
@@ -711,7 +711,7 @@ export function SettingsWorkspace({
                 </p>
               </div>
               <DesktopLockedNotice locale={locale} />
-              <div className="rounded-2xl border border-border bg-surface px-5 py-1 opacity-70">
+              <div className="card px-5 py-1 opacity-70">
                 <SettingsRow
                   title={locale === "tr" ? "Hesap Durumu" : "Account Status"}
                   description={
@@ -751,7 +751,7 @@ export function SettingsWorkspace({
                 </p>
               </div>
               <DesktopLockedNotice locale={locale} />
-              <div className="rounded-2xl border border-border bg-surface px-5 py-1 opacity-70">
+              <div className="card px-5 py-1 opacity-70">
                 <SettingsRow
                   title={
                     locale === "tr"
@@ -797,7 +797,7 @@ export function SettingsWorkspace({
                 </p>
               </div>
               <DesktopLockedNotice locale={locale} />
-              <div className="rounded-2xl border border-border bg-surface px-5 py-1 opacity-70">
+              <div className="card px-5 py-1 opacity-70">
                 <SettingsRow
                   title={
                     locale === "tr" ? "Oyunları otomatik olarak tara" : "Scan games automatically"
@@ -830,7 +830,7 @@ export function SettingsWorkspace({
                 </p>
               </div>
               <DesktopLockedNotice locale={locale} />
-              <div className="rounded-2xl border border-border bg-surface px-5 py-1 opacity-70">
+              <div className="card px-5 py-1 opacity-70">
                 <SettingsRow
                   title={
                     locale === "tr"
@@ -876,7 +876,7 @@ export function SettingsWorkspace({
                 </p>
               </div>
               <DesktopLockedNotice locale={locale} />
-              <div className="rounded-2xl border border-border bg-surface px-5 py-1 opacity-70">
+              <div className="card px-5 py-1 opacity-70">
                 <SettingsRow
                   title={
                     locale === "tr"
@@ -922,7 +922,7 @@ export function SettingsWorkspace({
                 </p>
               </div>
               <DesktopLockedNotice locale={locale} />
-              <div className="rounded-2xl border border-border bg-surface px-5 py-1 opacity-70">
+              <div className="card px-5 py-1 opacity-70">
                 <SettingsRow
                   title={locale === "tr" ? "Klip Ayarları ve Bellek" : "Clip Settings & Storage"}
                   description={

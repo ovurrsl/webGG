@@ -93,46 +93,84 @@
 }
 
 @layer components {
-  /* Precision Hardware Studio stage (Linear / Wootility / Apple HIG neutral surface architecture) */
+  /* Apple Liquid Glass (macOS Tahoe / iOS 26) stage with depth-producing ambient mesh */
   .webgg-cam-stage {
     position: relative;
     overflow-x: clip;
     font-family: "Archivo Variable", system-ui, -apple-system, sans-serif;
     font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
-    background: var(--background);
+    background:
+      radial-gradient(58% 42% at 14% 8%, rgba(10, 132, 255, 0.14), transparent 62%),
+      radial-gradient(52% 44% at 86% 18%, rgba(94, 158, 255, 0.11), transparent 64%),
+      radial-gradient(64% 48% at 50% 96%, rgba(56, 189, 248, 0.08), transparent 68%), #e9eef6;
   }
 
   .dark .webgg-cam-stage,
   [data-theme="dark"] .webgg-cam-stage {
     background:
-      radial-gradient(75% 40% at 50% 0%, rgba(255, 255, 255, 0.03), transparent 70%),
-      var(--background);
+      radial-gradient(56% 42% at 12% 6%, rgba(10, 132, 255, 0.16), transparent 60%),
+      radial-gradient(48% 40% at 88% 16%, rgba(90, 200, 250, 0.1), transparent 62%),
+      radial-gradient(60% 45% at 52% 94%, rgba(64, 156, 255, 0.09), transparent 66%), #05070b;
   }
 
-  /* Apple / macOS Pro Apps studio panels — whisper-thin hairline, concentric 20px radius */
+  /* Floating Liquid Glass chrome for macOS Tahoe sidebar & sticky header */
+  .webgg-liquid-chrome {
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.72) 0%,
+      rgba(255, 255, 255, 0.48) 100%
+    );
+    -webkit-backdrop-filter: blur(16px) saturate(180%);
+    backdrop-filter: blur(16px) saturate(180%);
+    box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.85);
+    transform: translateZ(0);
+  }
+
+  .dark .webgg-liquid-chrome,
+  [data-theme="dark"] .webgg-liquid-chrome {
+    background: linear-gradient(135deg, rgba(28, 32, 42, 0.68) 0%, rgba(16, 18, 24, 0.52) 100%);
+    box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.14);
+  }
+
+  /* Apple Liquid Glass studio panels — frosted translucency + top-left specular rim */
   .card {
-    border-radius: 1.25rem;
-    border: 1px solid var(--border);
-    background: var(--surface);
-    box-shadow: none;
+    border-radius: 1.375rem;
+    border: 1px solid rgba(255, 255, 255, 0.72);
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.78) 0%,
+      rgba(255, 255, 255, 0.52) 100%
+    );
+    -webkit-backdrop-filter: blur(14px) saturate(180%);
+    backdrop-filter: blur(14px) saturate(180%);
+    box-shadow:
+      inset 0 1px 1px 0 rgba(255, 255, 255, 0.92),
+      inset 1px 0 1px 0 rgba(255, 255, 255, 0.55),
+      0 12px 30px -12px rgba(15, 23, 42, 0.12);
+    transform: translateZ(0);
   }
 
   .dark .card,
   [data-theme="dark"] .card {
-    background: var(--surface);
-    box-shadow: none;
-  }
-
-  .light .card,
-  [data-theme="light"] .card {
-    background: var(--surface);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.09) 0%,
+      rgba(255, 255, 255, 0.03) 100%
+    );
+    box-shadow:
+      inset 0 1px 0.5px 0 rgba(255, 255, 255, 0.28),
+      inset 1px 0 0.5px 0 rgba(255, 255, 255, 0.12),
+      0 16px 36px -12px rgba(0, 0, 0, 0.55);
   }
 
   .card.webgg-glass-hl {
-    border-color: color-mix(in oklch, var(--accent) 45%, var(--border));
-    box-shadow: 0 0 0 1px color-mix(in oklch, var(--accent) 20%, transparent);
+    border-color: color-mix(in oklch, var(--accent) 55%, rgba(255, 255, 255, 0.22));
+    box-shadow:
+      inset 0 1px 1px 0 rgba(255, 255, 255, 0.36),
+      0 0 0 1px color-mix(in oklch, var(--accent) 28%, transparent),
+      0 16px 36px -12px rgba(0, 0, 0, 0.5);
   }
 
   .card--secondary {
@@ -301,30 +339,60 @@
   .webgg-ov-card {
     position: relative;
     min-height: 368px;
-    border-radius: 1.25rem;
+    border-radius: 1.375rem;
     overflow: hidden;
-    border: 1px solid var(--border);
-    background: var(--surface);
+    border: 1px solid rgba(255, 255, 255, 0.72);
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.78) 0%,
+      rgba(255, 255, 255, 0.52) 100%
+    );
+    -webkit-backdrop-filter: blur(14px) saturate(180%);
+    backdrop-filter: blur(14px) saturate(180%);
+    box-shadow:
+      inset 0 1px 1px 0 rgba(255, 255, 255, 0.92),
+      inset 1px 0 1px 0 rgba(255, 255, 255, 0.52),
+      0 14px 32px -12px rgba(15, 23, 42, 0.12);
     display: flex;
     flex-direction: column;
     justify-content: space-between;
     padding: 0;
+    transform: translateZ(0);
     transition:
-      background-color 200ms var(--ease-studio-out),
       border-color 200ms var(--ease-studio-out),
+      box-shadow 200ms var(--ease-studio-out),
       transform 200ms var(--ease-studio-out);
   }
 
   .webgg-ov-card:hover {
-    background: var(--surface-secondary);
-    border-color: color-mix(in oklch, var(--foreground) 14%, var(--border));
+    border-color: rgba(255, 255, 255, 0.94);
+    box-shadow:
+      inset 0 1px 1px 0 rgba(255, 255, 255, 0.98),
+      0 18px 40px -12px rgba(15, 23, 42, 0.16);
     transform: translateY(-2px);
   }
 
-  .light .webgg-ov-card:hover,
-  [data-theme="light"] .webgg-ov-card:hover {
-    background: #ffffff;
-    box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.1);
+  .dark .webgg-ov-card,
+  [data-theme="dark"] .webgg-ov-card {
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.1) 0%,
+      rgba(255, 255, 255, 0.03) 100%
+    );
+    box-shadow:
+      inset 0 1px 0.5px 0 rgba(255, 255, 255, 0.3),
+      inset 1px 0 0.5px 0 rgba(255, 255, 255, 0.14),
+      0 18px 38px -12px rgba(0, 0, 0, 0.55);
+  }
+
+  .dark .webgg-ov-card:hover,
+  [data-theme="dark"] .webgg-ov-card:hover {
+    border-color: rgba(255, 255, 255, 0.24);
+    box-shadow:
+      inset 0 1px 1px 0 rgba(255, 255, 255, 0.42),
+      inset 1px 0 1px 0 rgba(255, 255, 255, 0.2),
+      0 22px 44px -12px rgba(0, 0, 0, 0.65);
   }
 
   .webgg-ov-media {
@@ -436,13 +504,31 @@
     }
   }
 
-  /* Restrained neutral studio pedestal spotlight & subtle contour lines */
+  /* Restrained studio pedestal spotlight with subtle Liquid Glass sheen */
   .webgg-hero-stage {
     position: relative;
     overflow: hidden;
-    border-radius: 1rem;
-    border: 1px solid var(--border);
-    background: var(--surface);
+    border-radius: 1.375rem;
+    border: 1px solid rgba(255, 255, 255, 0.72);
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.72) 0%,
+      rgba(255, 255, 255, 0.44) 100%
+    );
+    -webkit-backdrop-filter: blur(12px) saturate(160%);
+    backdrop-filter: blur(12px) saturate(160%);
+    box-shadow: inset 0 1px 1px 0 rgba(255, 255, 255, 0.9);
+  }
+
+  .dark .webgg-hero-stage,
+  [data-theme="dark"] .webgg-hero-stage {
+    border-color: rgba(255, 255, 255, 0.12);
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.08) 0%,
+      rgba(255, 255, 255, 0.025) 100%
+    );
+    box-shadow: inset 0 1px 0.5px 0 rgba(255, 255, 255, 0.22);
   }
 
   .webgg-hero-core {
@@ -594,17 +680,35 @@
     overflow: hidden;
   }
 
-  /* Bottom CANLI PROFİL dock (clean surface, non-overlapping) */
+  /* Bottom CANLI PROFİL dock (Liquid Glass capsule, non-overlapping) */
   .webgg-dock-bar {
-    border-radius: 0.875rem;
+    border-radius: 1rem;
     padding: 0.5rem 0.875rem;
-    border: 1px solid var(--border);
-    background: var(--surface);
+    border: 1px solid rgba(255, 255, 255, 0.72);
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.72) 0%,
+      rgba(255, 255, 255, 0.48) 100%
+    );
+    -webkit-backdrop-filter: blur(14px) saturate(180%);
+    backdrop-filter: blur(14px) saturate(180%);
+    box-shadow: inset 0 1px 1px 0 rgba(255, 255, 255, 0.85);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
+  }
+
+  .dark .webgg-dock-bar,
+  [data-theme="dark"] .webgg-dock-bar {
+    border-color: rgba(255, 255, 255, 0.14);
+    background: linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.09) 0%,
+      rgba(255, 255, 255, 0.03) 100%
+    );
+    box-shadow: inset 0 1px 0.5px 0 rgba(255, 255, 255, 0.25);
   }
 
   .webgg-cover-fps {
@@ -745,6 +849,8 @@
 
 @media (prefers-reduced-transparency: reduce) {
   .card,
+  .webgg-liquid-chrome,
+  .webgg-ov-card,
   .webgg-hero-stage,
   .webgg-compat-pill,
   .webgg-ov-dock,
@@ -755,15 +861,23 @@
 
   .dark .card,
   [data-theme="dark"] .card,
+  .dark .webgg-liquid-chrome,
+  [data-theme="dark"] .webgg-liquid-chrome,
+  .dark .webgg-ov-card,
+  [data-theme="dark"] .webgg-ov-card,
   .dark .webgg-hero-stage,
   [data-theme="dark"] .webgg-hero-stage,
   .dark .webgg-dock-bar,
   [data-theme="dark"] .webgg-dock-bar {
-    background: #111318;
+    background: #141416;
   }
 
   .light .card,
   [data-theme="light"] .card,
+  .light .webgg-liquid-chrome,
+  [data-theme="light"] .webgg-liquid-chrome,
+  .light .webgg-ov-card,
+  [data-theme="light"] .webgg-ov-card,
   .light .webgg-hero-stage,
   [data-theme="light"] .webgg-hero-stage,
   .light .webgg-ov-dock,
