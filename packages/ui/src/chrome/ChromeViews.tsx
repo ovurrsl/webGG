@@ -318,7 +318,7 @@ export function OnboardingHero({
             <GlassBandHeader
               as="h2"
               tone="indigo"
-              icon={<Usb className="h-4 w-4 text-white" aria-hidden="true" />}
+              icon={<Usb className="h-4 w-4" aria-hidden="true" />}
               title={locale === "tr" ? "Bağlantı" : "Connection"}
               subtitle={locale === "tr" ? "3 Adımda Başla" : "3-Step Setup"}
             />
@@ -853,18 +853,16 @@ function CockpitShell({
   children,
 }: CockpitShellProps) {
   return (
-    <div className="min-h-dvh w-full flex flex-col lg:flex-row text-foreground gap-3 sm:gap-4 p-2 sm:p-4">
+    <div className="min-h-dvh w-full flex flex-col lg:flex-row text-foreground">
       <aside
         aria-label={locale === "tr" ? "Donanım Gezinme Menüsü" : "Hardware Navigation"}
-        className="w-full lg:w-[216px] xl:w-[248px] shrink-0 lg:sticky lg:top-4 lg:h-[calc(100dvh-2rem)] rounded-3xl border border-border bg-surface/85 backdrop-blur-2xl flex flex-col p-3.5 gap-3"
+        className="w-full lg:w-[228px] xl:w-[244px] shrink-0 lg:sticky lg:top-0 lg:h-dvh border-b lg:border-b-0 lg:border-r border-border bg-surface flex flex-col px-3 py-4 gap-3"
       >
         <div className="flex items-center justify-between gap-2 pb-2.5 px-1 border-b border-border shrink-0">
           <div className="flex items-center gap-2 min-w-0">
-            <div className="text-2xl font-extrabold tracking-tight leading-none truncate">
-              webGG
-            </div>
+            <div className="text-xl font-extrabold tracking-tight leading-none truncate">webGG</div>
           </div>
-          <Chip size="sm" variant="soft" color="accent">
+          <Chip size="sm" variant="soft" color="default">
             <Chip.Label className="font-mono tabular-nums">{devices.length}</Chip.Label>
           </Chip>
         </div>
@@ -1000,11 +998,11 @@ function CockpitShell({
         </div>
       </aside>
 
-      <div className="flex-1 min-w-0 flex flex-col gap-3.5">
-        <header className="rounded-2xl border border-border bg-surface/75 backdrop-blur-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+      <div className="flex-1 min-w-0 flex flex-col">
+        <header className="min-h-14 border-b border-border bg-background/90 backdrop-blur-md px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-20">
           {topBar}
         </header>
-        <main className="flex-1 pb-4 space-y-4 max-w-[1640px] w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 space-y-5 max-w-[1600px] w-full mx-auto">
           <h2 className="sr-only">
             {locale === "tr" ? "Donanım Kontrol Paneli" : "Hardware Control Workspace"}
           </h2>
@@ -1179,18 +1177,14 @@ export function BentoOverviewGrid({
                           />
                         </div>
 
-                        <div className="webgg-ov-dock space-y-2">
-                          <div className="flex flex-wrap items-center justify-between gap-1">
-                            <Chip size="sm" variant="secondary" color="default">
-                              <DeviceCategoryIcon category={category} className="h-3 w-3" />
-                              <Chip.Label>{catLabel}</Chip.Label>
-                            </Chip>
+                        <div className="webgg-ov-dock space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-muted">
+                            <span className="inline-flex items-center gap-1.5 font-medium">
+                              <DeviceCategoryIcon category={category} className="h-3.5 w-3.5" />
+                              <span>{catLabel}</span>
+                            </span>
                             {dev.firmware && (
-                              <Chip size="sm" variant="tertiary" color="default">
-                                <Chip.Label className="font-mono tabular-nums text-[10px]">
-                                  FW {dev.firmware}
-                                </Chip.Label>
-                              </Chip>
+                              <span className="font-mono tabular-nums">FW {dev.firmware}</span>
                             )}
                           </div>
 
@@ -1359,12 +1353,12 @@ export function BentoOverviewGrid({
                         </svg>
                       </div>
 
-                      <div className="webgg-ov-dock space-y-2">
-                        <div className="flex items-center justify-between gap-1">
-                          <Chip size="sm" variant="secondary" color="default">
-                            <Gamepad2 className="h-3 w-3" aria-hidden="true" />
-                            <Chip.Label>{locale === "tr" ? "Kontrolcü" : "Controller"}</Chip.Label>
-                          </Chip>
+                      <div className="webgg-ov-dock space-y-2.5">
+                        <div className="flex items-center justify-between gap-1 text-[11px] text-muted">
+                          <span className="inline-flex items-center gap-1.5 font-medium">
+                            <Gamepad2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{locale === "tr" ? "Kontrolcü" : "Controller"}</span>
+                          </span>
                           <StatusPill tone="local">
                             {locale === "tr" ? "Yakında" : "Soon"}
                           </StatusPill>
@@ -1408,7 +1402,7 @@ export function BentoOverviewGrid({
               <Card className="p-1">
                 <GlassBandHeader
                   tone="green"
-                  icon={<ShieldCheck className="h-4 w-4 text-white" aria-hidden="true" />}
+                  icon={<ShieldCheck className="h-4 w-4" aria-hidden="true" />}
                   title={locale === "tr" ? "Güvenlik Durumu" : "Security Status"}
                 />
                 <Card.Content className="space-y-2 text-xs pt-2.5">
@@ -1451,7 +1445,7 @@ export function BentoOverviewGrid({
               <Card className="p-1">
                 <GlassBandHeader
                   tone="indigo"
-                  icon={<Lock className="h-4 w-4 text-white" aria-hidden="true" />}
+                  icon={<Lock className="h-4 w-4" aria-hidden="true" />}
                   title={locale === "tr" ? "Kilitli Modüller" : "Locked Modules"}
                   subtitle={locale === "tr" ? "Masaüstü" : "Desktop"}
                 />
@@ -1474,7 +1468,7 @@ export function BentoOverviewGrid({
               <Card className="p-1">
                 <GlassBandHeader
                   tone="cyan"
-                  icon={<Gamepad2 className="h-4 w-4 text-white" aria-hidden="true" />}
+                  icon={<Gamepad2 className="h-4 w-4" aria-hidden="true" />}
                   title={locale === "tr" ? "Sony · Yol Haritası" : "Sony PlayStation Roadmap"}
                   subtitle={locale === "tr" ? "Yakında" : "Coming Soon"}
                 />

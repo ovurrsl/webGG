@@ -299,7 +299,7 @@ export function ApexAnalogAndOledPanel({
             >
               <GlassBandHeader
                 tone="indigo"
-                icon={<Zap className="h-4 w-4 text-white" aria-hidden="true" />}
+                icon={<Zap className="h-4 w-4" aria-hidden="true" />}
                 title={
                   locale === "tr"
                     ? "Analog Eşik & Rapid Trigger"

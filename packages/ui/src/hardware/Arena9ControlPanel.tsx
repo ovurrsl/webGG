@@ -202,7 +202,7 @@ export function Arena9ControlPanel({
             >
               <GlassBandHeader
                 tone="indigo"
-                icon={<Speaker className="h-4 w-4 text-white" aria-hidden="true" />}
+                icon={<Speaker className="h-4 w-4" aria-hidden="true" />}
                 title={
                   locale === "tr"
                     ? "Surround 5.1 & Kanal Seviyeleri"
@@ -334,7 +334,7 @@ export function Arena9ControlPanel({
             <Card className={focusZone === "eq" ? "p-1 webgg-glass-hl" : "p-1"}>
               <GlassBandHeader
                 tone="cyan"
-                icon={<AudioWaveform className="h-4 w-4 text-white" aria-hidden="true" />}
+                icon={<AudioWaveform className="h-4 w-4" aria-hidden="true" />}
                 title={
                   locale === "tr"
                     ? "10-Bant Arena 9 EQ (-10..+10 dB)"

@@ -306,7 +306,7 @@ export function NovaProControlPanel({
             <Card className={focusZone === "anc" ? "p-1 text-xs webgg-glass-hl" : "p-1 text-xs"}>
               <GlassBandHeader
                 tone="cyan"
-                icon={<Headphones className="h-4 w-4 text-white" aria-hidden="true" />}
+                icon={<Headphones className="h-4 w-4" aria-hidden="true" />}
                 title={locale === "tr" ? "ANC & Akustik Kontroller" : "ANC & Acoustic Controls"}
               />
 
@@ -392,7 +392,7 @@ export function NovaProControlPanel({
             <Card className="p-1 text-xs">
               <GlassBandHeader
                 tone="indigo"
-                icon={<Mic className="h-4 w-4 text-white" aria-hidden="true" />}
+                icon={<Mic className="h-4 w-4" aria-hidden="true" />}
                 title={locale === "tr" ? "Mikrofon & Kablosuz" : "Mic & Wireless"}
                 actions={
                   <Button size="sm" variant="secondary" onPress={() => setActiveTab("micPower")}>
@@ -499,7 +499,7 @@ export function NovaProControlPanel({
             <Card className={focusZone === "eq" ? "p-1 webgg-glass-hl" : "p-1"}>
               <GlassBandHeader
                 tone="indigo"
-                icon={<AudioWaveform className="h-4 w-4 text-white" aria-hidden="true" />}
+                icon={<AudioWaveform className="h-4 w-4" aria-hidden="true" />}
                 title={
                   locale === "tr"
                     ? "10-Bant Özel EQ (-10..+10 dB)"
@@ -613,7 +613,7 @@ export function NovaProControlPanel({
             <Card className={focusZone === "dock" ? "p-1 text-xs webgg-glass-hl" : "p-1 text-xs"}>
               <GlassBandHeader
                 tone="violet"
-                icon={<Monitor className="h-4 w-4 text-white" aria-hidden="true" />}
+                icon={<Monitor className="h-4 w-4" aria-hidden="true" />}
                 title={locale === "tr" ? "Baz İstasyonu · Hızlı Görünüm" : "Base Station · Quick"}
                 actions={
                   <Button size="sm" variant="secondary" onPress={() => setActiveTab("oled")}>
@@ -949,7 +949,7 @@ export function NovaProControlPanel({
         <Card className="p-1 text-xs">
           <GlassBandHeader
             tone="green"
-            icon={<Monitor className="h-4 w-4 text-white" aria-hidden="true" />}
+            icon={<Monitor className="h-4 w-4" aria-hidden="true" />}
             title={translate(locale, "web.novaOledTitle")}
             subtitle="0x93 (128×64)"
           />

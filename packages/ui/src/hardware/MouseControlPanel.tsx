@@ -327,7 +327,7 @@ export function MouseControlPanel({
             >
               <GlassBandHeader
                 tone="indigo"
-                icon={<SlidersHorizontal className="h-4 w-4 text-white" aria-hidden="true" />}
+                icon={<SlidersHorizontal className="h-4 w-4" aria-hidden="true" />}
                 title={
                   allowVariableStages
                     ? locale === "tr"
@@ -407,13 +407,13 @@ export function MouseControlPanel({
                     const slotKey = STAGE_SLOT_KEYS[idx] ?? `s-${idx}`;
                     const active = idx === activeDpiIndex;
                     return (
-                      <div key={slotKey} className="space-y-1">
+                      <div key={slotKey} className="min-w-0 space-y-1">
                         <Button
                           size="sm"
                           fullWidth
                           variant={active ? "primary" : "secondary"}
                           data-active={active ? "true" : "false"}
-                          className="flex-col h-auto py-2 px-1 font-mono tabular-nums"
+                          className="min-w-0 flex-col h-auto py-2 px-1 font-mono tabular-nums"
                           onPress={() => runWithGate(() => onWriteDpiStages(dpiStages, idx))}
                         >
                           <span className="text-[10px] opacity-80">
@@ -472,7 +472,7 @@ export function MouseControlPanel({
                   {dpiStages.slice(0, 5).map((stage, idx) => {
                     const slotKey = STAGE_SLOT_KEYS[idx] ?? `s-${idx}`;
                     return (
-                      <div key={`${slotKey}-inputs`} className="space-y-1">
+                      <div key={`${slotKey}-inputs`} className="min-w-0 space-y-1">
                         <Input
                           aria-label={
                             linkXy || !allowVariableStages
@@ -485,7 +485,7 @@ export function MouseControlPanel({
                           max={maxDpi}
                           step={100}
                           value={String(stage.x)}
-                          className="h-8 text-center font-mono text-xs px-1"
+                          className="w-full min-w-0 h-8 px-1! text-center font-mono text-[11px] tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                           onChange={(e) => {
                             const val = Math.max(
                               minDpi,
@@ -508,7 +508,7 @@ export function MouseControlPanel({
                             max={maxDpi}
                             step={100}
                             value={String(stage.y)}
-                            className="h-8 text-center font-mono text-xs px-1"
+                            className="w-full min-w-0 h-8 px-1! text-center font-mono text-[11px] tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                             onChange={(e) => {
                               const valY = Math.max(
                                 minDpi,
@@ -533,7 +533,7 @@ export function MouseControlPanel({
             >
               <GlassBandHeader
                 tone="cyan"
-                icon={<MousePointerClick className="h-4 w-4 text-white" aria-hidden="true" />}
+                icon={<MousePointerClick className="h-4 w-4" aria-hidden="true" />}
                 title={locale === "tr" ? "Hızlı Tuş Özeti" : "Quick Button Summary"}
                 actions={
                   <Button size="sm" variant="secondary" onPress={() => setActiveTab("buttons")}>
@@ -667,7 +667,7 @@ export function MouseControlPanel({
             >
               <GlassBandHeader
                 tone="violet"
-                icon={<Activity className="h-4 w-4 text-white" aria-hidden="true" />}
+                icon={<Activity className="h-4 w-4" aria-hidden="true" />}
                 title={locale === "tr" ? "Yoklama Hızı & Telemetri" : "Polling Rate & Telemetry"}
               />
               <Card.Content className="space-y-4 pt-3">

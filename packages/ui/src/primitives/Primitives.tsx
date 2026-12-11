@@ -175,7 +175,7 @@ export interface GlassBandHeaderProps {
 }
 
 /**
- * Colored inset glass header band inspired by DFUX / v3 Cam (`indigo`, `green`, `cyan`, `violet`, `mag`).
+ * Clean studio card header with optional icon chip and hairline separator.
  */
 export function GlassBandHeader({
   tone = "indigo",
@@ -188,12 +188,16 @@ export function GlassBandHeader({
   return (
     <div className={`webgg-glass-band webgg-glass-band--${tone}`}>
       <div className="flex items-center gap-2 min-w-0">
-        {icon && <span className="shrink-0">{icon}</span>}
-        <HeadingTag className="text-sm font-bold tracking-tight leading-snug text-white">
+        {icon && (
+          <span className="webgg-glass-band__icon h-7 w-7 rounded-lg bg-surface-secondary border border-border flex items-center justify-center shrink-0">
+            {icon}
+          </span>
+        )}
+        <HeadingTag className="text-sm font-semibold tracking-tight leading-snug text-foreground">
           {title}
         </HeadingTag>
         {subtitle && (
-          <span className="text-xs font-medium text-white/85 whitespace-nowrap">{subtitle}</span>
+          <span className="text-xs font-medium text-muted whitespace-nowrap">{subtitle}</span>
         )}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -313,15 +317,6 @@ export function WebGGStage({ theme, accent, children }: WebGGStageProps) {
       data-theme={theme}
       data-accent={accent}
     >
-      <div className="webgg-cam-beams" aria-hidden="true" />
-      <div
-        className="webgg-cam-arc webgg-cam-arc--green h-[920px] w-[920px] -right-[460px] -top-[480px]"
-        aria-hidden="true"
-      />
-      <div
-        className="webgg-cam-arc webgg-cam-arc--cyan h-[780px] w-[780px] -left-[440px] -bottom-[360px]"
-        aria-hidden="true"
-      />
       <div className="relative z-10">{children}</div>
     </div>
   );
