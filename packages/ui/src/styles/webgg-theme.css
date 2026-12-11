@@ -8,49 +8,49 @@
   :root,
   .light,
   [data-theme="light"] {
-    --background: #f5f6f8;
-    --foreground: oklch(0.18 0.015 260);
+    --background: #f5f5f7;
+    --foreground: #1d1d1f;
     --surface: #ffffff;
     --surface-foreground: var(--foreground);
-    --surface-secondary: #f0f2f5;
+    --surface-secondary: #f2f2f7;
     --surface-secondary-foreground: var(--foreground);
-    --surface-tertiary: #e6e9ef;
+    --surface-tertiary: #e5e5ea;
     --surface-tertiary-foreground: var(--foreground);
     --overlay: #ffffff;
     --overlay-foreground: var(--foreground);
-    --muted: oklch(0.44 0.015 260);
-    --default: #eef0f4;
+    --muted: #6e6e73;
+    --default: #e8e8ed;
     --default-foreground: var(--foreground);
     --field-background: #ffffff;
     --field-foreground: var(--foreground);
-    --border: rgba(15, 23, 42, 0.09);
-    --separator: rgba(15, 23, 42, 0.07);
-    --accent: oklch(0.52 0.19 265);
-    --accent-foreground: var(--snow);
+    --border: rgba(0, 0, 0, 0.06);
+    --separator: rgba(0, 0, 0, 0.05);
+    --accent: #0071e3;
+    --accent-foreground: #ffffff;
     --ease-studio-out: cubic-bezier(0.23, 1, 0.32, 1);
   }
 
   .dark,
   [data-theme="dark"] {
-    --background: #0a0b0e;
-    --foreground: oklch(0.96 0.005 260);
-    --surface: #111318;
+    --background: #000000;
+    --foreground: #f5f5f7;
+    --surface: #141416;
     --surface-foreground: var(--foreground);
-    --surface-secondary: #171a21;
+    --surface-secondary: #1c1c1e;
     --surface-secondary-foreground: var(--foreground);
-    --surface-tertiary: #1e222b;
+    --surface-tertiary: #2c2c2e;
     --surface-tertiary-foreground: var(--foreground);
-    --overlay: #14171e;
+    --overlay: #1c1c1e;
     --overlay-foreground: var(--foreground);
-    --muted: oklch(0.71 0.012 260);
+    --muted: #8e8e93;
     --default: rgba(255, 255, 255, 0.08);
     --default-foreground: var(--foreground);
-    --field-background: #171a21;
+    --field-background: #1c1c1e;
     --field-foreground: var(--foreground);
-    --border: rgba(255, 255, 255, 0.08);
-    --separator: rgba(255, 255, 255, 0.06);
-    --accent: oklch(0.62 0.17 265);
-    --accent-foreground: var(--snow);
+    --border: rgba(255, 255, 255, 0.07);
+    --separator: rgba(255, 255, 255, 0.05);
+    --accent: #0a84ff;
+    --accent-foreground: #ffffff;
     --ease-studio-out: cubic-bezier(0.23, 1, 0.32, 1);
   }
 }
@@ -77,8 +77,14 @@
 }
 
 [data-accent="violet"] {
-  --accent: oklch(0.62 0.17 265);
-  --accent-foreground: var(--snow);
+  --accent: #0a84ff;
+  --accent-foreground: #ffffff;
+}
+
+.light[data-accent="violet"],
+[data-theme="light"][data-accent="violet"] {
+  --accent: #0071e3;
+  --accent-foreground: #ffffff;
 }
 
 [data-accent="ice"] {
@@ -104,29 +110,29 @@
       var(--background);
   }
 
-  /* Clean studio panels with 1px hairline border — zero purple haze or card-mask glare */
+  /* Apple / macOS Pro Apps studio panels — whisper-thin hairline, concentric 20px radius */
   .card {
-    border-radius: 1rem;
+    border-radius: 1.25rem;
     border: 1px solid var(--border);
     background: var(--surface);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+    box-shadow: none;
   }
 
   .dark .card,
   [data-theme="dark"] .card {
     background: var(--surface);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+    box-shadow: none;
   }
 
   .light .card,
   [data-theme="light"] .card {
     background: var(--surface);
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
   }
 
   .card.webgg-glass-hl {
-    border-color: color-mix(in oklch, var(--accent) 58%, var(--border));
-    box-shadow: 0 0 0 1px color-mix(in oklch, var(--accent) 32%, transparent);
+    border-color: color-mix(in oklch, var(--accent) 45%, var(--border));
+    box-shadow: 0 0 0 1px color-mix(in oklch, var(--accent) 20%, transparent);
   }
 
   .card--secondary {
@@ -148,8 +154,8 @@
   /* Quiet hairline studio section header (replaces painted colored gradient bands) */
   .webgg-glass-band {
     --band-hue: var(--accent);
-    min-height: 2.5rem;
-    padding: 0.625rem 0.875rem;
+    min-height: 2.75rem;
+    padding: 0.75rem 1rem;
     border-bottom: 1px solid var(--separator);
     display: flex;
     flex-wrap: wrap;
@@ -222,20 +228,20 @@
 
   @media (min-width: 1080px) {
     .webgg-ov-grid {
-      grid-template-columns: minmax(0, 1fr) 296px;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 
   @media (min-width: 1400px) {
     .webgg-ov-grid {
-      grid-template-columns: minmax(0, 1fr) 356px;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 
   .webgg-ov-card {
     position: relative;
-    min-height: 356px;
-    border-radius: 1rem;
+    min-height: 368px;
+    border-radius: 1.25rem;
     overflow: hidden;
     border: 1px solid var(--border);
     background: var(--surface);
@@ -244,23 +250,30 @@
     justify-content: space-between;
     padding: 0;
     transition:
-      border-color 150ms var(--ease-studio-out),
-      transform 150ms var(--ease-studio-out);
+      background-color 200ms var(--ease-studio-out),
+      border-color 200ms var(--ease-studio-out),
+      transform 200ms var(--ease-studio-out);
   }
 
   .webgg-ov-card:hover {
-    border-color: color-mix(in oklch, var(--accent) 32%, var(--border));
+    background: var(--surface-secondary);
+    border-color: color-mix(in oklch, var(--foreground) 14%, var(--border));
+    transform: translateY(-2px);
+  }
+
+  .light .webgg-ov-card:hover,
+  [data-theme="light"] .webgg-ov-card:hover {
+    background: #ffffff;
+    box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.1);
   }
 
   .webgg-ov-media {
     position: relative;
     width: 100%;
-    height: 176px;
-    padding: 1rem;
-    border-bottom: 1px solid var(--separator);
-    background:
-      radial-gradient(65% 70% at 50% 48%, rgba(255, 255, 255, 0.04), transparent 72%),
-      var(--surface-secondary);
+    height: 204px;
+    padding: 1.5rem 1.25rem 0.5rem;
+    border-bottom: none;
+    background: radial-gradient(58% 62% at 50% 52%, rgba(255, 255, 255, 0.045), transparent 74%);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -269,14 +282,12 @@
 
   .light .webgg-ov-media,
   [data-theme="light"] .webgg-ov-media {
-    background:
-      radial-gradient(65% 70% at 50% 48%, rgba(15, 23, 42, 0.03), transparent 72%),
-      var(--surface-secondary);
+    background: radial-gradient(58% 62% at 50% 52%, rgba(0, 0, 0, 0.03), transparent 74%);
   }
 
   .webgg-ov-dock {
     position: relative;
-    padding: 0.875rem 1rem 1rem;
+    padding: 0.75rem 1.25rem 1.25rem;
     background: transparent;
     border: none;
     border-radius: 0;
@@ -444,12 +455,11 @@
   .webgg-callout-btn {
     font: inherit;
     font-size: 0.75rem;
-    font-weight: 600;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
+    font-weight: 500;
+    letter-spacing: -0.01em;
     min-height: 2rem;
-    padding: 0 0.75rem;
-    border-radius: 0.5rem;
+    padding: 0 0.875rem;
+    border-radius: 9999px;
     border: 1px solid var(--border);
     background: var(--surface);
     color: var(--muted);

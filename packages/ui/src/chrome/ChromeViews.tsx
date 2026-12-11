@@ -856,15 +856,13 @@ function CockpitShell({
     <div className="min-h-dvh w-full flex flex-col lg:flex-row text-foreground">
       <aside
         aria-label={locale === "tr" ? "Donanım Gezinme Menüsü" : "Hardware Navigation"}
-        className="w-full lg:w-[228px] xl:w-[244px] shrink-0 lg:sticky lg:top-0 lg:h-dvh border-b lg:border-b-0 lg:border-r border-border bg-surface flex flex-col px-3 py-4 gap-3"
+        className="w-full lg:w-[232px] xl:w-[248px] shrink-0 lg:sticky lg:top-0 lg:h-dvh border-b lg:border-b-0 lg:border-r border-border bg-background flex flex-col px-3.5 py-5 gap-4"
       >
-        <div className="flex items-center justify-between gap-2 pb-2.5 px-1 border-b border-border shrink-0">
+        <div className="flex items-center justify-between gap-2 pb-3 px-2 border-b border-border shrink-0">
           <div className="flex items-center gap-2 min-w-0">
-            <div className="text-xl font-extrabold tracking-tight leading-none truncate">webGG</div>
+            <div className="text-lg font-semibold tracking-tight leading-none truncate">webGG</div>
           </div>
-          <Chip size="sm" variant="soft" color="default">
-            <Chip.Label className="font-mono tabular-nums">{devices.length}</Chip.Label>
-          </Chip>
+          <span className="text-xs font-mono tabular-nums text-muted">{devices.length}</span>
         </div>
 
         <nav
@@ -874,26 +872,26 @@ function CockpitShell({
           <Button
             size="sm"
             fullWidth
-            variant={activeNav === "overview" && !focusedLogicalId ? "primary" : "ghost"}
-            className="justify-start font-bold tracking-wide uppercase text-xs"
+            variant={activeNav === "overview" && !focusedLogicalId ? "secondary" : "ghost"}
+            className="justify-start font-medium text-[13px] h-9 px-2.5"
             onPress={() => onSelectNav("overview")}
           >
-            <LayoutGrid className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <LayoutGrid className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
             {locale === "tr" ? "Ana Sayfa" : "Overview"}
           </Button>
 
           <Button
             size="sm"
             fullWidth
-            variant={activeNav === "devices" && !focusedLogicalId ? "primary" : "ghost"}
-            className="justify-start font-bold tracking-wide uppercase text-xs"
+            variant={activeNav === "devices" && !focusedLogicalId ? "secondary" : "ghost"}
+            className="justify-start font-medium text-[13px] h-9 px-2.5"
             onPress={() => onSelectNav("devices")}
           >
-            <SlidersHorizontal className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <SlidersHorizontal className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
             {locale === "tr" ? "Engine · Stüdyolar" : "Engine · Studios"}
           </Button>
 
-          <div className="ml-4 pl-2.5 border-l border-border space-y-0.5 py-1">
+          <div className="ml-3.5 pl-2.5 border-l border-border space-y-0.5 py-1.5">
             {devices.map((d) => {
               const selected = focusedLogicalId === d.logicalId && activeNav === "devices";
               const cat = resolveDeviceCategory(d.family, d.category);
@@ -902,15 +900,18 @@ function CockpitShell({
                   key={d.logicalId}
                   size="sm"
                   fullWidth
-                  variant={selected ? "primary" : "ghost"}
-                  className="justify-between h-8 px-2"
+                  variant={selected ? "secondary" : "ghost"}
+                  className="justify-between h-8 px-2 font-normal"
                   onPress={() => onSelectDevice(d.logicalId)}
                 >
-                  <span className="inline-flex items-center gap-1.5 min-w-0">
-                    <DeviceCategoryIcon category={cat} className="h-3.5 w-3.5 shrink-0" />
+                  <span className="inline-flex items-center gap-2 min-w-0">
+                    <DeviceCategoryIcon
+                      category={cat}
+                      className="h-3.5 w-3.5 shrink-0 text-muted"
+                    />
                     <span className="truncate text-xs">{d.displayName}</span>
                   </span>
-                  <span className="text-[10px] font-mono opacity-80 shrink-0">
+                  <span className="text-[11px] font-mono text-muted shrink-0">
                     {d.sleeping
                       ? "ZZZ"
                       : d.batteryPercent !== null
@@ -923,12 +924,12 @@ function CockpitShell({
             <Button
               size="sm"
               fullWidth
-              variant={activeNav === "controllerPreview" ? "primary" : "ghost"}
-              className="justify-between h-8 px-2"
+              variant={activeNav === "controllerPreview" ? "secondary" : "ghost"}
+              className="justify-between h-8 px-2 font-normal"
               onPress={() => onSelectNav("controllerPreview")}
             >
-              <span className="inline-flex items-center gap-1.5 min-w-0">
-                <Gamepad2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <Gamepad2 className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
                 <span className="truncate text-xs">
                   {locale === "tr" ? "DualSense · yakında" : "DualSense · soon"}
                 </span>
@@ -936,20 +937,20 @@ function CockpitShell({
             </Button>
           </div>
 
-          <Separator className="my-2" />
+          <Separator className="my-2.5" />
 
           <Button
             size="sm"
             fullWidth
-            variant={activeNav === "sonar" ? "primary" : "ghost"}
-            className="justify-between font-bold tracking-wide uppercase text-xs"
+            variant={activeNav === "sonar" ? "secondary" : "ghost"}
+            className="justify-between font-medium text-[13px] h-9 px-2.5"
             onPress={() => onSelectNav("sonar")}
           >
             <span className="inline-flex items-center gap-2">
-              <AudioWaveform className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <AudioWaveform className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
               <span>Sonar</span>
             </span>
-            <span className="inline-flex items-center gap-1 text-[10px] text-muted font-normal normal-case">
+            <span className="inline-flex items-center gap-1 text-[11px] text-muted font-normal">
               <Lock className="h-3 w-3" aria-hidden="true" />
               {locale === "tr" ? "Kilitli" : "Locked"}
             </span>
@@ -958,15 +959,15 @@ function CockpitShell({
           <Button
             size="sm"
             fullWidth
-            variant={activeNav === "aimTools" ? "primary" : "ghost"}
-            className="justify-between font-bold tracking-wide uppercase text-xs"
+            variant={activeNav === "aimTools" ? "secondary" : "ghost"}
+            className="justify-between font-medium text-[13px] h-9 px-2.5"
             onPress={() => onSelectNav("aimTools")}
           >
             <span className="inline-flex items-center gap-2">
-              <Crosshair className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <Crosshair className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
               <span>Aim Tools</span>
             </span>
-            <span className="text-[10px] text-muted font-normal normal-case">
+            <span className="text-[11px] text-muted font-normal">
               {locale === "tr" ? "Araç" : "Tool"}
             </span>
           </Button>
@@ -974,27 +975,27 @@ function CockpitShell({
           <Button
             size="sm"
             fullWidth
-            variant={activeNav === "moments" ? "primary" : "ghost"}
-            className="justify-between font-bold tracking-wide uppercase text-xs"
+            variant={activeNav === "moments" ? "secondary" : "ghost"}
+            className="justify-between font-medium text-[13px] h-9 px-2.5"
             onPress={() => onSelectNav("moments")}
           >
             <span className="inline-flex items-center gap-2">
-              <Film className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <Film className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
               <span>Moments</span>
             </span>
-            <span className="inline-flex items-center gap-1 text-[10px] text-muted font-normal normal-case">
+            <span className="inline-flex items-center gap-1 text-[11px] text-muted font-normal">
               <Lock className="h-3 w-3" aria-hidden="true" />
               {locale === "tr" ? "Kilitli" : "Locked"}
             </span>
           </Button>
         </nav>
 
-        <div className="pt-2.5 border-t border-border text-[11px] font-mono text-muted flex items-center justify-between gap-2 shrink-0">
+        <div className="pt-3 border-t border-border text-[11px] text-muted flex items-center justify-between gap-2 shrink-0 px-2">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-success" aria-hidden="true" />
-            {locale === "tr" ? `${devices.length} CİHAZ BAĞLI` : `${devices.length} CONNECTED`}
+            <span className="h-1.5 w-1.5 rounded-full bg-success" aria-hidden="true" />
+            {locale === "tr" ? `${devices.length} cihaz bağlı` : `${devices.length} connected`}
           </span>
-          <span>ONLINE</span>
+          <span className="font-mono opacity-75">WebHID</span>
         </div>
       </aside>
 
@@ -1132,26 +1133,39 @@ export function BentoOverviewGrid({
           onBackToDevices={() => onSelectNav?.("overview")}
         />
       ) : (
-        <section aria-label={translate(locale, "web.bentoTitle")} className="space-y-4">
+        <section aria-label={translate(locale, "web.bentoTitle")} className="space-y-8 py-2">
           <div className="webgg-ov-grid">
-            <div className="space-y-3 min-w-0">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-xl sm:text-2xl font-bold tracking-tight">
-                  {locale === "tr" ? "Cihazların" : "Your Devices"}
-                </h2>
-                <span className="text-xs text-muted font-mono">
-                  {translate(locale, "web.bentoTitle")}
-                </span>
+            <div className="space-y-6 min-w-0">
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <div className="space-y-1">
+                  <p className="text-xs font-medium text-muted">
+                    {translate(locale, "web.bentoTitle")}
+                  </p>
+                  <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight">
+                    {locale === "tr" ? "Cihazların" : "Your Devices"}
+                  </h2>
+                </div>
+                {onApplyScenePreset && (
+                  <div className="w-full lg:w-auto">
+                    <ScenePresetsBar
+                      locale={locale}
+                      activePreset={activeScenePreset}
+                      streamingPolicy={streamingPolicy}
+                      onApplyScenePreset={onApplyScenePreset}
+                      onStreamingPolicyChange={onStreamingPolicyChange}
+                    />
+                  </div>
+                )}
               </div>
 
               {devices.length === 0 ? (
-                <Card className="p-4">
+                <Card className="p-6">
                   <Card.Content>
                     <p className="text-sm text-muted">{translate(locale, "web.bentoEmpty")}</p>
                   </Card.Content>
                 </Card>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-5">
                   {devices.map((dev) => {
                     const novaHeadsetOff =
                       dev.family === "headset-nova-pro" &&
@@ -1177,81 +1191,85 @@ export function BentoOverviewGrid({
                           />
                         </div>
 
-                        <div className="webgg-ov-dock space-y-2.5">
-                          <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-muted">
-                            <span className="inline-flex items-center gap-1.5 font-medium">
-                              <DeviceCategoryIcon category={category} className="h-3.5 w-3.5" />
-                              <span>{catLabel}</span>
-                            </span>
-                            {dev.firmware && (
-                              <span className="font-mono tabular-nums">FW {dev.firmware}</span>
-                            )}
+                        <div className="webgg-ov-dock space-y-3">
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
+                              <span className="inline-flex items-center gap-1.5 font-medium">
+                                <DeviceCategoryIcon category={category} className="h-3.5 w-3.5" />
+                                <span>{catLabel}</span>
+                              </span>
+                              {dev.firmware && (
+                                <span className="font-mono tabular-nums opacity-80">
+                                  FW {dev.firmware}
+                                </span>
+                              )}
+                            </div>
+
+                            <h3 className="text-[15px] font-semibold tracking-tight leading-snug">
+                              {dev.displayName}
+                            </h3>
                           </div>
 
-                          <h3 className="text-sm sm:text-base font-bold tracking-tight leading-snug min-h-[2.5rem]">
-                            {dev.displayName}
-                          </h3>
-
-                          {dev.batteryPercent !== null && !novaHeadsetOff && (
-                            <div className="flex items-center gap-2">
-                              <div className="flex-1 h-1.5 rounded-full bg-surface-secondary overflow-hidden">
-                                <div
-                                  className={`h-full rounded-full ${
-                                    lowBat ? "bg-danger" : "bg-success"
-                                  }`}
-                                  style={{
-                                    width: `${Math.min(100, Math.max(0, dev.batteryPercent))}%`,
-                                  }}
-                                />
+                          <div className="space-y-2">
+                            {dev.batteryPercent !== null && !novaHeadsetOff ? (
+                              <div className="flex items-center gap-2.5">
+                                <div className="flex-1 h-1 rounded-full bg-surface-tertiary overflow-hidden">
+                                  <div
+                                    className={`h-full rounded-full ${
+                                      lowBat ? "bg-danger" : "bg-success"
+                                    }`}
+                                    style={{
+                                      width: `${Math.min(100, Math.max(0, dev.batteryPercent))}%`,
+                                    }}
+                                  />
+                                </div>
+                                <span className="text-xs font-mono font-medium tabular-nums text-muted">
+                                  %{dev.batteryPercent}
+                                  {dev.isCharging ? " ⚡" : ""}
+                                </span>
                               </div>
-                              <span className="text-xs font-mono font-semibold tabular-nums">
-                                %{dev.batteryPercent}
-                              </span>
-                            </div>
-                          )}
-
-                          <div className="flex flex-wrap items-center gap-1">
-                            {dev.family === "headset-nova-pro" &&
-                            dev.sleeping &&
-                            (dev.batteryPercent === null || dev.batteryPercent === 0) ? (
-                              <StatusPill tone="warn">
-                                {locale === "tr" ? "Kulaklık Kapalı" : "Headset Off"}
-                              </StatusPill>
-                            ) : dev.batteryPercent !== null ? (
-                              <StatusPill tone={lowBat ? "danger" : "ok"}>
-                                %{dev.batteryPercent}
-                                {dev.isCharging ? " ⚡" : ""}
-                              </StatusPill>
-                            ) : dev.isCharging ? (
-                              <StatusPill tone="ok">
-                                {translate(locale, "web.chargingLabel")} ⚡
-                              </StatusPill>
                             ) : (
-                              <StatusPill tone="neutral">HID OK</StatusPill>
+                              <div className="flex items-center justify-between text-xs text-muted">
+                                <span>
+                                  {novaHeadsetOff
+                                    ? locale === "tr"
+                                      ? "Kulaklık Kapalı"
+                                      : "Headset Off"
+                                    : dev.isCharging
+                                      ? `${translate(locale, "web.chargingLabel")} ⚡`
+                                      : "HID OK"}
+                                </span>
+                              </div>
                             )}
 
-                            {dev.dirtyRam && <StatusPill tone="warn">RAM Unsaved</StatusPill>}
-                            {dev.sleeping && (
-                              <StatusPill tone="warn">
-                                {translate(locale, "web.sleepQueueBadge", {
-                                  count: dev.queuedCount,
-                                })}
-                              </StatusPill>
-                            )}
-                            {dev.requiresFirstWriteConfirm && !dev.firstWriteConfirmed && (
-                              <StatusPill tone="local">
-                                {translate(locale, "web.localShadowBadge")}
-                              </StatusPill>
-                            )}
-                            {dev.requiresFirstWriteConfirm === false && (
-                              <StatusPill tone="ok">
-                                {translate(locale, "web.hardwareReadBadge")}
-                              </StatusPill>
-                            )}
-                            {dev.isWave3ReadOnly && (
-                              <StatusPill tone="warn">
-                                {translate(locale, "web.wave3PreviewBadge")}
-                              </StatusPill>
+                            {(dev.dirtyRam ||
+                              dev.sleeping ||
+                              (dev.requiresFirstWriteConfirm && !dev.firstWriteConfirmed) ||
+                              dev.requiresFirstWriteConfirm === false ||
+                              dev.isWave3ReadOnly) && (
+                              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+                                {dev.dirtyRam && <StatusPill tone="warn">RAM Unsaved</StatusPill>}
+                                {dev.sleeping && (
+                                  <StatusPill tone="warn">
+                                    {translate(locale, "web.sleepQueueBadge", {
+                                      count: dev.queuedCount,
+                                    })}
+                                  </StatusPill>
+                                )}
+                                {dev.requiresFirstWriteConfirm && !dev.firstWriteConfirmed && (
+                                  <span>{translate(locale, "web.localShadowBadge")}</span>
+                                )}
+                                {dev.requiresFirstWriteConfirm === false && (
+                                  <span className="text-success">
+                                    {translate(locale, "web.hardwareReadBadge")}
+                                  </span>
+                                )}
+                                {dev.isWave3ReadOnly && (
+                                  <StatusPill tone="warn">
+                                    {translate(locale, "web.wave3PreviewBadge")}
+                                  </StatusPill>
+                                )}
+                              </div>
                             )}
                           </div>
 
@@ -1266,66 +1284,70 @@ export function BentoOverviewGrid({
                             </Alert>
                           )}
 
-                          <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                            <TransportSwitchPill
-                              locale={locale}
-                              activeMode={dev.activeMode}
-                              availableModes={dev.availableModes}
-                              ungrantedSiblingMode={dev.ungrantedSiblingMode}
-                              siblingAriaLabel={
-                                dev.ungrantedSiblingMode
-                                  ? `${translate(
-                                      locale,
-                                      dev.ungrantedSiblingMode === "wired"
-                                        ? "web.pairSiblingWired"
-                                        : "web.pairSiblingWireless",
-                                    )} — ${dev.displayName}`
-                                  : undefined
-                              }
-                              onSelectMode={(mode) => onSelectTransportMode(dev.logicalId, mode)}
-                              onPairSibling={
-                                dev.ungrantedSiblingMode && onPairSibling
-                                  ? () => onPairSibling(dev.logicalId)
-                                  : undefined
-                              }
-                            />
-                            {dev.sleeping && dev.queuedCount > 0 && (
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onPress={() => onFlushQueue(dev.logicalId)}
-                              >
-                                {translate(locale, "web.flushQueue")}
-                              </Button>
-                            )}
-                          </div>
+                          <div className="flex items-center justify-between gap-2 pt-2 border-t border-separator">
+                            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                              <TransportSwitchPill
+                                locale={locale}
+                                activeMode={dev.activeMode}
+                                availableModes={dev.availableModes}
+                                ungrantedSiblingMode={dev.ungrantedSiblingMode}
+                                siblingAriaLabel={
+                                  dev.ungrantedSiblingMode
+                                    ? `${translate(
+                                        locale,
+                                        dev.ungrantedSiblingMode === "wired"
+                                          ? "web.pairSiblingWired"
+                                          : "web.pairSiblingWireless",
+                                      )} — ${dev.displayName}`
+                                    : undefined
+                                }
+                                onSelectMode={(mode) => onSelectTransportMode(dev.logicalId, mode)}
+                                onPairSibling={
+                                  dev.ungrantedSiblingMode && onPairSibling
+                                    ? () => onPairSibling(dev.logicalId)
+                                    : undefined
+                                }
+                              />
+                              {dev.sleeping && dev.queuedCount > 0 && (
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  onPress={() => onFlushQueue(dev.logicalId)}
+                                >
+                                  {translate(locale, "web.flushQueue")}
+                                </Button>
+                              )}
+                            </div>
 
-                          <Button
-                            size="sm"
-                            fullWidth
-                            variant="primary"
-                            aria-label={`${dev.displayName} — ${translate(locale, "web.openFocus")}`}
-                            onPress={() => onOpenFocus(dev.logicalId)}
-                          >
-                            {translate(locale, "web.openFocus")}
-                          </Button>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              className="shrink-0 font-medium px-3.5"
+                              aria-label={`${dev.displayName} — ${translate(locale, "web.openFocus")}`}
+                              onPress={() => onOpenFocus(dev.logicalId)}
+                            >
+                              {translate(locale, "web.openFocus")}
+                            </Button>
+                          </div>
                         </div>
                       </article>
                     );
                   })}
 
                   {PLANNED_MULTI_VENDOR_DEVICES.map((item) => (
-                    <article key={item.id} className="webgg-ov-card">
+                    <article key={item.id} className="webgg-ov-card opacity-85">
                       <div className="webgg-ov-media">
                         <svg
                           viewBox="0 0 200 140"
-                          className="h-32 w-40 opacity-80"
+                          className="h-32 w-40 opacity-60"
                           aria-hidden="true"
                         >
                           <path
                             d="M58 40c-22 0-34 18-38 44-4 26 6 44 22 44 12 0 18-10 30-18h56c12 8 18 18 30 18 16 0 26-18 22-44-4-26-16-44-38-44-8 0-12 4-18 8H76c-6-4-10-8-18-8z"
-                            fill="rgba(255,255,255,.06)"
-                            stroke="rgba(200,205,255,.55)"
+                            fill="currentColor"
+                            fillOpacity="0.06"
+                            stroke="currentColor"
+                            strokeOpacity="0.45"
                             strokeWidth="2"
                           />
                           <circle
@@ -1333,7 +1355,8 @@ export function BentoOverviewGrid({
                             cy="76"
                             r="12"
                             fill="none"
-                            stroke="rgba(200,205,255,.5)"
+                            stroke="currentColor"
+                            strokeOpacity="0.4"
                             strokeWidth="2"
                           />
                           <circle
@@ -1341,45 +1364,49 @@ export function BentoOverviewGrid({
                             cy="76"
                             r="12"
                             fill="none"
-                            stroke="rgba(200,205,255,.5)"
+                            stroke="currentColor"
+                            strokeOpacity="0.4"
                             strokeWidth="2"
                           />
                           <path
                             d="M152 56h.01M162 66h.01M142 66h.01M152 76h.01"
-                            stroke="rgba(200,205,255,.7)"
+                            stroke="currentColor"
+                            strokeOpacity="0.55"
                             strokeWidth="7"
                             strokeLinecap="round"
                           />
                         </svg>
                       </div>
 
-                      <div className="webgg-ov-dock space-y-2.5">
-                        <div className="flex items-center justify-between gap-1 text-[11px] text-muted">
-                          <span className="inline-flex items-center gap-1.5 font-medium">
-                            <Gamepad2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>{locale === "tr" ? "Kontrolcü" : "Controller"}</span>
-                          </span>
-                          <StatusPill tone="local">
-                            {locale === "tr" ? "Yakında" : "Soon"}
-                          </StatusPill>
+                      <div className="webgg-ov-dock space-y-3">
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
+                            <span className="inline-flex items-center gap-1.5 font-medium">
+                              <Gamepad2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>{locale === "tr" ? "Kontrolcü" : "Controller"}</span>
+                            </span>
+                            <span>{locale === "tr" ? "Yakında" : "Soon"}</span>
+                          </div>
+
+                          <h3 className="text-[15px] font-semibold tracking-tight leading-snug">
+                            {item.displayName}
+                          </h3>
                         </div>
 
-                        <h3 className="text-sm font-bold tracking-tight leading-snug min-h-[2.5rem]">
-                          {item.displayName}
-                        </h3>
-
                         {onSelectNav && (
-                          <Button
-                            size="sm"
-                            fullWidth
-                            variant="secondary"
-                            aria-label={`${item.displayName} — ${
-                              locale === "tr" ? "Önizle" : "Preview"
-                            }`}
-                            onPress={() => onSelectNav("controllerPreview")}
-                          >
-                            {locale === "tr" ? "Önizle" : "Preview"}
-                          </Button>
+                          <div className="flex justify-end pt-2 border-t border-separator">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="font-medium px-3"
+                              aria-label={`${item.displayName} — ${
+                                locale === "tr" ? "Önizle" : "Preview"
+                              }`}
+                              onPress={() => onSelectNav("controllerPreview")}
+                            >
+                              {locale === "tr" ? "Önizle" : "Preview"}
+                            </Button>
+                          </div>
                         )}
                       </div>
                     </article>
@@ -1388,25 +1415,14 @@ export function BentoOverviewGrid({
               )}
             </div>
 
-            <div className="space-y-3.5">
-              {onApplyScenePreset && (
-                <ScenePresetsBar
-                  locale={locale}
-                  activePreset={activeScenePreset}
-                  streamingPolicy={streamingPolicy}
-                  onApplyScenePreset={onApplyScenePreset}
-                  onStreamingPolicyChange={onStreamingPolicyChange}
-                />
-              )}
-
-              <Card className="p-1">
-                <GlassBandHeader
-                  tone="green"
-                  icon={<ShieldCheck className="h-4 w-4" aria-hidden="true" />}
-                  title={locale === "tr" ? "Güvenlik Durumu" : "Security Status"}
-                />
-                <Card.Content className="space-y-2 text-xs pt-2.5">
-                  <div className="flex items-center gap-2">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-6 border-t border-border text-xs">
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 font-semibold text-foreground">
+                  <ShieldCheck className="h-4 w-4 text-success" aria-hidden="true" />
+                  <span>{locale === "tr" ? "Güvenlik Durumu" : "Security Status"}</span>
+                </div>
+                <ul className="space-y-1.5 text-muted">
+                  <li className="flex items-center gap-2">
                     <CheckCircle2
                       className="h-3.5 w-3.5 text-success shrink-0"
                       aria-hidden="true"
@@ -1416,8 +1432,8 @@ export function BentoOverviewGrid({
                         ? "Firmware tüm cihazlarda salt okunur"
                         : "Firmware strictly read-only across all PIDs"}
                     </span>
-                  </div>
-                  <div className="flex items-center gap-2">
+                  </li>
+                  <li className="flex items-center gap-2">
                     <CheckCircle2
                       className="h-3.5 w-3.5 text-success shrink-0"
                       aria-hidden="true"
@@ -1427,8 +1443,8 @@ export function BentoOverviewGrid({
                         ? "Bootloader & fabrika sıfırlama engelli"
                         : "Bootloader & factory reset opcodes blocked"}
                     </span>
-                  </div>
-                  <div className="flex items-center gap-2">
+                  </li>
+                  <li className="flex items-center gap-2">
                     <CheckCircle2
                       className="h-3.5 w-3.5 text-success shrink-0"
                       aria-hidden="true"
@@ -1438,57 +1454,52 @@ export function BentoOverviewGrid({
                         ? "Profil yazımı öncesi yedek & CRC-32"
                         : "Backup + CRC-32 validation before commits"}
                     </span>
-                  </div>
-                </Card.Content>
-              </Card>
+                  </li>
+                </ul>
+              </div>
 
-              <Card className="p-1">
-                <GlassBandHeader
-                  tone="indigo"
-                  icon={<Lock className="h-4 w-4" aria-hidden="true" />}
-                  title={locale === "tr" ? "Kilitli Modüller" : "Locked Modules"}
-                  subtitle={locale === "tr" ? "Masaüstü" : "Desktop"}
-                />
-                <Card.Content className="space-y-2 text-xs pt-2.5">
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 font-semibold text-foreground">
+                  <Lock className="h-4 w-4 text-muted" aria-hidden="true" />
+                  <span>
+                    {locale === "tr" ? "Kilitli Modüller · Masaüstü" : "Locked Modules · Desktop"}
+                  </span>
+                </div>
+                <div className="space-y-1.5 text-muted">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold">Moments</span>
-                    <span className="text-muted">
-                      {locale === "tr" ? "Video klip ve yakalama" : "Gameplay clipping"}
-                    </span>
+                    <span className="font-medium text-foreground">Moments</span>
+                    <span>{locale === "tr" ? "Video klip ve yakalama" : "Gameplay clipping"}</span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold">3D Aim Trainer</span>
-                    <span className="text-muted">
-                      {locale === "tr" ? "Nişan antrenmanı" : "Aim training"}
-                    </span>
+                    <span className="font-medium text-foreground">3D Aim Trainer</span>
+                    <span>{locale === "tr" ? "Nişan antrenmanı" : "Aim training"}</span>
                   </div>
-                </Card.Content>
-              </Card>
+                </div>
+              </div>
 
-              <Card className="p-1">
-                <GlassBandHeader
-                  tone="cyan"
-                  icon={<Gamepad2 className="h-4 w-4" aria-hidden="true" />}
-                  title={locale === "tr" ? "Sony · Yol Haritası" : "Sony PlayStation Roadmap"}
-                  subtitle={locale === "tr" ? "Yakında" : "Coming Soon"}
-                />
-                <Card.Content className="space-y-2.5 text-xs pt-2.5">
-                  <p className="text-muted">
-                    {locale === "tr"
-                      ? "PlayStation DualSense kontrolcü ekranları önizlemeye hazır."
-                      : "PlayStation DualSense interactive screens ready for preview."}
-                  </p>
-                  {onSelectNav && (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onPress={() => onSelectNav("controllerPreview")}
-                    >
-                      {locale === "tr" ? "Kontrolcü Ekranlarını Önizle" : "Preview Controller UI"}
-                    </Button>
-                  )}
-                </Card.Content>
-              </Card>
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 font-semibold text-foreground">
+                  <Gamepad2 className="h-4 w-4 text-muted" aria-hidden="true" />
+                  <span>
+                    {locale === "tr" ? "Sony · Yol Haritası" : "Sony PlayStation Roadmap"}
+                  </span>
+                </div>
+                <p className="text-muted">
+                  {locale === "tr"
+                    ? "PlayStation DualSense kontrolcü ekranları önizlemeye hazır."
+                    : "PlayStation DualSense interactive screens ready for preview."}
+                </p>
+                {onSelectNav && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="px-0 text-accent font-medium"
+                    onPress={() => onSelectNav("controllerPreview")}
+                  >
+                    {locale === "tr" ? "Kontrolcü Ekranlarını Önizle" : "Preview Controller UI"}
+                  </Button>
+                )}
+              </div>
             </div>
           </div>
 
