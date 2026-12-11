@@ -36,6 +36,7 @@ import {
   Gamepad2,
   LayoutGrid,
   Lock,
+  Settings,
   ShieldCheck,
   SlidersHorizontal,
   Usb,
@@ -56,6 +57,7 @@ import {
   type WebGGAccent,
   type WebGGThemeMode,
 } from "../primitives/Primitives.js";
+import { SettingsWorkspace } from "./SettingsWorkspace.js";
 
 export type CockpitNavSection =
   | "overview"
@@ -63,7 +65,8 @@ export type CockpitNavSection =
   | "sonar"
   | "moments"
   | "aimTools"
-  | "controllerPreview";
+  | "controllerPreview"
+  | "settings";
 
 export interface BentoDeviceCardItem {
   readonly logicalId: string;
@@ -988,6 +991,19 @@ function CockpitShell({
               {locale === "tr" ? "Kilitli" : "Locked"}
             </span>
           </Button>
+
+          <Separator className="my-2.5" />
+
+          <Button
+            size="sm"
+            fullWidth
+            variant={activeNav === "settings" ? "secondary" : "ghost"}
+            className="justify-start font-medium text-[13px] h-9 px-2.5"
+            onPress={() => onSelectNav("settings")}
+          >
+            <Settings className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+            <span>{locale === "tr" ? "Ayarlar" : "Settings"}</span>
+          </Button>
         </nav>
 
         <div className="pt-3 border-t border-border text-[11px] text-muted flex items-center justify-between gap-2 shrink-0 px-2">
@@ -1124,7 +1140,21 @@ export function BentoOverviewGrid({
         />
       )}
 
-      {activeNav === "controllerPreview" ? (
+      {activeNav === "settings" ? (
+        <SettingsWorkspace
+          locale={locale}
+          theme={theme}
+          accent={accent}
+          activeScenePreset={activeScenePreset}
+          streamingPolicy={streamingPolicy}
+          onLocaleChange={onLocaleChange}
+          onThemeChange={onThemeChange}
+          onAccentChange={onAccentChange}
+          onApplyScenePreset={onApplyScenePreset}
+          onStreamingPolicyChange={onStreamingPolicyChange}
+          onOpenDrawer={onOpenDrawer}
+        />
+      ) : activeNav === "controllerPreview" ? (
         <DualSensePreviewPanel locale={locale} onBackToDevices={() => onSelectNav?.("overview")} />
       ) : lockedModule ? (
         <LockedModulePreviewCard
@@ -1713,7 +1743,17 @@ export function DeviceFocusLayout({
         />
       )}
 
-      {activeNav === "controllerPreview" ? (
+      {activeNav === "settings" ? (
+        <SettingsWorkspace
+          locale={locale}
+          theme={theme}
+          accent={accent}
+          onLocaleChange={onLocaleChange}
+          onThemeChange={onThemeChange}
+          onAccentChange={onAccentChange}
+          onOpenDrawer={onOpenDrawer}
+        />
+      ) : activeNav === "controllerPreview" ? (
         <DualSensePreviewPanel locale={locale} onBackToDevices={() => onSelectNav?.("devices")} />
       ) : lockedModule ? (
         <LockedModulePreviewCard

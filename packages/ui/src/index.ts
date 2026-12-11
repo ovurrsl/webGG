@@ -15,6 +15,11 @@ export {
   UnsupportedBrowserView,
 } from "./chrome/ChromeViews.js";
 export {
+  type SettingsSectionId,
+  SettingsWorkspace,
+  type SettingsWorkspaceProps,
+} from "./chrome/SettingsWorkspace.js";
+export {
   ApexAnalogAndOledPanel,
   type ApexAnalogAndOledPanelProps,
   type ApexStudioTabId,
