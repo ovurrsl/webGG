@@ -1,6 +1,6 @@
 # webGG Design System (`DESIGN.md`)
 
-**Aesthetic Direction:** Precision Hardware Studio — grounded in **Linear**, **Wootility (Wooting)**, and **Apple Dark Mode HIG** craft. Calm neutral graphite/daylight surfaces, `1px` structural hairline borders, crisp tabular numbers, and immediate direct-manipulation hardware feedback without decorative noise.
+**Aesthetic Direction:** Apple / macOS Pro Apps Hardware Studio — grounded in **Apple HIG (macOS System Settings / Pro Apps)**, **Linear**, and **Wootility**. Pure black/graphite dark and `#F5F5F7` daylight surfaces, whisper-thin `1px` hairlines, crisp tabular numbers, generous whitespace, and direct-manipulation hardware feedback without visual kit clutter.
 
 ---
 
@@ -8,14 +8,14 @@
 
 Each installed project skill owns **one non-overlapping layer**. Never mix competing visual rules across layers:
 
-| Layer                            | Authoritative Source                                                                  | Responsibility                                                                                                     |
-| -------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| **Visual Contract & Tokens**     | `DESIGN.md` (this file)                                                               | Neutral graphite/light palette, accent discipline, spacing/radius rules, and explicit AI-slop bans                 |
-| **Components & OKLCH Variables** | `.agents/skills/heroui-react` + `.agents/skills/heroui-theming` + `@heroui/react-mcp` | Strictly HeroUI v3 (`@heroui/react`, `@heroui/styles`) compound anatomy, BEM classes, and theme tokens             |
-| **Layout & Responsive Rhythm**   | `.agents/skills/tailwind-design-system`                                               | Tailwind v4 4px/8px grid, responsive studio breakpoints (`1080px+`, `1360px+`, `1536px+`), non-clipping grids      |
-| **Hierarchy & De-Cluttering**    | `.agents/skills/frontend-design` + `.agents/skills/impeccable`                        | Information priority, removing nested cards/chips (`distill`, `quieter`, `critique`, `polish`)                     |
-| **Tactile Feel & Motion**        | `.agents/skills/emil-design-eng`                                                      | Custom `ease-out` curves (`cubic-bezier(0.23, 1, 0.32, 1)`), 100–200ms property transitions, `:active` scale press |
-| **Accessibility & Semantics**    | `.agents/skills/web-design-guidelines`                                                | WCAG AA contrast (`>= 4.5:1`), strict `h1 -> h2 -> h3` heading order, focus-visible rings, reduced-motion          |
+| Layer                          | Authoritative Source                                           | Responsibility                                                                                                     |
+| ------------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| **Visual Contract & Tokens**   | `DESIGN.md` (this file)                                        | Neutral graphite/light palette, accent discipline, spacing/radius rules, and explicit AI-slop bans                 |
+| **Components & Accessibility** | Tailwind CSS v4 + Headless React Aria                          | Unopinionated Tailwind v4 primitives with full WCAG AA keyboard/ARIA behavior — zero opinionated UI kit styling    |
+| **Layout & Responsive Rhythm** | `.agents/skills/tailwind-design-system`                        | Tailwind v4 4px/8px grid, responsive studio breakpoints (`1080px+`, `1360px+`, `1536px+`), non-clipping grids      |
+| **Hierarchy & De-Cluttering**  | `.agents/skills/frontend-design` + `.agents/skills/impeccable` | Information priority, removing nested cards/chips (`distill`, `quieter`, `critique`, `polish`)                     |
+| **Tactile Feel & Motion**      | `.agents/skills/emil-design-eng`                               | Custom `ease-out` curves (`cubic-bezier(0.23, 1, 0.32, 1)`), 100–200ms property transitions, `:active` scale press |
+| **Accessibility & Semantics**  | `.agents/skills/web-design-guidelines`                         | WCAG AA contrast (`>= 4.5:1`), strict `h1 -> h2 -> h3` heading order, focus-visible rings, reduced-motion          |
 
 ---
 
@@ -23,32 +23,32 @@ Each installed project skill owns **one non-overlapping layer**. Never mix compe
 
 Use layered neutral tonal grays separated by hairline `1px` borders instead of purple washes, blurred glass blobs, or heavy drop shadows.
 
-### Dark Theme (Default)
+### Dark Theme (Default — Apple Pro Apps)
 
-- **Canvas (`--background`):** `#0A0B0E`
-- **Primary Panel / Sidebar (`--surface`):** `#111318`
-- **Raised Control / Pedestal (`--surface-secondary`):** `#171A21`
-- **Hover / Tertiary Surface (`--surface-tertiary`):** `#1E222B`
-- **Hairline Border (`--border`):** `rgba(255, 255, 255, 0.08)`
-- **Separator (`--separator`):** `rgba(255, 255, 255, 0.06)`
-- **Primary Text (`--foreground`):** `oklch(0.96 0.005 260)`
-- **Secondary Text (`--muted`):** `oklch(0.71 0.012 260)`
+- **Canvas (`--background`):** `#000000`
+- **Primary Panel (`--surface`):** `#141416`
+- **Raised Control (`--surface-secondary`):** `#1C1C1E`
+- **Hover / Tertiary Surface (`--surface-tertiary`):** `#2C2C2E`
+- **Hairline Border (`--border`):** `rgba(255, 255, 255, 0.07)`
+- **Separator (`--separator`):** `rgba(255, 255, 255, 0.05)`
+- **Primary Text (`--foreground`):** `#F5F5F7`
+- **Secondary Text (`--muted`):** `#8E8E93`
 
-### Light Theme
+### Light Theme (Apple Store / macOS Daylight)
 
-- **Canvas (`--background`):** `#F5F6F8`
-- **Primary Panel / Sidebar (`--surface`):** `#FFFFFF`
-- **Raised Control / Pedestal (`--surface-secondary`):** `#F0F2F5`
-- **Hover / Tertiary Surface (`--surface-tertiary`):** `#E6E9EF`
-- **Hairline Border (`--border`):** `rgba(15, 23, 42, 0.09)`
-- **Separator (`--separator`):** `rgba(15, 23, 42, 0.07)`
-- **Primary Text (`--foreground`):** `oklch(0.18 0.015 260)`
-- **Secondary Text (`--muted`):** `oklch(0.45 0.015 260)`
+- **Canvas (`--background`):** `#F5F5F7`
+- **Primary Panel (`--surface`):** `#FFFFFF`
+- **Raised Control (`--surface-secondary`):** `#F2F2F7`
+- **Hover / Tertiary Surface (`--surface-tertiary`):** `#E5E5EA`
+- **Hairline Border (`--border`):** `rgba(0, 0, 0, 0.06)`
+- **Separator (`--separator`):** `rgba(0, 0, 0, 0.05)`
+- **Primary Text (`--foreground`):** `#1D1D1F`
+- **Secondary Text (`--muted`):** `#6E6E73`
 
 ### Accent Discipline
 
-- Reserve the active `--accent` strictly for **primary CTAs**, **active sidebar/tab/slot states**, and **selected keys/callout pills**.
-- Default accent (`violet` / **İndigo**): `oklch(0.62 0.17 265)` (dark) / `oklch(0.52 0.19 265)` (light) — calm studio indigo, never neon magenta/cyan gradients.
+- Reserve the active `--accent` strictly for **primary CTAs**, **active tab/slot states**, and **selected keys**.
+- Default accent: **Apple System Blue** `#0A84FF` (dark) / `#0071E3` (light).
 
 ---
 

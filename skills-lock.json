@@ -13,18 +13,6 @@
       "skillPath": "skills/frontend-design/SKILL.md",
       "computedHash": "106acf230014cbb43ca34e6410371321b56ca742f9ee0442e8ec05bf02eb0384"
     },
-    "heroui-react": {
-      "source": "heroui-inc/heroui",
-      "sourceType": "github",
-      "skillPath": "skills/heroui-react/SKILL.md",
-      "computedHash": "87a1e3fa3e54986d460f9d67efc8d1671690db73f6093f6ea8c32839ddd31d8b"
-    },
-    "heroui-theming": {
-      "source": "heroui-inc/heroui",
-      "sourceType": "github",
-      "skillPath": "skills/heroui-theming/SKILL.md",
-      "computedHash": "fa654da8ff617420e6f84afea3a66ae20f2177303aa35fb97c0736cb2cba2ea8"
-    },
     "impeccable": {
       "source": "pbakaus/impeccable",
       "sourceType": "github",
