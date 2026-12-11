@@ -575,6 +575,7 @@ export interface WebAppState {
   updateNovaOledBitmap(bitmap128x64: Uint8Array): void;
   sendNovaBaseStationOled(oled: NovaProOledPackable): Promise<void>;
   restoreNovaBaseStationOled(): Promise<void>;
+  saveNovaProOnboard(): Promise<void>;
   writeQckPrismZones(zones: readonly [RgbColor, RgbColor]): Promise<void>;
   applyQckPrismStaticRgb(color: RgbColor): Promise<void>;
   setQckPrismBrightness(level: number): Promise<void>;
@@ -1636,7 +1637,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
   return {
     locale: "tr",
     theme: "dark",
-    accent: "amber",
+    accent: "violet",
     devices: [],
     focusedLogicalId: null,
     drawerOpen: false,
@@ -2867,7 +2868,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
       const id = get().focusedLogicalId;
       if (!id) return;
       const driver = createDriverForSnapshot(id);
-      if (!(driver instanceof Aerox3Gen2Driver)) return;
+      if (!(driver instanceof Aerox3Gen2Driver || driver instanceof Aerox5Driver)) return;
       const rt = getOrCreateLogicalRuntime(id);
       await runQueueableAction(rt, "mouse-he", `HighEff ${enabled ? "ON" : "OFF"}`, async () => {
         rt.mouseShadow = await driver.writeHighEfficiencyMode(enabled);
@@ -3179,6 +3180,17 @@ export const useWebStore = create<WebAppState>((set, get) => {
         await driver.restoreBaseStationOled();
         rt.novaOledBitmap128x64 = null;
       }, "Baz istasyonu OLED varsayılana döndü (0x95)");
+    },
+
+    saveNovaProOnboard: async () => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof NovaProDriver)) return;
+      await runSafeAction(
+        () => driver.saveOnboard(),
+        "Arctis Nova Pro Wireless ayarları donanıma kaydedildi (0x09)",
+      );
     },
 
     writeQckPrismZones: async (zones) => {

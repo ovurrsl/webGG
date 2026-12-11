@@ -623,11 +623,11 @@ export function TransportSwitchPill({
 }
 
 const ACCENT_LIST: readonly { readonly id: WebGGAccent; readonly label: string }[] = [
+  { id: "violet", label: "İndigo" },
   { id: "amber", label: "Amber" },
   { id: "cyan", label: "Cyan" },
   { id: "emerald", label: "Fosfor" },
   { id: "crimson", label: "Kızıl" },
-  { id: "violet", label: "Menekşe" },
   { id: "ice", label: "Buz" },
 ];
 
@@ -649,36 +649,36 @@ export function ThemeAndLocaleToolbar({
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs">
       <fieldset
-        className="inline-flex gap-1 border-0 p-0 m-0"
+        className="webgg-seg-group m-0"
         aria-label={translate(locale, "app.languageToggle")}
       >
         <Button
           size="sm"
-          variant={locale === "tr" ? "primary" : "secondary"}
+          variant={locale === "tr" ? "primary" : "ghost"}
           onPress={() => onLocaleChange("tr")}
         >
           TR
         </Button>
         <Button
           size="sm"
-          variant={locale === "en" ? "primary" : "secondary"}
+          variant={locale === "en" ? "primary" : "ghost"}
           onPress={() => onLocaleChange("en")}
         >
           EN
         </Button>
       </fieldset>
 
-      <fieldset className="inline-flex gap-1 border-0 p-0 m-0" aria-label="Tema">
+      <fieldset className="webgg-seg-group m-0" aria-label="Tema">
         <Button
           size="sm"
-          variant={theme === "dark" ? "primary" : "secondary"}
+          variant={theme === "dark" ? "primary" : "ghost"}
           onPress={() => onThemeChange("dark")}
         >
           {translate(locale, "web.themeDark")}
         </Button>
         <Button
           size="sm"
-          variant={theme === "light" ? "primary" : "secondary"}
+          variant={theme === "light" ? "primary" : "ghost"}
           onPress={() => onThemeChange("light")}
         >
           {translate(locale, "web.themeLight")}

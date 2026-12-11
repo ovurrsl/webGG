@@ -996,4 +996,66 @@ describe("@webgg/ui HeroUI v3 WCAG AA accessibility & component compliance", () 
     expect(screen.getByRole("slider", { name: /Basışı Dene/i })).toBeTruthy();
     apexView.unmount();
   });
+
+  it("renders NovaProControlPanel Donanıma Kaydet (0x09) and narrows SiblingCablePromptBanner USB Hub Code 10 hint to wired sibling prompts", () => {
+    const onSaveOnboard = vi.fn();
+    render(
+      <WebGGStage theme="dark" accent="violet">
+        <SiblingCablePromptBanner
+          locale="tr"
+          deviceName="Apex Pro TKL Wireless Gen 3 (ISO UK)"
+          siblingMode="wireless"
+          siblingPid={0x1644}
+          onAuthorize={vi.fn()}
+          onDismiss={vi.fn()}
+        />
+        <NovaProControlPanel
+          locale="tr"
+          status={{
+            connectionState: "connected",
+            headsetBatteryBars: 6,
+            headsetBatteryPercent: 75,
+            dockBatteryBars: 8,
+            powerByte: 0x08,
+            micMuted: false,
+            ancMode: "anc",
+            sidetoneLevel: 2,
+            wheelVolumeByte: 44,
+            eqPreset: 0,
+            eqBandsDb: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            autoOffMinutes: 15,
+            micVolume: 7,
+            micLedBrightness: 4,
+            gainMode: "high",
+          }}
+          onSetAncMode={vi.fn()}
+          onSetSidetone={vi.fn()}
+          onChangeEqBands={vi.fn()}
+          onSetEqPreset={vi.fn()}
+          onSetGainMode={vi.fn()}
+          onSaveOnboard={onSaveOnboard}
+        />
+      </WebGGStage>,
+    );
+
+    expect(screen.getByText(/2\.4 GHz Kablosuz Mod İzni Gerekebilir/i)).toBeTruthy();
+    expect(screen.queryByText(/Aşırı yüklü bir USB 2\.0 hub/i)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Donanıma Kaydet \(0x09\)/i }));
+    expect(onSaveOnboard).toHaveBeenCalledTimes(1);
+
+    cleanup();
+    render(
+      <WebGGStage theme="dark" accent="violet">
+        <SiblingCablePromptBanner
+          locale="tr"
+          deviceName="Aerox 3 Wireless Gen 2"
+          siblingMode="wired"
+          siblingPid={0x1892}
+          onAuthorize={vi.fn()}
+          onDismiss={vi.fn()}
+        />
+      </WebGGStage>,
+    );
+    expect(screen.getByText(/Aşırı yüklü bir USB 2\.0 hub/i)).toBeTruthy();
+  });
 });

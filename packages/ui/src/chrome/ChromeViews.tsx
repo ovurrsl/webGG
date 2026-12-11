@@ -191,13 +191,13 @@ export function SiblingCablePromptBanner({
   const title = isWiredSibling
     ? translate(locale, "web.cablePromptTitle")
     : locale === "tr"
-      ? "2.4 GHz Dongle Bağlı — Kablosuz Mod Mevcut"
-      : "2.4 GHz Dongle Detected — Wireless Mode Available";
+      ? "2.4 GHz Kablosuz Mod İzni Gerekebilir"
+      : "2.4 GHz Wireless Authorization May Be Needed";
   const body = isWiredSibling
     ? translate(locale, "web.cablePromptBody")
     : locale === "tr"
-      ? "Cihazınızın 2.4 GHz kablosuz bağlantısı için tarayıcı izni gerekiyor."
-      : "Your device's 2.4 GHz wireless dongle requires a one-time browser authorization.";
+      ? "Kablolu bağlantı koptuysa, 2.4 GHz dongle üzerinden devam etmek için tek seferlik tarayıcı izni gerekebilir."
+      : "If the wired cable disconnected, continuing over the 2.4 GHz dongle may require a one-time browser authorization.";
   const authorizeLabel = isWiredSibling
     ? translate(locale, "web.cablePromptAction")
     : locale === "tr"
@@ -215,9 +215,11 @@ export function SiblingCablePromptBanner({
           </StatusPill>
         </div>
         <Alert.Description className="text-xs">{body}</Alert.Description>
-        <p className="text-xs font-mono text-muted">
-          {translate(locale, "web.troubleshootUsbHubCode10")}
-        </p>
+        {isWiredSibling && (
+          <p className="text-xs font-mono text-muted">
+            {translate(locale, "web.troubleshootUsbHubCode10")}
+          </p>
+        )}
       </Alert.Content>
       <div className="flex items-center gap-2 shrink-0">
         <Button size="sm" variant="primary" onPress={onAuthorize}>
@@ -261,24 +263,24 @@ export function OnboardingHero({
   readonly onConnectNovaSync?: (() => void) | undefined;
 }) {
   return (
-    <main className="max-w-7xl mx-auto p-4 sm:p-8 space-y-6">
+    <main className="max-w-[1440px] mx-auto px-5 sm:px-10 py-6 sm:py-8 space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-border">
-        <div className="flex items-center gap-3">
-          <Surface
-            variant="secondary"
-            className="h-10 w-10 rounded-xl border border-border flex items-center justify-center font-bold text-accent"
-          >
-            wG
-          </Surface>
-          <div>
-            <h1 className="text-lg font-bold tracking-tight">
-              {translate(locale, "web.brandTitle")}
-            </h1>
-            <p className="text-xs text-muted">{translate(locale, "web.brandSubtitle")}</p>
-          </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="text-2xl font-extrabold tracking-tight leading-none">webGG</div>
+          <span className="text-xs text-muted hidden sm:inline">
+            {translate(locale, "web.brandTitle")}
+          </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <CompatGlassPill badge="Chrome" label="WebHID · v3 Cam" />
+          <Chip size="sm" variant="soft" color="default">
+            <Chip.Label>{locale === "tr" ? "Masaüstü · Chrome" : "Desktop · Chrome"}</Chip.Label>
+          </Chip>
+          <Chip size="sm" variant="soft" color="accent">
+            <Chip.Label>SteelSeries</Chip.Label>
+          </Chip>
+          <Chip size="sm" variant="tertiary" color="default">
+            <Chip.Label>{locale === "tr" ? "Sony · yakında" : "Sony · soon"}</Chip.Label>
+          </Chip>
           <ThemeAndLocaleToolbar
             locale={locale}
             theme={theme}
@@ -301,124 +303,174 @@ export function OnboardingHero({
         />
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        <Card className="p-2 lg:col-span-7">
-          <GlassBandHeader
-            tone="indigo"
-            icon={<Usb className="h-4 w-4 text-white" aria-hidden="true" />}
-            title={locale === "tr" ? "Bağlantı & Kurulum" : "Connect Hardware"}
-            subtitle="SteelSeries · WebHID"
-          />
-          <Card.Header className="flex flex-col items-start gap-2 pt-3">
-            <Chip size="sm" color="accent" variant="soft">
-              <Chip.Label>Chromium WebHID · HeroUI v3</Chip.Label>
-            </Chip>
-            <h2 className="card__title text-2xl sm:text-3xl font-bold tracking-tight">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        <div className="lg:col-span-6 space-y-5">
+          <div className="space-y-3">
+            <h1 className="text-3xl sm:text-5xl font-bold webgg-headline-display max-w-xl">
               {translate(locale, "web.onboardingTitle")}
-            </h2>
-            <Card.Description className="text-sm max-w-2xl">
+            </h1>
+            <p className="text-sm sm:text-base text-muted max-w-lg leading-relaxed">
               {translate(locale, "web.onboardingSubtitle")}
-            </Card.Description>
-          </Card.Header>
+            </p>
+          </div>
 
-          <Card.Content className="space-y-4">
-            <div className="flex flex-wrap items-center gap-3">
-              <Button size="lg" variant="primary" onPress={onConnectPrimary}>
-                <Usb className="h-4 w-4" aria-hidden="true" />
-                {translate(locale, "web.connectPrimary")}
-              </Button>
-              <Button size="lg" variant="secondary" onPress={onScanGranted}>
-                {translate(locale, "web.scanGranted")}
-              </Button>
-              {onConnectAsync && (
-                <Button size="md" variant="tertiary" onPress={onConnectAsync}>
-                  {translate(locale, "web.syncAsync")}
-                </Button>
-              )}
-              {onConnectNovaSync && (
-                <Button size="md" variant="tertiary" onPress={onConnectNovaSync}>
-                  {translate(locale, "web.syncNova")}
-                </Button>
-              )}
-            </div>
+          <Card className="p-1.5">
+            <GlassBandHeader
+              as="h2"
+              tone="indigo"
+              icon={<Usb className="h-4 w-4 text-white" aria-hidden="true" />}
+              title={locale === "tr" ? "Bağlantı" : "Connection"}
+              subtitle={locale === "tr" ? "3 Adımda Başla" : "3-Step Setup"}
+            />
 
-            <Alert status="accent">
-              <Alert.Indicator />
-              <Alert.Content>
-                <Alert.Title className="text-xs font-bold">
-                  {translate(locale, "web.pickerHintTitle")}
-                </Alert.Title>
-                <Alert.Description className="text-xs">
-                  {translate(locale, "web.pickerHintBody")}
-                </Alert.Description>
-              </Alert.Content>
-            </Alert>
+            <Card.Content className="space-y-3 pt-3">
+              <ol className="space-y-2.5 list-none m-0 p-0">
+                <li className="rounded-2xl border border-border bg-surface-secondary/75 p-3.5 flex gap-3 items-start">
+                  <span className="h-8 w-8 rounded-xl bg-accent/20 text-accent font-mono text-sm font-bold flex items-center justify-center shrink-0">
+                    1
+                  </span>
+                  <div className="space-y-2 min-w-0 flex-1">
+                    <div>
+                      <h3 className="text-sm font-bold">
+                        {locale === "tr"
+                          ? "SteelSeries Cihazını Bağla"
+                          : "Authorize SteelSeries Device"}
+                      </h3>
+                      <p className="text-xs text-muted">
+                        {locale === "tr"
+                          ? "Önce SteelSeries GG süreçlerini kapatın, ardından USB HID arayüzünü seçin."
+                          : "Close background GG processes first, then select the vendor HID interface."}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button size="md" variant="primary" onPress={onConnectPrimary}>
+                        <Usb className="h-4 w-4" aria-hidden="true" />
+                        {translate(locale, "web.connectPrimary")}
+                      </Button>
+                      <Button size="md" variant="secondary" onPress={onScanGranted}>
+                        {translate(locale, "web.scanGranted")}
+                      </Button>
+                    </div>
+                  </div>
+                </li>
 
-            <Accordion variant="surface">
-              <Accordion.Item id="troubleshoot">
-                <Accordion.Heading>
-                  <Accordion.Trigger className="text-xs font-semibold">
-                    {translate(locale, "web.troubleshootSummary")}
-                    <Accordion.Indicator />
-                  </Accordion.Trigger>
-                </Accordion.Heading>
-                <Accordion.Panel>
-                  <Accordion.Body className="space-y-2 text-xs text-muted">
-                    <p>{translate(locale, "ggWarning.body")}</p>
-                    <p>{translate(locale, "web.troubleshootUsbHubCode10")}</p>
-                    <p className="font-mono break-all">
-                      {translate(locale, "web.troubleshootLinux")}
-                    </p>
-                  </Accordion.Body>
-                </Accordion.Panel>
-              </Accordion.Item>
-            </Accordion>
-          </Card.Content>
-        </Card>
+                {(onConnectAsync || onConnectNovaSync) && (
+                  <li className="rounded-2xl border border-border bg-surface-secondary/55 p-3.5 flex gap-3 items-start">
+                    <span className="h-8 w-8 rounded-xl bg-surface-tertiary font-mono text-sm font-bold flex items-center justify-center shrink-0">
+                      2
+                    </span>
+                    <div className="space-y-2 min-w-0 flex-1">
+                      <div>
+                        <h3 className="text-sm font-bold">
+                          {locale === "tr"
+                            ? "Canlı Olay & Ses Senkronizasyonu (Opsiyonel)"
+                            : "Live Events & Audio Sync (Optional)"}
+                        </h3>
+                        <p className="text-xs text-muted">
+                          {locale === "tr"
+                            ? "Pil ve profil değişikliklerini anlık okumak için ikincil arayüzleri açın."
+                            : "Enable secondary async interfaces for instant battery and wheel sync."}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {onConnectAsync && (
+                          <Button size="sm" variant="tertiary" onPress={onConnectAsync}>
+                            {translate(locale, "web.syncAsync")}
+                          </Button>
+                        )}
+                        {onConnectNovaSync && (
+                          <Button size="sm" variant="tertiary" onPress={onConnectNovaSync}>
+                            {translate(locale, "web.syncNova")}
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  </li>
+                )}
+
+                <li className="rounded-2xl border border-border bg-surface-secondary/45 p-3 flex gap-3 items-start">
+                  <span className="h-7 w-7 rounded-lg bg-surface-tertiary font-mono text-xs font-bold flex items-center justify-center shrink-0">
+                    3
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-xs font-bold">
+                      {translate(locale, "web.pickerHintTitle")}
+                    </h3>
+                    <p className="text-xs text-muted">{translate(locale, "web.pickerHintBody")}</p>
+                  </div>
+                </li>
+              </ol>
+
+              <Accordion variant="surface">
+                <Accordion.Item id="troubleshoot">
+                  <Accordion.Heading>
+                    <Accordion.Trigger className="text-xs font-semibold">
+                      {translate(locale, "web.troubleshootSummary")}
+                      <Accordion.Indicator />
+                    </Accordion.Trigger>
+                  </Accordion.Heading>
+                  <Accordion.Panel>
+                    <Accordion.Body className="space-y-2 text-xs text-muted">
+                      <p>{translate(locale, "ggWarning.body")}</p>
+                      <p>{translate(locale, "web.troubleshootUsbHubCode10")}</p>
+                      <p className="font-mono break-all">
+                        {translate(locale, "web.troubleshootLinux")}
+                      </p>
+                    </Accordion.Body>
+                  </Accordion.Panel>
+                </Accordion.Item>
+              </Accordion>
+            </Card.Content>
+          </Card>
+
+          <p className="flex items-start gap-2.5 text-xs text-muted max-w-xl leading-relaxed">
+            <ShieldCheck className="h-4 w-4 text-success shrink-0 mt-0.5" aria-hidden="true" />
+            <span>
+              {locale === "tr"
+                ? "webGG yalnızca ayarları ve onboard profilleri okur/yazar. Firmware salt okunurdur; bootloader engellidir ve CRC-32 doğrulaması aktiftir."
+                : "webGG reads and writes device profiles safely. Firmware stays read-only, bootloader PIDs are blocked, and CRC-32 validation protects writes."}
+            </span>
+          </p>
+        </div>
 
         <section
-          className="webgg-hero-stage lg:col-span-5 p-6 flex flex-col justify-between min-h-[360px]"
+          className="lg:col-span-6 webgg-karsilama-scene flex items-center justify-center"
           aria-label={locale === "tr" ? "Desteklenen Ekosistem" : "Supported Ecosystem"}
         >
           <div className="webgg-hero-core" aria-hidden="true" />
           <div className="webgg-hero-ring" aria-hidden="true" />
 
-          <div className="relative z-10 grid grid-cols-3 gap-3 items-center pt-4">
-            <img
-              src="/assets/devices/aerox-5-wireless.webp"
-              alt="Aerox 5 Wireless"
-              className="h-28 w-full object-contain webgg-hero-prod"
-            />
-            <img
-              src="/assets/devices/apex-pro-tkl-wl-gen3.webp"
-              alt="Apex Pro TKL Wireless Gen 3"
-              className="h-32 w-full object-contain webgg-hero-prod"
-            />
-            <img
-              src="/assets/devices/arctis-nova-pro-wireless.webp"
-              alt="Arctis Nova Pro Wireless"
-              className="h-28 w-full object-contain webgg-hero-prod"
-            />
-          </div>
+          <img
+            src="/assets/devices/arctis-nova-pro-wireless.webp"
+            alt="Arctis Nova Pro Wireless"
+            className="absolute right-0 top-[2%] w-[58%] h-[50%] object-contain webgg-hero-prod pointer-events-none"
+          />
+          <img
+            src="/assets/devices/aerox-5-wireless.webp"
+            alt="Aerox 5 Wireless"
+            className="absolute left-[4%] top-[10%] w-[34%] h-[34%] object-contain webgg-hero-prod pointer-events-none"
+          />
+          <img
+            src="/assets/devices/apex-pro-tkl-wl-gen3.webp"
+            alt="Apex Pro TKL Wireless Gen 3"
+            className="absolute left-[2%] bottom-[4%] w-[90%] h-[44%] object-contain webgg-hero-prod pointer-events-none"
+          />
 
-          <Surface
-            variant="secondary"
-            className="relative z-10 rounded-2xl border border-border p-4 space-y-2"
-          >
-            <div className="flex items-center gap-2 text-xs font-bold">
-              <ShieldCheck className="h-4 w-4 text-success shrink-0" aria-hidden="true" />
-              <span>
+          <div className="card relative lg:absolute lg:left-[18%] lg:top-[44%] z-10 max-w-[320px] p-3.5 flex items-center gap-3">
+            <span className="h-10 w-10 rounded-xl bg-success/15 text-success flex items-center justify-center shrink-0">
+              <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs font-bold">
+                {locale === "tr" ? "Anti-Brick Koruma Aktif" : "Anti-Brick Protection Active"}
+              </div>
+              <p className="text-[11px] text-muted leading-snug">
                 {locale === "tr"
-                  ? "Donanım Güvenliği & Anti-Brick Sınırı"
-                  : "Hardware Safety & Anti-Brick Guard"}
-              </span>
+                  ? "9 bootloader PID ve sıfırlama opcode'u kilitli."
+                  : "9 bootloader PIDs and reset opcodes blocked."}
+              </p>
             </div>
-            <p className="text-xs text-muted leading-relaxed">
-              {locale === "tr"
-                ? "webGG yalnızca ayarları ve onboard profilleri okur/yazar. Firmware salt okunurdur; bootloader engellidir ve CRC-32 doğrulaması aktiftir."
-                : "webGG reads and writes device profiles safely. Firmware stays read-only, bootloader PIDs are blocked, and CRC-32 validation protects writes."}
-            </p>
-          </Surface>
+          </div>
         </section>
       </div>
     </main>
@@ -804,7 +856,7 @@ function CockpitShell({
     <div className="min-h-dvh w-full flex flex-col lg:flex-row text-foreground gap-3 sm:gap-4 p-2 sm:p-4">
       <aside
         aria-label={locale === "tr" ? "Donanım Gezinme Menüsü" : "Hardware Navigation"}
-        className="w-full lg:w-[252px] shrink-0 lg:sticky lg:top-4 lg:h-[calc(100dvh-2rem)] rounded-3xl border border-border bg-surface/85 backdrop-blur-2xl flex flex-col p-3.5 gap-3"
+        className="w-full lg:w-[216px] xl:w-[248px] shrink-0 lg:sticky lg:top-4 lg:h-[calc(100dvh-2rem)] rounded-3xl border border-border bg-surface/85 backdrop-blur-2xl flex flex-col p-3.5 gap-3"
       >
         <div className="flex items-center justify-between gap-2 pb-2.5 px-1 border-b border-border shrink-0">
           <div className="flex items-center gap-2 min-w-0">
@@ -1101,7 +1153,7 @@ export function BentoOverviewGrid({
                   </Card.Content>
                 </Card>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3.5">
                   {devices.map((dev) => {
                     const novaHeadsetOff =
                       dev.family === "headset-nova-pro" &&

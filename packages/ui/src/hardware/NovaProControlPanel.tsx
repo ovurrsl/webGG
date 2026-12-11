@@ -55,6 +55,7 @@ export interface NovaProControlPanelProps {
   readonly onChangeOledBitmap?: ((bitmap128x64: Uint8Array) => void) | undefined;
   readonly onSendBaseStationOled?: ((oled: Oled128x64Buffer) => void) | undefined;
   readonly onRestoreBaseStationOled?: (() => void) | undefined;
+  readonly onSaveOnboard?: (() => void) | undefined;
 }
 
 function pixelsToOled128x64(bitmap: Uint8Array | null | undefined): Oled128x64Buffer {
@@ -110,6 +111,7 @@ export function NovaProControlPanel({
   onChangeOledBitmap,
   onSendBaseStationOled,
   onRestoreBaseStationOled,
+  onSaveOnboard,
 }: NovaProControlPanelProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -275,6 +277,11 @@ export function NovaProControlPanel({
                 {locale === "tr" ? "Yedek Pil" : "Dock Slot"}:{" "}
                 {Math.round((status.dockBatteryBars / 8) * 100)}%
               </StatusPill>
+              {onSaveOnboard && (
+                <Button size="sm" variant="primary" onPress={onSaveOnboard}>
+                  {locale === "tr" ? "Donanıma Kaydet (0x09)" : "Save Onboard (0x09)"}
+                </Button>
+              )}
             </div>
           </div>
         </Card.Content>

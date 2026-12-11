@@ -1204,6 +1204,7 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
       await useWebStore.getState().setNovaHomeScreenType("simple");
       await useWebStore.getState().setNovaOledBrightness(9);
       await useWebStore.getState().setNovaOledDimTimeout(4);
+      await useWebStore.getState().saveNovaProOnboard();
       await useWebStore.getState().selectTransportMode("headset-nova-pro", "baseStation");
     });
     expect(useWebStore.getState().activeNovaStatus.sidetoneLevel).toBe(3);
@@ -1233,6 +1234,7 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
     expect(novaMock.sentOutputs.some((o) => o.payload[0] === 0x83 && o.payload[1] === 0x04)).toBe(
       true,
     );
+    expect(novaMock.sentOutputs.some((o) => o.payload[0] === 0x09)).toBe(true);
     expect(
       novaMock.sentOutputs.some(
         (o) =>
@@ -1309,5 +1311,39 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
     );
     const undoActuationBytes = sentActuations[beforeUndoLen] ?? [];
     expect(undoActuationBytes[wDescIdx]).toBe(expectedAct14Bytes?.[0]);
+  });
+
+  it("writes Aerox 5 Wireless LPGM / High-Efficiency 0x68 via writeMouseHighEfficiencyMode", async () => {
+    const aerox5Mock = new MockTransport({
+      vendorId: STEELSERIES_VENDOR_ID,
+      productId: 0x1852,
+      productName: "SteelSeries Aerox 5 Wireless",
+      channel: "control",
+      usagePage: HID_USAGE_PAGE.CONTROL,
+      usage: HID_USAGE_VENDOR_DEFAULT,
+      input: { reportId: 0x00, byteLength: 64 },
+      output: { reportId: 0x00, byteLength: 64 },
+      feature: { reportId: 0x00, byteLength: 0 },
+    });
+    aerox5Mock.setAutoResponder((report, emit) => {
+      const op = report.payload[0] ?? 0;
+      if (op === 0xd0) emit(0x00, new Uint8Array([0x01, 0x0b, 0x04, 0x00]));
+      else if (op === 0xd2) emit(0x00, new Uint8Array([0xd2, 0x10]));
+      else emit(0x00, new Uint8Array([op, 0x00]));
+    });
+
+    render(<App webHidSupportedOverride={true} />);
+    await act(async () => {
+      await useWebStore.getState().attachCustomTransport(aerox5Mock);
+      await useWebStore.getState().openFocus("mouse-aerox5-wireless");
+      await useWebStore.getState().confirmMouseFirstWrite();
+      await useWebStore.getState().writeMouseHighEfficiencyMode(true);
+    });
+
+    await waitFor(() =>
+      expect(
+        aerox5Mock.sentOutputs.some((o) => o.payload[0] === 0x68 && o.payload[1] === 0x01),
+      ).toBe(true),
+    );
   });
 });

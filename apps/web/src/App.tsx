@@ -223,6 +223,7 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
             onChangeOledBitmap={store.updateNovaOledBitmap}
             onSendBaseStationOled={(oled) => void store.sendNovaBaseStationOled(oled)}
             onRestoreBaseStationOled={() => void store.restoreNovaBaseStationOled()}
+            onSaveOnboard={() => void store.saveNovaProOnboard()}
           />
         );
       case "mousemat-qck-prism":

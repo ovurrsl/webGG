@@ -292,7 +292,40 @@
     --band-hue: #a42ec0;
   }
 
-  /* 16:9 Bento Overview grid (4x2 backlit device scenes + right utility rail) */
+  /* Reusable recessed segmented container (`TR | EN`, `Koyu | Açık`) */
+  .webgg-seg-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 0.75rem;
+    background: rgba(6, 6, 12, 0.56);
+    border: 1px solid var(--border);
+  }
+
+  .light .webgg-seg-group,
+  [data-theme="light"] .webgg-seg-group {
+    background: rgba(255, 255, 255, 0.72);
+  }
+
+  .webgg-headline-display {
+    font-stretch: 112%;
+    letter-spacing: -0.02em;
+    line-height: 1.06;
+  }
+
+  .webgg-karsilama-scene {
+    position: relative;
+    min-height: 440px;
+  }
+
+  @media (min-width: 1024px) {
+    .webgg-karsilama-scene {
+      min-height: 580px;
+    }
+  }
+
+  /* 16:9 Bento Overview grid (device showcase cards + right utility rail) */
   .webgg-ov-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -300,9 +333,15 @@
     align-items: start;
   }
 
-  @media (min-width: 1280px) {
+  @media (min-width: 1080px) {
     .webgg-ov-grid {
-      grid-template-columns: minmax(0, 1fr) 360px;
+      grid-template-columns: minmax(0, 1fr) 296px;
+    }
+  }
+
+  @media (min-width: 1400px) {
+    .webgg-ov-grid {
+      grid-template-columns: minmax(0, 1fr) 356px;
     }
   }
 
@@ -314,7 +353,8 @@
     border: 1px solid var(--border);
     display: flex;
     flex-direction: column;
-    justify-content: flex-end;
+    justify-content: space-between;
+    gap: 0.5rem;
     padding: 0.625rem;
     background:
       radial-gradient(
@@ -337,11 +377,10 @@
   }
 
   .webgg-ov-media {
-    position: absolute;
-    left: 6%;
-    right: 6%;
-    top: 10px;
-    height: 196px;
+    position: relative;
+    width: 100%;
+    height: 176px;
+    padding: 0.75rem 0.75rem 0.25rem;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -383,7 +422,19 @@
     align-items: start;
   }
 
-  @media (min-width: 1280px) {
+  @media (min-width: 1080px) {
+    .webgg-studio-stage {
+      grid-template-columns: minmax(0, 268px) minmax(0, 1fr) minmax(0, 268px);
+    }
+  }
+
+  @media (min-width: 1360px) {
+    .webgg-studio-stage {
+      grid-template-columns: minmax(0, 320px) minmax(0, 1fr) minmax(0, 320px);
+    }
+  }
+
+  @media (min-width: 1536px) {
     .webgg-studio-stage {
       grid-template-columns: minmax(0, 360px) minmax(0, 1fr) minmax(0, 360px);
     }
@@ -429,7 +480,13 @@
     align-items: start;
   }
 
-  @media (min-width: 1280px) {
+  @media (min-width: 1100px) {
+    .webgg-kb-grid {
+      grid-template-columns: minmax(0, 276px) minmax(0, 1fr) minmax(0, 248px);
+    }
+  }
+
+  @media (min-width: 1400px) {
     .webgg-kb-grid {
       grid-template-columns: minmax(0, 355px) minmax(0, 1fr) minmax(0, 325px);
     }
