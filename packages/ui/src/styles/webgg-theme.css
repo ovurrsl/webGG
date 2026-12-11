@@ -190,7 +190,17 @@
     color: var(--band-hue);
   }
 
-  /* Reusable recessed segmented container (`TR | EN`, `Koyu | Açık`) */
+  /* Global HeroUI v3 BEM overrides — unified macOS Pro Apps geometry & neutral secondary buttons */
+  .button {
+    border-radius: 0.625rem;
+    font-weight: 500;
+    transition:
+      background-color 150ms var(--ease-studio-out),
+      border-color 150ms var(--ease-studio-out),
+      color 150ms var(--ease-studio-out),
+      transform 120ms var(--ease-studio-out);
+  }
+
   .webgg-seg-group {
     display: inline-flex;
     align-items: center;
@@ -198,6 +208,56 @@
     padding: 3px;
     border-radius: 0.625rem;
     background: var(--surface-secondary);
+    border: 1px solid var(--border);
+  }
+
+  .webgg-seg-group .button {
+    border-radius: 0.45rem;
+    height: 1.75rem;
+    min-height: 1.75rem;
+    padding-inline: 0.625rem;
+    border: none;
+  }
+
+  .button:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+
+  .button--secondary {
+    background: var(--surface-secondary);
+    color: var(--foreground);
+    border: 1px solid var(--border);
+  }
+
+  .button--secondary:hover:not(:disabled) {
+    background: var(--surface-tertiary);
+    border-color: color-mix(in oklch, var(--foreground) 14%, var(--border));
+  }
+
+  .button--tertiary {
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--border);
+  }
+
+  .button--tertiary:hover:not(:disabled) {
+    background: var(--surface-secondary);
+    color: var(--foreground);
+  }
+
+  .button--outline {
+    background: transparent;
+    color: var(--foreground);
+    border: 1px solid var(--border);
+  }
+
+  .button--outline:hover:not(:disabled) {
+    background: var(--surface-secondary);
+  }
+
+  .select__trigger,
+  .input {
+    border-radius: 0.625rem;
     border: 1px solid var(--border);
   }
 

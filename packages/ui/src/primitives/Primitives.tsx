@@ -398,12 +398,17 @@ export interface HeroSwitchProps {
 
 export function HeroSwitch({ label, checked, onChange, isDisabled = false }: HeroSwitchProps) {
   return (
-    <Switch isSelected={checked} isDisabled={isDisabled} onChange={onChange}>
+    <Switch
+      isSelected={checked}
+      isDisabled={isDisabled}
+      onChange={onChange}
+      className="inline-flex flex-row items-center gap-2.5"
+    >
       <Switch.Control>
         <Switch.Thumb />
       </Switch.Control>
       <Switch.Content>
-        <Label className="text-xs font-semibold">{label}</Label>
+        <Label className="text-xs font-medium text-foreground">{label}</Label>
       </Switch.Content>
     </Switch>
   );

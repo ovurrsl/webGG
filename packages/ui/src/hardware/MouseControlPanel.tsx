@@ -427,6 +427,7 @@ export function MouseControlPanel({
                             size="sm"
                             fullWidth
                             variant="tertiary"
+                            className="h-6 min-h-6 px-0 text-[11px] opacity-70 hover:opacity-100"
                             aria-label={`${translate(locale, "web.removeDpiStage")} #${idx + 1}`}
                             onPress={() => {
                               const nextStages = dpiStages.filter((_, sIdx) => sIdx !== idx);
