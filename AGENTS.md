@@ -17,9 +17,9 @@ All agents operating in the `webGG` monorepo MUST follow these architectural, UI
 
 ## 3. UI Architecture — Pure Tailwind CSS v4 + Headless React Aria (`DESIGN.md`)
 
-- **Unopinionated Visual Freedom:** Build and evolve UI components using **Tailwind CSS v4** + **Headless React Aria** (`react-aria-components`) governed by root [`DESIGN.md`](file:///c:/Users/ovurr/Desktop/webGG/DESIGN.md) (Apple / macOS Pro Apps aesthetic). Do NOT lock new UI components to HeroUI v3 visual presets (`@heroui/styles`); existing HeroUI primitives may be incrementally migrated to pure Tailwind v4 + React Aria without breaking tests.
+- **Unopinionated Visual Freedom:** Build and evolve UI components using **Tailwind CSS v4** + **Headless React Aria** (`react-aria-components`) governed by root [`DESIGN.md`](file:///c:/Users/ovurr/Desktop/webGG/DESIGN.md) (Apple / macOS Pro Apps aesthetic) and pure local primitives in `packages/ui/src/primitives/ui-kit.tsx`. Do NOT add external styled component kits.
 - **Conflict-Free Design Skill Hierarchy:** Route visual tokens & bans to `DESIGN.md`; Liquid Glass materials/refraction/rim rules to `.agents/skills/apple-liquid-glass/SKILL.md`; responsive Tailwind v4 spacing to `.agents/skills/tailwind-design-system/SKILL.md`; visual hierarchy & critique to `.agents/skills/impeccable/SKILL.md`; interaction feel & easing to `.agents/skills/emil-design-eng/SKILL.md`; and final UI/a11y audit to `.agents/skills/web-design-guidelines/SKILL.md`.
-- **CSP & Dynamic Styles:** Production CSP uses `script-src 'self'`, `style-src 'self' 'unsafe-inline'` (required for runtime positioning and slider transforms), `object-src 'none'`, `frame-ancestors 'none'`, and `Permissions-Policy: hid=(self), usb=(), camera=(), microphone=(), geolocation=()`. Never use `eval()`, `new Function()`, or `dangerouslySetInnerHTML`.
+- **CSP & Dynamic Styles:** Production CSP uses `script-src 'self'`, `style-src 'self' 'unsafe-inline'` (required for runtime positioning and slider transforms), `object-src 'none'`, `frame-ancestors 'none'`, and `Permissions-Policy: hid=(self), usb=(), camera=(), microphone=(self), geolocation=(), speaker-selection=(self)`. Never use `eval()`, `new Function()`, or `dangerouslySetInnerHTML`.
 
 ## 4. Windows PowerShell 5.1 Shell Conventions
 

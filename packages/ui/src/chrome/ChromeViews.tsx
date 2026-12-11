@@ -1,18 +1,4 @@
 import {
-  Accordion,
-  Alert,
-  Button,
-  Card,
-  Chip,
-  Drawer,
-  Input,
-  Label,
-  ListBox,
-  Select,
-  Surface,
-  TextArea,
-} from "@heroui/react";
-import {
   type AuditLogRecord,
   type ConnectionMode,
   type DeviceCategory,
@@ -57,6 +43,20 @@ import {
   type WebGGAccent,
   type WebGGThemeMode,
 } from "../primitives/Primitives.js";
+import {
+  Accordion,
+  Alert,
+  Button,
+  Card,
+  Chip,
+  Drawer,
+  Input,
+  Label,
+  ListBox,
+  Select,
+  Surface,
+  TextArea,
+} from "../primitives/ui-kit.js";
 import { SettingsWorkspace } from "./SettingsWorkspace.js";
 
 export type CockpitNavSection =
@@ -281,8 +281,10 @@ export function OnboardingHero({
           <Chip size="sm" variant="soft" color="accent">
             <Chip.Label>SteelSeries</Chip.Label>
           </Chip>
-          <Chip size="sm" variant="tertiary" color="default">
-            <Chip.Label>{locale === "tr" ? "Sony · yakında" : "Sony · soon"}</Chip.Label>
+          <Chip size="sm" variant="soft" color="default">
+            <Chip.Label>
+              {locale === "tr" ? "Sony · DualSense WebHID" : "Sony · DualSense WebHID"}
+            </Chip.Label>
           </Chip>
           <ThemeAndLocaleToolbar
             locale={locale}
@@ -335,14 +337,12 @@ export function OnboardingHero({
                   <div className="space-y-2 min-w-0 flex-1">
                     <div>
                       <h3 className="text-sm font-bold">
-                        {locale === "tr"
-                          ? "SteelSeries Cihazını Bağla"
-                          : "Authorize SteelSeries Device"}
+                        {locale === "tr" ? "Donanım Cihazını Bağla" : "Authorize HID Device"}
                       </h3>
                       <p className="text-xs text-muted">
                         {locale === "tr"
-                          ? "Önce SteelSeries GG süreçlerini kapatın, ardından USB HID arayüzünü seçin."
-                          : "Close background GG processes first, then select the vendor HID interface."}
+                          ? "SteelSeries cihazları için GG'yi kapatın; Sony DualSense (0x0CE6) USB veya Bluetooth üzerinden doğrudan bağlanır."
+                          : "For SteelSeries devices close GG first; Sony DualSense (0x0CE6) connects directly over USB or Bluetooth."}
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -593,7 +593,7 @@ const AIM_GAME_PRESETS: readonly {
 
 /**
  * Clean-room locked module view for desktop-only features (`Sonar`, `Moments`, `Aim Tools`),
- * powered purely by HeroUI v3 Card/Surface/Input/Button/Chip components.
+ * powered purely by React Aria + Tailwind v4 Card/Surface/Input/Button/Chip components.
  */
 export function LockedModulePreviewCard({
   locale,
@@ -1048,6 +1048,7 @@ export function BentoOverviewGrid({
   onFlushQueue,
   onSelectNav,
   onSelectDevice,
+  onConnectDualSense,
 }: {
   readonly locale: Locale;
   readonly theme: WebGGThemeMode;
@@ -1074,6 +1075,7 @@ export function BentoOverviewGrid({
   readonly onFlushQueue: (logicalId: string) => void;
   readonly onSelectNav?: ((section: CockpitNavSection) => void) | undefined;
   readonly onSelectDevice?: ((logicalId: string) => void) | undefined;
+  readonly onConnectDualSense?: (() => void) | undefined;
 }) {
   const sidebarDevices = allDevices ?? devices;
   const lockedModule =
@@ -1132,7 +1134,11 @@ export function BentoOverviewGrid({
           onOpenDrawer={onOpenDrawer}
         />
       ) : activeNav === "controllerPreview" ? (
-        <DualSensePreviewPanel locale={locale} onBackToDevices={() => onSelectNav?.("overview")} />
+        <DualSensePreviewPanel
+          locale={locale}
+          onBackToDevices={() => onSelectNav?.("overview")}
+          onConnectDualSense={onConnectDualSense}
+        />
       ) : lockedModule ? (
         <LockedModulePreviewCard
           locale={locale}
@@ -1583,6 +1589,7 @@ export function DeviceFocusLayout({
   onFlushQueue,
   onSelectNav,
   onSelectDevice,
+  onConnectDualSense,
   children,
 }: {
   readonly locale: Locale;
@@ -1610,6 +1617,7 @@ export function DeviceFocusLayout({
   readonly onFlushQueue: () => void;
   readonly onSelectNav?: ((section: CockpitNavSection) => void) | undefined;
   readonly onSelectDevice?: ((logicalId: string) => void) | undefined;
+  readonly onConnectDualSense?: (() => void) | undefined;
   readonly children: ReactNode;
 }) {
   const sidebarDevices = allDevices ?? [device];
@@ -1731,7 +1739,11 @@ export function DeviceFocusLayout({
           onOpenDrawer={onOpenDrawer}
         />
       ) : activeNav === "controllerPreview" ? (
-        <DualSensePreviewPanel locale={locale} onBackToDevices={() => onSelectNav?.("devices")} />
+        <DualSensePreviewPanel
+          locale={locale}
+          onBackToDevices={() => onSelectNav?.("devices")}
+          onConnectDualSense={onConnectDualSense}
+        />
       ) : lockedModule ? (
         <LockedModulePreviewCard
           locale={locale}

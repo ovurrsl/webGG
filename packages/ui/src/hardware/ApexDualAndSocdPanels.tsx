@@ -1,4 +1,3 @@
-import { Alert, Button, Card, Input, Label, ListBox, Select, Surface } from "@heroui/react";
 import { COMMON_HID_KEY_BINDINGS, type Locale, translate } from "@webgg/core";
 import {
   type DecodedSchema19KeyState,
@@ -7,6 +6,16 @@ import {
 } from "@webgg/drivers";
 import { useState } from "react";
 import { HeroSlider, HeroSwitch, StatusPill } from "../primitives/Primitives.js";
+import {
+  Alert,
+  Button,
+  Card,
+  Input,
+  Label,
+  ListBox,
+  Select,
+  Surface,
+} from "../primitives/ui-kit.js";
 
 export interface RapidTapPair {
   readonly hidA: number;

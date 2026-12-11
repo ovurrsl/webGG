@@ -12,6 +12,7 @@
   "scripts": {
     "dev:lab": "pnpm --filter @webgg/lab dev",
     "dev:web": "pnpm --filter @webgg/web dev",
+    "deploy:firebase": "pnpm --filter @webgg/web build && npx -y firebase-tools@latest deploy --only hosting",
     "dev:storybook": "pnpm --filter @webgg/ui storybook",
     "build": "turbo run build",
     "build:storybook": "pnpm --filter @webgg/ui build:storybook",

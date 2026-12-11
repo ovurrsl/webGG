@@ -1,4 +1,3 @@
-import { Button } from "@heroui/react";
 import type { Locale } from "@webgg/core";
 import {
   type DecodedSchema19KeyState,
@@ -6,6 +5,7 @@ import {
   ISO_UK_TKL_88_KEYS,
   type IsoKeyDescriptor,
 } from "@webgg/drivers";
+import { Button } from "../primitives/ui-kit.js";
 
 function widthClassForKey(w: number): string {
   if (w === 1.25) return "key-u-125";

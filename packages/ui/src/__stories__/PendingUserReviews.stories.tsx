@@ -18,7 +18,7 @@ export const RamFlashErgonomicsComparison: StoryObj = {
               <Card.Title className="text-base">
                 RAM → Flash Uyarı Şeridi Varyantları (A / B / C)
               </Card.Title>
-              <StatusPill tone="local">HeroUI v3</StatusPill>
+              <StatusPill tone="local">Liquid Glass</StatusPill>
             </Card.Header>
             <Card.Content>
               <p className="text-xs text-muted">

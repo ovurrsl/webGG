@@ -199,7 +199,7 @@ export const NovaProAcousticPanel: StoryObj = {
   ),
 };
 
-export const ApexProFocusHeroUI: StoryObj = {
+export const ApexProFocusStudio: StoryObj = {
   render: () => {
     const [selected, setSelected] = useState<readonly string[]>(["W", "A", "S", "D"]);
 

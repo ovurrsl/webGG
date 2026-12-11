@@ -1,4 +1,3 @@
-import { Button, Card, Chip, Separator, Surface } from "@heroui/react";
 import { type Locale, translate } from "@webgg/core";
 import {
   type DecodedSchema19KeyState,
@@ -22,6 +21,7 @@ import {
   StudioTabBar,
   type StudioTabItem,
 } from "../primitives/Primitives.js";
+import { Button, Card, Chip, Separator, Surface } from "../primitives/ui-kit.js";
 import { ApexKeybindingsTab, ApexPerKeyRgbTab } from "./ApexBindingsAndRgbPanels.js";
 import {
   ApexDualActuationSection,

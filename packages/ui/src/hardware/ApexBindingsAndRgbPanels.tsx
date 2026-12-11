@@ -1,4 +1,3 @@
-import { Button, Card, Label, ListBox, Select, Surface } from "@heroui/react";
 import { COMMON_HID_KEY_BINDINGS, type Locale, translate } from "@webgg/core";
 import { ISO_UK_TKL_88_KEYS, type RgbColor, type Schema19KeyBindingEntry } from "@webgg/drivers";
 import {
@@ -10,6 +9,7 @@ import {
 import { Activity, Keyboard } from "lucide-react";
 import { useState } from "react";
 import { StatusPill, StreamingPolicyBar } from "../primitives/Primitives.js";
+import { Button, Card, Label, ListBox, Select, Surface } from "../primitives/ui-kit.js";
 
 const POLLING_OPTIONS: readonly { readonly byte: number; readonly label: string }[] = [
   { byte: 0x01, label: "1000 Hz" },

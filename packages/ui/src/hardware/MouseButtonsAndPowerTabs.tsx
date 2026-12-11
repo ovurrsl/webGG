@@ -1,4 +1,3 @@
-import { Alert, Button, Card, Chip, Header, Label, ListBox, Select, Surface } from "@heroui/react";
 import {
   type Aerox3ButtonSlotBinding,
   COMMON_HID_KEY_BINDINGS,
@@ -17,6 +16,17 @@ import {
   StatusPill,
   StreamingPolicyBar,
 } from "../primitives/Primitives.js";
+import {
+  Alert,
+  Button,
+  Card,
+  Chip,
+  Header,
+  Label,
+  ListBox,
+  Select,
+  Surface,
+} from "../primitives/ui-kit.js";
 
 const MOUSE_DIRECT_ACTIONS: readonly {
   readonly actionCode: number;

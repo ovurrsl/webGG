@@ -1,7 +1,7 @@
-import { Button } from "@heroui/react";
 import { type Locale, translate } from "@webgg/core";
 import { useId, useState } from "react";
 import { HeroSlider } from "../primitives/Primitives.js";
+import { Button } from "../primitives/ui-kit.js";
 
 export interface OledImageDitherUploaderProps {
   readonly locale: Locale;

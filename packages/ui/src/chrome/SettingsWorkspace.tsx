@@ -1,4 +1,3 @@
-import { Alert, Button, Label, ListBox, Select, Separator } from "@heroui/react";
 import type { Locale } from "@webgg/core";
 import type { StreamingPolicyMode } from "@webgg/effects";
 import {
@@ -22,6 +21,7 @@ import {
   type WebGGAccent,
   type WebGGThemeMode,
 } from "../primitives/Primitives.js";
+import { Alert, Button, Label, ListBox, Select, Separator } from "../primitives/ui-kit.js";
 import type { ScenePresetId } from "./ChromeViews.js";
 
 export type SettingsSectionId =
@@ -646,7 +646,7 @@ export function SettingsWorkspace({
               <div className="card px-5 py-1">
                 <SettingsRow
                   title={locale === "tr" ? "webGG Sürümü" : "webGG Version"}
-                  description="Pure WebHID · HeroUI v3 · Strict CSP"
+                  description="Pure WebHID · React Aria + Tailwind v4 · Strict CSP"
                   control={<span className="font-mono text-xs text-muted">v1.0.0-local</span>}
                 />
 

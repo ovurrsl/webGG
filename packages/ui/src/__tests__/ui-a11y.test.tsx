@@ -1,4 +1,3 @@
-import { Alert, Button, Chip, Tabs } from "@heroui/react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { DEFAULT_AEROX5_BUTTON_SLOTS } from "@webgg/core";
 import {
@@ -35,6 +34,7 @@ import {
   Wave3StudioPreviewPanel,
   WebGGStage,
 } from "../index.js";
+import { Alert, Button, Chip, Tabs } from "../primitives/ui-kit.js";
 
 const SAMPLE_KEYS: readonly DecodedSchema19KeyState[] = Array.from({ length: 68 }, (_, idx) => ({
   physicalIndex: idx,
@@ -68,7 +68,7 @@ async function runAxe(container: HTMLElement): Promise<void> {
   expect(results.violations).toEqual([]);
 }
 
-describe("@webgg/ui HeroUI v3 WCAG AA accessibility & component compliance", () => {
+describe("@webgg/ui React Aria WCAG AA accessibility & component compliance", () => {
   beforeEach(() => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   });
@@ -634,7 +634,7 @@ describe("@webgg/ui HeroUI v3 WCAG AA accessibility & component compliance", () 
     fireEvent.click(screen.getByRole("tab", { name: /OLED 128×40 Stüdyo/i }));
     expect(screen.getByRole("slider", { name: /Floyd-Steinberg Eşiği/i })).toBeTruthy();
 
-    // Mouse Tab 1: Unlink X/Y + change LOD via HeroUI Select
+    // Mouse Tab 1: Unlink X/Y + change LOD via React Aria Select
     fireEvent.click(screen.getByLabelText(/X \/ Y CPI Kilitle/i));
     expect(screen.getByLabelText(/Stage 1 X DPI/i)).toBeTruthy();
     expect(screen.getByLabelText(/Stage 1 Y DPI/i)).toBeTruthy();
@@ -642,7 +642,7 @@ describe("@webgg/ui HeroUI v3 WCAG AA accessibility & component compliance", () 
     fireEvent.click(screen.getByRole("option", { name: /Yüksek/i }));
     expect(onWriteDpi).toHaveBeenCalled();
 
-    // Mouse Tab 2: 11-slot mapper + Left Click Guard via HeroUI Select
+    // Mouse Tab 2: 11-slot mapper + Left Click Guard via React Aria Select
     fireEvent.click(screen.getByRole("tab", { name: /Tuş Haritası/i }));
     expect(screen.getByLabelText(/Button 9 \(Sniper\)/i)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Button 1 \(Left\)/i }));
@@ -675,7 +675,7 @@ describe("@webgg/ui HeroUI v3 WCAG AA accessibility & component compliance", () 
     await runAxe(view.container);
   });
 
-  it("renders HeroUI v3 WebGGStage theme classes and official SteelSeries .webp product images with 0 axe violations across Dark + Light", async () => {
+  it("renders React Aria WebGGStage theme classes and official SteelSeries .webp product images with 0 axe violations across Dark + Light", async () => {
     for (const theme of ["dark", "light"] as const) {
       const stage = render(
         <WebGGStage theme={theme} accent="amber">
@@ -854,7 +854,7 @@ describe("@webgg/ui HeroUI v3 WCAG AA accessibility & component compliance", () 
     expect(screen.getByLabelText(/Kalkış Mesafesi \(LOD\)/i)).toBeTruthy();
   });
 
-  it("renders HeroUI v3 core components (Button, Card, Chip, HeroSwitch, HeroSlider, Tabs, Alert, LockedModulePreviewCard) with 0 axe violations in Dark & Light modes", async () => {
+  it("renders React Aria + Tailwind v4 core components (Button, Card, Chip, HeroSwitch, HeroSlider, Tabs, Alert, LockedModulePreviewCard) with 0 axe violations in Dark & Light modes", async () => {
     const onSwitchChange = vi.fn();
     const onSliderChange = vi.fn();
     const onBack = vi.fn();
@@ -865,12 +865,14 @@ describe("@webgg/ui HeroUI v3 WCAG AA accessibility & component compliance", () 
           <Card>
             <Card.Header>
               <Card.Title>
-                <span>HeroUI v3 Bileşen Testi</span>
+                <span>React Aria + Tailwind v4 Bileşen Testi</span>
                 <Chip variant="soft" color="success">
                   Aktif
                 </Chip>
               </Card.Title>
-              <Card.Description>HeroUI v3 tam uyumluluk doğrulaması</Card.Description>
+              <Card.Description>
+                React Aria + Tailwind v4 tam uyumluluk doğrulaması
+              </Card.Description>
             </Card.Header>
             <Card.Content className="space-y-4">
               <div className="flex flex-wrap gap-2">

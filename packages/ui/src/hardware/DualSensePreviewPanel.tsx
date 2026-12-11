@@ -1,4 +1,3 @@
-import { Alert, Button, Card, Chip, Surface } from "@heroui/react";
 import type { Locale } from "@webgg/core";
 import { ArrowLeft, Gamepad2 } from "lucide-react";
 import { useState } from "react";
@@ -11,22 +10,28 @@ import {
   StudioTabBar,
   type StudioTabItem,
 } from "../primitives/Primitives.js";
+import { Alert, Button, Card, Chip, Surface } from "../primitives/ui-kit.js";
 
 export type DualSensePreviewTabId = "mapping" | "sticks" | "triggers" | "system";
 
 export interface DualSensePreviewPanelProps {
   readonly locale: Locale;
   readonly onBackToDevices?: (() => void) | undefined;
+  readonly onConnectDualSense?: (() => void) | undefined;
 }
 
 const STICK_CURVES = ["Doğrusal", "Yumuşak", "Hızlı", "Hassas"] as const;
 const CONSOLE_PROFILES = ["Varsayılan", "FPS", "Macera", "Yarış"] as const;
 
 /**
- * Clean-room HeroUI v3 interactive design preview for upcoming PlayStation DualSense
+ * Clean-room React Aria + Tailwind v4 interactive design preview for upcoming PlayStation DualSense
  * and DualSense Edge controllers (zero HID writes; design preview only).
  */
-export function DualSensePreviewPanel({ locale, onBackToDevices }: DualSensePreviewPanelProps) {
+export function DualSensePreviewPanel({
+  locale,
+  onBackToDevices,
+  onConnectDualSense,
+}: DualSensePreviewPanelProps) {
   const [activeTab, setActiveTab] = useState<DualSensePreviewTabId>("sticks");
   const [model, setModel] = useState<"dualsense" | "edge">("edge");
   const [side, setSide] = useState<"left" | "right">("left");
@@ -72,6 +77,12 @@ export function DualSensePreviewPanel({ locale, onBackToDevices }: DualSensePrev
               : "PlayStation DualSense WebHID protocol is on the roadmap; this panel is an interactive design preview only."}
           </Alert.Description>
         </Alert.Content>
+        {onConnectDualSense && (
+          <Button size="sm" variant="primary" onPress={onConnectDualSense}>
+            <Gamepad2 className="h-3.5 w-3.5" aria-hidden="true" />
+            {locale === "tr" ? "DualSense Bağla (0x0CE6)" : "Connect DualSense (0x0CE6)"}
+          </Button>
+        )}
         {onBackToDevices && (
           <Button size="sm" variant="secondary" onPress={onBackToDevices}>
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />

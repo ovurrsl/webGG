@@ -1,4 +1,3 @@
-import { Button, Card, Chip, Surface } from "@heroui/react";
 import type { Locale } from "@webgg/core";
 import type { RgbColor } from "@webgg/drivers";
 import type { StreamingPolicyMode } from "@webgg/effects";
@@ -8,6 +7,7 @@ import {
   StatusPill,
   StreamingPolicyBar,
 } from "../primitives/Primitives.js";
+import { Button, Card, Chip, Surface } from "../primitives/ui-kit.js";
 
 export interface QckPrismControlPanelProps {
   readonly locale: Locale;

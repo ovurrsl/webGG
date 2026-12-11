@@ -782,7 +782,7 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
     expect(useWebStore.getState().pendingSiblingPrompt?.triggerReason).toBe("radioSleeping");
     expect(useWebStore.getState().pendingSiblingPrompt?.siblingPid).toBe(0x1892);
 
-    // Bento Grid HeroUI v3 overview without legacy 3D Studio
+    // Bento Grid Liquid Glass overview without legacy 3D Studio
     expect(screen.queryByTestId("webgg-studio-3d")).toBeNull();
 
     // 1-click + USB-C sibling pairing from TransportSwitchPill

@@ -1,7 +1,7 @@
-import { Alert, Card, Chip, Surface } from "@heroui/react";
 import { type ConnectionMode, type Locale, translate } from "@webgg/core";
 import { Speaker } from "lucide-react";
 import { DeviceProductImage, StatusPill } from "../primitives/Primitives.js";
+import { Alert, Card, Chip, Surface } from "../primitives/ui-kit.js";
 
 export interface Wave3StudioPreviewPanelProps {
   readonly locale: Locale;

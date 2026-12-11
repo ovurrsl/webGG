@@ -1,15 +1,4 @@
 import {
-  Button,
-  Card,
-  Chip,
-  Input,
-  Label,
-  ListBox,
-  Select,
-  Separator,
-  Surface,
-} from "@heroui/react";
-import {
   type Aerox3ButtonSlotBinding,
   DEFAULT_AEROX3_BUTTON_SLOTS,
   DEFAULT_AEROX5_BUTTON_SLOTS,
@@ -31,6 +20,17 @@ import {
   StudioTabBar,
   type StudioTabItem,
 } from "../primitives/Primitives.js";
+import {
+  Button,
+  Card,
+  Chip,
+  Input,
+  Label,
+  ListBox,
+  Select,
+  Separator,
+  Surface,
+} from "../primitives/ui-kit.js";
 import { MouseButtonsTab, MouseRgbAndPowerTab } from "./MouseButtonsAndPowerTabs.js";
 
 export type MouseStudioTabId = "dpi" | "buttons" | "rgbPower";

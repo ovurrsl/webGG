@@ -68,8 +68,8 @@ describe("Security scripts & relaxed license policy", () => {
   });
 });
 
-describe("OWASP buildSecurityHeaders config for HeroUI v3", () => {
-  it("keeps prod script-src strict while enabling HeroUI v3 style-src 'unsafe-inline' and HSTS", () => {
+describe("OWASP buildSecurityHeaders config for WebGG CSP", () => {
+  it("keeps prod script-src strict while enabling style-src 'unsafe-inline' and HSTS", () => {
     const prod = buildSecurityHeaders({ isDev: false });
     const csp = prod["Content-Security-Policy"] ?? "";
 

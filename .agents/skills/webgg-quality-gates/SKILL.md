@@ -34,11 +34,11 @@ Run and verify every gate returns exit code `0` with zero errors or warnings:
    pnpm security:secrets; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
    ```
 
-## 2. CSP & HeroUI v3 Security Rules
+## 2. CSP & React Aria Runtime Style Rules
 
 - **Production CSP (`config/security-headers.mjs`):**
   - `script-src 'self'` (strict — zero inline scripts, zero `eval()`, zero `new Function()`)
-  - `style-src 'self' 'unsafe-inline'` (permits HeroUI v3 / React Aria runtime style positioning and slider transforms while blocking remote stylesheets)
+  - `style-src 'self' 'unsafe-inline'` (permits React Aria runtime style positioning and slider transforms while blocking remote stylesheets)
   - `img-src 'self' data: blob:`, `object-src 'none'`, `frame-ancestors 'none'`, `base-uri 'self'`, `form-action 'self'`
   - `Permissions-Policy: hid=(self), usb=(), camera=(), microphone=(), geolocation=()`
 - **Zero Dynamic Code:** Never introduce `eval()`, `new Function()`, or `dangerouslySetInnerHTML` (enforced by Biome `noDangerouslySetInnerHtml: "error"`).

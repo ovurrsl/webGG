@@ -1,4 +1,3 @@
-import { Button, Card, Chip, Label, Separator, Slider, Surface } from "@heroui/react";
 import { type Locale, translate } from "@webgg/core";
 import type { NovaProLineOutStreamMix, NovaProStatus } from "@webgg/drivers";
 import {
@@ -20,6 +19,7 @@ import {
   StudioTabBar,
   type StudioTabItem,
 } from "../primitives/Primitives.js";
+import { Button, Card, Chip, Label, Separator, Slider, Surface } from "../primitives/ui-kit.js";
 import { OledImageDitherUploader } from "./OledImageDitherUploader.js";
 
 const EQ_LABELS = ["31", "62", "125", "250", "500", "1K", "2K", "4K", "8K", "16K"] as const;

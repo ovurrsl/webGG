@@ -1,4 +1,3 @@
-import { Button, Card, Chip, Label, Separator, Slider, Surface } from "@heroui/react";
 import type { Locale } from "@webgg/core";
 import type { Arena9Status, RgbColor } from "@webgg/drivers";
 import { AudioWaveform, Monitor, Palette, Speaker } from "lucide-react";
@@ -11,6 +10,7 @@ import {
   StudioTabBar,
   type StudioTabItem,
 } from "../primitives/Primitives.js";
+import { Button, Card, Chip, Label, Separator, Slider, Surface } from "../primitives/ui-kit.js";
 
 const EQ_LABELS = ["31", "62", "125", "250", "500", "1K", "2K", "4K", "8K", "16K"] as const;
 const ARENA9_EQ_PRESETS = ["Flat", "Bass", "Focus", "Smiley", "Warm", "Custom"] as const;

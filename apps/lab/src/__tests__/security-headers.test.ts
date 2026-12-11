@@ -17,7 +17,7 @@ function parseStaticHeadersFile(raw: string): Record<string, string> {
 }
 
 describe("apps/lab/public/_headers parity with config/security-headers.mjs (A6)", () => {
-  it("matches buildSecurityHeaders({ isDev: false }) verbatim with HeroUI v3 style-src policy and strict script-src 'self'", () => {
+  it("matches buildSecurityHeaders({ isDev: false }) verbatim with style-src policy and strict script-src 'self'", () => {
     const expected = buildSecurityHeaders({ isDev: false });
     const actual = parseStaticHeadersFile(rawHeadersFile);
 

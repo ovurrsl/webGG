@@ -1,4 +1,3 @@
-import { Button, Card, Chip, Input } from "@heroui/react";
 import type { Locale } from "@webgg/core";
 import {
   OLED_HEIGHT,
@@ -12,6 +11,7 @@ import {
 } from "@webgg/effects";
 import { useEffect, useRef, useState } from "react";
 import { StreamingPolicyBar } from "../primitives/Primitives.js";
+import { Button, Card, Chip, Input } from "../primitives/ui-kit.js";
 import { OledImageDitherUploader } from "./OledImageDitherUploader.js";
 
 export function ApexOledTab({

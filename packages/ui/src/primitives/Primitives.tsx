@@ -1,4 +1,14 @@
 import {
+  type ConnectionMode,
+  type DeviceCategory,
+  getDeviceCatalogEntryByFamily,
+  type Locale,
+  translate,
+} from "@webgg/core";
+import type { StreamingPolicyMode } from "@webgg/effects";
+import { Check, Cpu, Gamepad2, Headphones, Keyboard, Mouse, Sparkles, Speaker } from "lucide-react";
+import { type ReactNode, useEffect } from "react";
+import {
   Alert,
   Button,
   Card,
@@ -12,17 +22,7 @@ import {
   Surface,
   Switch,
   Tabs,
-} from "@heroui/react";
-import {
-  type ConnectionMode,
-  type DeviceCategory,
-  getDeviceCatalogEntryByFamily,
-  type Locale,
-  translate,
-} from "@webgg/core";
-import type { StreamingPolicyMode } from "@webgg/effects";
-import { Check, Cpu, Gamepad2, Headphones, Keyboard, Mouse, Sparkles, Speaker } from "lucide-react";
-import { type ReactNode, useEffect } from "react";
+} from "./ui-kit.js";
 
 export type WebGGThemeMode = "dark" | "light";
 export type WebGGAccent = "amber" | "cyan" | "emerald" | "crimson" | "violet" | "ice";
@@ -298,7 +298,7 @@ export interface WebGGStageProps {
 }
 
 /**
- * Pure HeroUI v3 application stage synchronizing root dark/light class & `data-theme`,
+ * Pure React Aria + Tailwind v4 Liquid Glass application stage synchronizing root dark/light class & `data-theme`,
  * layered over cosmic-indigo radial light beams and peripheral accent arcs (`v3 · Cam`).
  */
 export function WebGGStage({ theme, accent, children }: WebGGStageProps) {
@@ -349,7 +349,7 @@ export interface HeroSliderProps {
 }
 
 /**
- * Pure HeroUI v3 Slider wrapping Label, Slider.Output, Slider.Track, Slider.Fill, Slider.Thumb.
+ * Pure React Aria + Tailwind v4 Slider wrapping Label, Slider.Output, Slider.Track, Slider.Fill, Slider.Thumb.
  */
 export function HeroSlider({
   label,
@@ -728,7 +728,7 @@ export interface StudioTabBarProps<T extends string = string> {
 }
 
 /**
- * Pure HeroUI v3 Tabs bar using underline (`secondary`) indicator.
+ * Pure React Aria + Tailwind v4 Tabs bar using underline (`secondary`) indicator.
  */
 export function StudioTabBar<T extends string = string>({
   ariaLabel,

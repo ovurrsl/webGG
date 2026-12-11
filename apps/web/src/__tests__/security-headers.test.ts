@@ -18,7 +18,7 @@ function parseStaticHeadersFile(raw: string): Record<string, string> {
 }
 
 describe("@webgg/web OWASP security headers & CSP parity", () => {
-  it("matches buildSecurityHeaders({ isDev: false }) across public/_headers with strict script-src and HeroUI-compatible style-src", () => {
+  it("matches buildSecurityHeaders({ isDev: false }) across public/_headers with strict script-src and inline runtime style-src", () => {
     const expected = buildSecurityHeaders({ isDev: false });
     const actual = parseStaticHeadersFile(rawHeadersFile);
 
