@@ -1,6 +1,6 @@
 # webGG Design System (`DESIGN.md`)
 
-**Aesthetic Direction:** **SteelSeries Engine Liquid Glass Spatial HUD** — grounded in **Apple Liquid Glass (macOS 26/27 HIG)**, **SteelSeries Engine Spatial HUD** (`#080B12` blueprint grid + aurora ribbons), and **Apple Fluid Interfaces** motion physics. Zero left sidebar: floating double-row glass top navigation with `#FF5100` orange active tab underlines, luminous frosted glass showcase cards, and a centered floating bottom action dock.
+**Aesthetic Direction:** **SteelSeries Engine Liquid Glass Spatial HUD** — grounded in **Apple Liquid Glass (macOS 26/27 HIG)**, **SteelSeries Engine Spatial HUD** (`#080B12` blueprint grid + aurora ribbons), and **Emil Kowalski Design Engineering** motion craft. Zero left sidebar: floating double-row glass top navigation with `#FF5100` orange active tab underlines, luminous frosted glass showcase cards, and a centered floating bottom action dock.
 
 ---
 
@@ -8,15 +8,15 @@
 
 Each installed project skill owns **one non-overlapping layer**. Never mix competing visual rules across layers:
 
-| Layer                          | Authoritative Source                                             | Responsibility                                                                                           |
-| ------------------------------ | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| **Visual Contract & Tokens**   | `DESIGN.md` (this file)                                          | Spatial HUD palette (`#080B12`, `#FF5100`), aurora + grid backdrop, radii, and layout architecture       |
-| **Liquid Glass Surfaces**      | `.agents/skills/apple-liquid-glass`                              | Specular top-left rims, translucent tints, refraction contrast, `prefers-reduced-transparency` fallbacks |
-| **Components & Accessibility** | Tailwind CSS v4 + Headless React Aria                            | Unopinionated primitives with full WCAG AA keyboard/ARIA behavior                                        |
-| **Layout & Responsive Rhythm** | `.agents/skills/tailwind-design-system`                          | Tailwind v4 4px/8px grid, responsive 3×2 desktop / 2-col tablet / 1-col mobile grids                     |
-| **Hierarchy & De-Cluttering**  | `.agents/skills/frontend-design` + `.agents/skills/impeccable`   | Information priority, removing nested cards/pill bloat                                                   |
-| **Tactile Feel & Motion**      | `.agents/skills/emil-design-eng` + `.agents/skills/apple-design` | Interruptible transitions, `cubic-bezier(0.23, 1, 0.32, 1)`, instant pointer-down `:active` feedback     |
-| **Accessibility & Semantics**  | `.agents/skills/web-design-guidelines`                           | WCAG AA contrast (`>= 4.5:1`), strict `h1 -> h2 -> h3` heading order, focus-visible rings                |
+| Layer                          | Authoritative Source                    | Responsibility                                                                                           |
+| ------------------------------ | --------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| **Visual Contract & Tokens**   | `DESIGN.md` (this file)                 | Spatial HUD palette (`#080B12`, `#FF5100`), aurora + grid backdrop, radii, and layout architecture       |
+| **Liquid Glass Surfaces**      | `.agents/skills/apple-liquid-glass`     | Specular top-left rims, translucent tints, refraction contrast, `prefers-reduced-transparency` fallbacks |
+| **Components & Accessibility** | Tailwind CSS v4 + Headless React Aria   | Unopinionated primitives with full WCAG AA keyboard/ARIA behavior                                        |
+| **Layout & Responsive Rhythm** | `.agents/skills/tailwind-design-system` | Tailwind v4 4px/8px grid, responsive 3×2 desktop / 2-col tablet / 1-col mobile grids                     |
+| **Hierarchy & Critique**       | `.agents/skills/impeccable`             | Information priority, removing nested cards/pill bloat (`distill`, `quieter`, `critique`, `polish`)      |
+| **Tactile Feel & Motion**      | `.agents/skills/emil-design-eng`        | `cubic-bezier(0.23, 1, 0.32, 1)`, 100–200ms transitions, instant pointer-down `:active` scale press      |
+| **Accessibility & Semantics**  | `.agents/skills/web-design-guidelines`  | WCAG AA contrast (`>= 4.5:1`), strict `h1 -> h2 -> h3` heading order, focus-visible rings                |
 
 ---
 

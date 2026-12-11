@@ -357,7 +357,7 @@ export function Arena9ControlPanel({
               />
 
               <Card.Content className="pt-3">
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center text-xs">
+                <div className="grid grid-cols-2 gap-2 text-center text-xs">
                   {EQ_LABELS.map((freq, idx) => {
                     const db = status.eqBandsDb[idx] ?? 0;
                     return (

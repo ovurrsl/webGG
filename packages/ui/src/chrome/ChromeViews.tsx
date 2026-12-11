@@ -959,10 +959,7 @@ function CockpitShell({
               className="flex flex-wrap items-center justify-center gap-0.5 sm:gap-1"
             >
               {navTabs.map((tab) => {
-                const isActive =
-                  tab.id === "devices"
-                    ? activeNav === "devices" || Boolean(focusedLogicalId)
-                    : activeNav === tab.id && !focusedLogicalId;
+                const isActive = activeNav === tab.id;
                 return (
                   <button
                     key={tab.id}
@@ -989,7 +986,7 @@ function CockpitShell({
             </nav>
           </div>
 
-          {focusedLogicalId && devices.length > 1 && (
+          {activeNav === "devices" && focusedLogicalId && devices.length > 1 && (
             <div className="border-t border-separator py-1.5 flex flex-wrap items-center justify-center gap-1.5">
               {devices.map((d) => {
                 const selected = focusedLogicalId === d.logicalId;
@@ -1143,7 +1140,7 @@ export function BentoOverviewGrid({
           onBackToDevices={() => onSelectNav?.("overview")}
         />
       ) : (
-        <section aria-label={translate(locale, "web.bentoTitle")} className="space-y-6">
+        <section aria-label={translate(locale, "web.bentoTitle")} className="space-y-6 pb-16">
           <div className="webgg-ov-grid">
             <div className="space-y-5 min-w-0">
               {onApplyScenePreset && (
@@ -1193,7 +1190,7 @@ export function BentoOverviewGrid({
                       <article key={dev.logicalId} className="webgg-ov-card gap-3">
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0 space-y-0.5">
-                            <h3 className="text-sm font-bold uppercase tracking-wide leading-snug truncate">
+                            <h3 className="text-sm font-bold tracking-tight leading-snug line-clamp-2">
                               {dev.displayName}
                             </h3>
                             <p className="text-[11px] text-muted flex items-center gap-1.5">
@@ -1335,7 +1332,7 @@ export function BentoOverviewGrid({
                     <article key={item.id} className="webgg-ov-card gap-3 opacity-90">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0 space-y-0.5">
-                          <h3 className="text-sm font-bold uppercase tracking-wide leading-snug truncate">
+                          <h3 className="text-sm font-bold tracking-tight leading-snug line-clamp-2">
                             {item.displayName}
                           </h3>
                           <p className="text-[11px] text-muted flex items-center gap-1.5">
@@ -1430,7 +1427,7 @@ export function BentoOverviewGrid({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-4 border-t border-border text-xs opacity-85">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-4 border-t border-border text-xs text-foreground">
               <div className="space-y-2">
                 <div className="flex items-center gap-2 font-semibold text-foreground">
                   <ShieldCheck className="h-4 w-4 text-success" aria-hidden="true" />
@@ -1543,10 +1540,12 @@ export function BentoOverviewGrid({
                       aria-label={`${locale === "tr" ? "Hızlı Sahne" : "Quick Scene"}: ${tile.labelTr}`}
                       aria-pressed={selected}
                       onClick={() => onApplyScenePreset(tile.id)}
-                      className={`h-9 w-9 rounded-lg border cursor-pointer ${tile.cls} ${
+                      className={`h-8 px-2.5 rounded-lg border cursor-pointer text-[11px] font-medium text-white ${tile.cls} ${
                         selected ? "ring-2 ring-success border-white" : "border-white/25"
                       }`}
-                    />
+                    >
+                      {tile.labelTr}
+                    </button>
                   );
                 })}
               </div>
@@ -1614,92 +1613,85 @@ export function DeviceFocusLayout({
   readonly children: ReactNode;
 }) {
   const sidebarDevices = allDevices ?? [device];
-  const category = resolveDeviceCategory(device.family, device.category);
   const lockedModule =
     activeNav === "sonar" || activeNav === "moments" || activeNav === "aimTools" ? activeNav : null;
-
   const topBar = (
-    <>
-      <div className="flex flex-wrap items-center gap-2.5">
-        <Button size="sm" variant="secondary" onPress={onBackToBento}>
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          {translate(locale, "web.navAllDevices")}
-        </Button>
+    <div className="flex flex-wrap items-center gap-2">
+      <h1 className="sr-only">{device.displayName}</h1>
 
-        <Chip size="sm" variant="secondary" color="default">
-          <DeviceCategoryIcon category={category} className="h-3 w-3" />
-          <Chip.Label>{deviceCategoryLabel(locale, category)}</Chip.Label>
-        </Chip>
+      {activeNav === "devices" && (
+        <>
+          <Button size="sm" variant="secondary" onPress={onBackToBento}>
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            {translate(locale, "web.navAllDevices")}
+          </Button>
 
-        <h1 className="text-base font-bold tracking-tight">{device.displayName}</h1>
-
-        <TransportSwitchPill
-          locale={locale}
-          activeMode={device.activeMode}
-          availableModes={device.availableModes}
-          ungrantedSiblingMode={device.ungrantedSiblingMode}
-          siblingAriaLabel={
-            device.ungrantedSiblingMode
-              ? `${device.displayName} — ${translate(
-                  locale,
-                  device.ungrantedSiblingMode === "wired"
-                    ? "web.pairSiblingWired"
-                    : "web.pairSiblingWireless",
-                )}`
-              : undefined
-          }
-          onSelectMode={onSelectTransportMode}
-          onPairSibling={device.ungrantedSiblingMode ? onPairSibling : undefined}
-        />
-
-        {device.firmware && (
-          <Chip size="sm" variant="tertiary" color="default">
-            <Chip.Label className="font-mono tabular-nums">FW {device.firmware}</Chip.Label>
-          </Chip>
-        )}
-
-        {(device.batteryPercent !== null || device.isCharging) && (
-          <StatusPill
-            tone={
-              device.batteryPercent !== null && device.batteryPercent < 15 && !device.isCharging
-                ? "danger"
-                : "ok"
+          <TransportSwitchPill
+            locale={locale}
+            activeMode={device.activeMode}
+            availableModes={device.availableModes}
+            ungrantedSiblingMode={device.ungrantedSiblingMode}
+            siblingAriaLabel={
+              device.ungrantedSiblingMode
+                ? `${device.displayName} — ${translate(
+                    locale,
+                    device.ungrantedSiblingMode === "wired"
+                      ? "web.pairSiblingWired"
+                      : "web.pairSiblingWireless",
+                  )}`
+                : undefined
             }
-          >
-            {device.batteryPercent !== null
-              ? `%${device.batteryPercent}${device.isCharging ? " ⚡" : ""}`
-              : `${translate(locale, "web.chargingLabel")} ⚡`}
-          </StatusPill>
-        )}
+            onSelectMode={onSelectTransportMode}
+            onPairSibling={device.ungrantedSiblingMode ? onPairSibling : undefined}
+          />
 
-        {device.sleeping && (
-          <div className="flex items-center gap-1.5">
-            <StatusPill tone="warn">
-              {translate(locale, "web.sleepQueueBadge", { count: device.queuedCount })}
+          {device.firmware && (
+            <span className="hidden md:inline font-mono text-xs tabular-nums text-muted">
+              FW {device.firmware}
+            </span>
+          )}
+
+          {(device.batteryPercent !== null || device.isCharging) && (
+            <StatusPill
+              tone={
+                device.batteryPercent !== null && device.batteryPercent < 15 && !device.isCharging
+                  ? "danger"
+                  : "ok"
+              }
+            >
+              {device.batteryPercent !== null
+                ? `%${device.batteryPercent}${device.isCharging ? " ⚡" : ""}`
+                : `${translate(locale, "web.chargingLabel")} ⚡`}
             </StatusPill>
-            {device.queuedCount > 0 && (
-              <Button size="sm" variant="secondary" onPress={onFlushQueue}>
-                {translate(locale, "web.flushQueue")}
-              </Button>
-            )}
-          </div>
-        )}
-      </div>
+          )}
 
-      <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="outline" onPress={onOpenDrawer}>
-          {translate(locale, "web.drawerToggle")}
-        </Button>
-        <ThemeAndLocaleToolbar
-          locale={locale}
-          theme={theme}
-          accent={accent}
-          onLocaleChange={onLocaleChange}
-          onThemeChange={onThemeChange}
-          onAccentChange={onAccentChange}
-        />
-      </div>
-    </>
+          {device.sleeping && (
+            <div className="flex items-center gap-1.5">
+              <StatusPill tone="warn">
+                {translate(locale, "web.sleepQueueBadge", { count: device.queuedCount })}
+              </StatusPill>
+              {device.queuedCount > 0 && (
+                <Button size="sm" variant="secondary" onPress={onFlushQueue}>
+                  {translate(locale, "web.flushQueue")}
+                </Button>
+              )}
+            </div>
+          )}
+        </>
+      )}
+
+      <Button size="sm" variant="outline" onPress={onOpenDrawer}>
+        {translate(locale, "web.drawerToggle")}
+      </Button>
+      <ThemeAndLocaleToolbar
+        locale={locale}
+        theme={theme}
+        accent={accent}
+        onLocaleChange={onLocaleChange}
+        onThemeChange={onThemeChange}
+        onAccentChange={onAccentChange}
+      />
+    </div>
   );
 
   return (
@@ -1747,7 +1739,7 @@ export function DeviceFocusLayout({
           onBackToDevices={() => onSelectNav?.("devices")}
         />
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-4 pb-16">
           {device.family === "keyboard-apex-pro-gen3" && (
             <RamDirtyBanner
               locale={locale}
@@ -1761,6 +1753,36 @@ export function DeviceFocusLayout({
             />
           )}
           {children}
+
+          <div className="webgg-floating-dock">
+            <div className="webgg-liquid-chrome px-4 py-2 flex flex-wrap items-center justify-center gap-3 text-xs">
+              <span className="font-mono text-muted">Slot {activeSlot}</span>
+              <span className="hidden sm:inline text-border">|</span>
+              <span className="inline-flex items-center gap-1.5 text-muted">
+                <span
+                  className={`h-2 w-2 rounded-full ${dirtyRam ? "bg-warning" : "bg-success"}`}
+                  aria-hidden="true"
+                />
+                <span>
+                  {locale === "tr"
+                    ? dirtyRam
+                      ? "Canlı Önizleme: Değişiklik Var"
+                      : "Canlı Önizleme: Açık"
+                    : dirtyRam
+                      ? "Live Preview: Unsaved RAM"
+                      : "Live Preview: On"}
+                </span>
+              </span>
+              {onUndo && (
+                <Button size="sm" variant="secondary" isDisabled={!canUndo} onPress={onUndo}>
+                  {locale === "tr" ? "Geri Al" : "Undo"}
+                </Button>
+              )}
+              <Button size="sm" variant="primary" onPress={onCommitFlash}>
+                {locale === "tr" ? "Kaydet" : "Save"}
+              </Button>
+            </div>
+          </div>
         </div>
       )}
     </CockpitShell>

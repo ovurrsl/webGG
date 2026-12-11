@@ -623,7 +623,7 @@ export function TransportSwitchPill({
 }
 
 const ACCENT_LIST: readonly { readonly id: WebGGAccent; readonly label: string }[] = [
-  { id: "violet", label: "İndigo" },
+  { id: "violet", label: "Engine Turuncu" },
   { id: "amber", label: "Amber" },
   { id: "cyan", label: "Cyan" },
   { id: "emerald", label: "Fosfor" },
@@ -686,7 +686,7 @@ export function ThemeAndLocaleToolbar({
       </fieldset>
 
       <Select
-        className="w-28"
+        className="w-36"
         aria-label={translate(locale, "web.accentLabel")}
         value={accent}
         variant="secondary"

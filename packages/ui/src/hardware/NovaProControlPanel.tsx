@@ -263,7 +263,7 @@ export function NovaProControlPanel({
                 <p className="text-xs text-muted truncate">
                   {`${locale === "tr" ? "Ses Tekerleği" : "Wheel Volume"}: ${
                     status.wheelVolumeByte ?? "—"
-                  } · Gain: ${status.gainMode.toUpperCase()}`}
+                  } · Gain: ${status.gainMode.toLocaleUpperCase("en-US")}`}
                 </p>
               </div>
             </div>
@@ -378,10 +378,9 @@ export function NovaProControlPanel({
                         key={gm}
                         size="sm"
                         variant={status.gainMode === gm ? "primary" : "secondary"}
-                        className="uppercase"
                         onPress={() => onSetGainMode(gm)}
                       >
-                        {gm}
+                        {gm.toLocaleUpperCase("en-US")}
                       </Button>
                     ))}
                   </div>
@@ -458,7 +457,7 @@ export function NovaProControlPanel({
                 data-active={focusZone === "anc" ? "true" : "false"}
                 onClick={() => setFocusZone("anc")}
               >
-                ANC · {status.ancMode.toUpperCase()}
+                ANC · {status.ancMode.toLocaleUpperCase("en-US")}
               </button>
               <button
                 type="button"
@@ -522,7 +521,7 @@ export function NovaProControlPanel({
               />
 
               <Card.Content className="pt-3">
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center text-xs">
+                <div className="grid grid-cols-2 gap-2 text-center text-xs">
                   {EQ_LABELS.map((freq, idx) => {
                     const db = status.eqBandsDb[idx] ?? 0;
                     return (
@@ -982,7 +981,8 @@ export function NovaProControlPanel({
                     <div className="flex justify-between text-[10px] text-[#38bdf8] pt-1 border-t border-white/10">
                       <span>VOL {status.wheelVolumeByte ?? 0}</span>
                       <span>
-                        {status.ancMode.toUpperCase()} · {effectiveBtStartup ? "BT ON" : "2.4G"}
+                        {status.ancMode.toLocaleUpperCase("en-US")} ·{" "}
+                        {effectiveBtStartup ? "BT ON" : "2.4G"}
                       </span>
                     </div>
                   )}
@@ -1103,7 +1103,7 @@ export function NovaProControlPanel({
                       renderTelemetryOledWidget128x64({
                         title: "ARCTIS NOVA",
                         primaryMetric: `VOL ${status.wheelVolumeByte ?? 0}`,
-                        secondaryMetric: `ANC ${status.ancMode.toUpperCase()}`,
+                        secondaryMetric: `ANC ${status.ancMode.toLocaleUpperCase("en-US")}`,
                       }),
                     )
                   }

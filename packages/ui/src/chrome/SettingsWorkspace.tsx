@@ -116,7 +116,7 @@ const ACCENT_OPTIONS: readonly {
   readonly labelTr: string;
   readonly labelEn: string;
 }[] = [
-  { id: "violet", labelTr: "Sistem Mavisi", labelEn: "System Blue" },
+  { id: "violet", labelTr: "Engine Turuncu", labelEn: "Engine Orange" },
   { id: "amber", labelTr: "Amber", labelEn: "Amber" },
   { id: "cyan", labelTr: "Camgöbeği", labelEn: "Cyan" },
   { id: "emerald", labelTr: "Zümrüt", labelEn: "Emerald" },
