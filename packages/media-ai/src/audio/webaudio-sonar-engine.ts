@@ -85,8 +85,16 @@ export class WebAudioSonarEngine {
     }
     const audioOnlyStream = new MediaStream(audioTracks);
     const label = audioTracks[0]?.label || "System / Tab Audio";
-    await this.start(audioOnlyStream, config);
     this.ownedCaptureStream = audioOnlyStream;
+    try {
+      await this.start(audioOnlyStream, config);
+    } catch (err) {
+      for (const track of audioOnlyStream.getTracks()) {
+        track.stop();
+      }
+      this.ownedCaptureStream = null;
+      throw err;
+    }
     this.activeSourceLabel = label;
     const primaryTrack = audioTracks[0];
     if (primaryTrack) {
