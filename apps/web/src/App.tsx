@@ -8,27 +8,45 @@ import { DEFAULT_SENSEI_RIVAL_SETTINGS, ISO_UK_TKL_88_KEYS } from "@webgg/driver
 import { DUALSENSE_EDGE_PRODUCT_ID, isWebHidSupported } from "@webgg/transport";
 import {
   Alert,
-  ApexAnalogAndOledPanel,
-  Arena9ControlPanel,
   AuditDiffUndoDrawer,
   BentoOverviewGrid,
   Button,
   Card,
   type CockpitNavSection,
   DeviceFocusLayout,
-  DualSenseControlPanel,
-  DualSenseOverlayView,
   GlassBandHeader,
-  MouseControlPanel,
-  NovaProControlPanel,
   OnboardingHero,
-  QckPrismControlPanel,
-  SenseiRivalProControlPanel,
   StatusPill,
   UnsupportedBrowserView,
   WebGGStage,
 } from "@webgg/ui/shell";
-import { useEffect, useState } from "react";
+import { lazy, useEffect, useState } from "react";
+
+const ApexAnalogAndOledPanel = lazy(() =>
+  import("@webgg/ui/shell").then((m) => ({ default: m.ApexAnalogAndOledPanel })),
+);
+const Arena9ControlPanel = lazy(() =>
+  import("@webgg/ui/shell").then((m) => ({ default: m.Arena9ControlPanel })),
+);
+const DualSenseControlPanel = lazy(() =>
+  import("@webgg/ui/shell").then((m) => ({ default: m.DualSenseControlPanel })),
+);
+const DualSenseOverlayView = lazy(() =>
+  import("@webgg/ui/shell").then((m) => ({ default: m.DualSenseOverlayView })),
+);
+const MouseControlPanel = lazy(() =>
+  import("@webgg/ui/shell").then((m) => ({ default: m.MouseControlPanel })),
+);
+const NovaProControlPanel = lazy(() =>
+  import("@webgg/ui/shell").then((m) => ({ default: m.NovaProControlPanel })),
+);
+const QckPrismControlPanel = lazy(() =>
+  import("@webgg/ui/shell").then((m) => ({ default: m.QckPrismControlPanel })),
+);
+const SenseiRivalProControlPanel = lazy(() =>
+  import("@webgg/ui/shell").then((m) => ({ default: m.SenseiRivalProControlPanel })),
+);
+
 import { getDualSenseOverlayConfig } from "./preview/virtual-preview.js";
 import { useWebStore } from "./store/web-store.js";
 

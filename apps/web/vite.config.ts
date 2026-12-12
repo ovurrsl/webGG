@@ -61,4 +61,26 @@ export default defineConfig({
   worker: {
     format: "es",
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        manualChunks(id) {
+          if (
+            id.includes("node_modules/react/") ||
+            id.includes("node_modules/react-dom/") ||
+            id.includes("node_modules/react-aria-components/")
+          ) {
+            return "react-vendor";
+          }
+          if (id.includes("node_modules/lucide-react/")) {
+            return "icons-vendor";
+          }
+          if (id.includes("/packages/ui/src/hardware/")) {
+            return "ui-hardware";
+          }
+          return undefined;
+        },
+      },
+    },
+  },
 });
