@@ -337,7 +337,8 @@ export class GoogleDriveSyncProvider implements ISyncProvider {
     const params = new URLSearchParams({
       spaces: "appDataFolder",
       fields: "files(id,name,modifiedTime)",
-      pageSize: "5",
+      pageSize: "20",
+      orderBy: "modifiedTime desc",
       q,
     });
     const res = await this.authedFetch(`${GOOGLE_DRIVE_API_BASE}/files?${params.toString()}`);
@@ -345,9 +346,12 @@ export class GoogleDriveSyncProvider implements ISyncProvider {
       throw new Error(`Google Drive appDataFolder lookup failed (HTTP ${res.status}).`);
     }
     const body = (await res.json()) as {
-      readonly files?: readonly { readonly id?: string }[];
+      readonly files?: readonly { readonly id?: string; readonly modifiedTime?: string }[];
     };
-    const foundId = body.files?.[0]?.id ?? null;
+    const files = [...(body.files ?? [])].sort((a, b) =>
+      (b.modifiedTime ?? "").localeCompare(a.modifiedTime ?? ""),
+    );
+    const foundId = files[0]?.id ?? null;
     this.cachedAppDataFileId = foundId;
     return foundId;
   }
@@ -402,9 +406,10 @@ export class GoogleDriveSyncProvider implements ISyncProvider {
         throw new Error(`Google Drive appDataFolder create failed (HTTP ${createRes.status}).`);
       }
       const created = (await createRes.json()) as { readonly id?: string };
-      if (created.id) {
-        this.cachedAppDataFileId = created.id;
+      if (!created.id) {
+        throw new Error("Google Drive did not return an appDataFolder file id.");
       }
+      this.cachedAppDataFileId = created.id;
     }
 
     this.lastSyncedAt = snapshot.exportedAtUtc;
