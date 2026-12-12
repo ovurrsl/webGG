@@ -1455,14 +1455,14 @@ export const useWebStore = create<WebAppState>((set, get) => {
     }
 
     if (family === "keyboard-apex-pro-gen3" && driver instanceof ApexProGen3Driver) {
-      rt.battery = await driver.readConnectionAndBattery().catch(() => null);
+      rt.battery = await driver.readConnectionAndBattery().catch(() => rt.battery);
     } else if (
       (family === "mouse-aerox3-gen2" || family === "mouse-aerox5-wireless") &&
       (driver instanceof Aerox3Gen2Driver || driver instanceof Aerox5Driver)
     ) {
-      rt.battery = await driver.readBattery().catch(() => null);
+      rt.battery = await driver.readBattery().catch(() => rt.battery);
     } else if (isSenseiRivalProFamily(family) && driver instanceof SenseiRivalProDriver) {
-      rt.battery = await driver.readBattery().catch(() => null);
+      rt.battery = await driver.readBattery().catch(() => rt.battery);
     } else if (family === "headset-nova-pro" && driver instanceof NovaProDriver) {
       const hw = await driver.readStatus().catch(() => null);
       if (hw) {
@@ -1502,7 +1502,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
     }
 
     if (family === "keyboard-apex-pro-gen3" && driver instanceof ApexProGen3Driver) {
-      rt.battery = await driver.readConnectionAndBattery().catch(() => null);
+      rt.battery = await driver.readConnectionAndBattery().catch(() => rt.battery);
       if (
         rt.battery?.connectionState !== "connected_sleeping" &&
         (!rt.dirtyRam || !rt.workingBlob)
@@ -1551,7 +1551,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
           rt.mouseShadow = seeded;
         }
       }
-      rt.battery = await driver.readBattery().catch(() => null);
+      rt.battery = await driver.readBattery().catch(() => rt.battery);
       const isSleeping = rt.battery?.connectionState === "connected_sleeping";
 
       if (!isSleeping) {
