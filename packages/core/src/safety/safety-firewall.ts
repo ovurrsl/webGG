@@ -266,6 +266,11 @@ export class SafetyFirewall {
       case "controller-dualsense":
         this.checkDualSense(ctx);
         return;
+      default:
+        throw new SafetyViolationError(
+          "OPCODE_NOT_ALLOWLISTED",
+          `No SafetyFirewall allowlist is registered for family "${match.entry.family}".`,
+        );
     }
   }
 
