@@ -1,11 +1,14 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import {
+  createDefaultDualSenseEdgeStick,
+  createNewDualSenseEdgeProfile,
   DEFAULT_DUALSENSE_OUTPUT_STATE,
   type DualSenseDeviceIdentity,
+  type DualSenseEdgeProfile,
   type DualSenseInputTelemetry,
 } from "@webgg/drivers";
 import axe from "axe-core";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DualSenseControlPanel, DualSenseGyroAimArena, DualSenseOverlayView } from "../index.js";
 
 async function expectZeroAxeViolations(container: HTMLElement): Promise<void> {
@@ -98,6 +101,9 @@ const SAMPLE_IDENTITY: DualSenseDeviceIdentity = {
 };
 
 describe("DualSenseControlPanel pure Tailwind + Headless ARIA compliance", () => {
+  afterEach(() => {
+    cleanup();
+  });
   it("renders all 5 tabs with keyboard nav, IMU horizon, 4-slot BT table, circularity plot, mic test, and zero axe violations", async () => {
     const onUpdateOutput = vi.fn();
     const onPulseRumble = vi.fn();
@@ -341,5 +347,94 @@ describe("DualSenseControlPanel pure Tailwind + Headless ARIA compliance", () =>
     );
     fireEvent.click(aimRender.getByRole("button", { name: "Fire at Target" }));
     await expectZeroAxeViolations(aimRender.container);
+  });
+
+  it("renders DualSense Edge 4 onboard profile slots in Tab 5 with read-only FN+Triangle guard, save, 2-step clear, and zero axe violations", async () => {
+    const onRefreshEdgeProfiles = vi.fn();
+    const onSaveEdgeProfile = vi.fn().mockResolvedValue(undefined);
+    const onClearEdgeProfile = vi.fn().mockResolvedValue(undefined);
+
+    const sampleEdgeProfiles: readonly DualSenseEdgeProfile[] = [
+      createNewDualSenseEdgeProfile("Default", 0x63, false),
+      {
+        ...createNewDualSenseEdgeProfile("FPS Competitive", 0x60, false),
+        leftJoystick: createDefaultDualSenseEdgeStick(1, 7, 5),
+        rightJoystick: createDefaultDualSenseEdgeStick(2, 3, 0),
+        leftTrigger: { min: 5, max: 100 },
+        rightTrigger: { min: 5, max: 100 },
+      },
+      createNewDualSenseEdgeProfile("Precision Aim", 0x61, false),
+      createNewDualSenseEdgeProfile("", 0x62, true),
+    ];
+
+    const { container } = render(
+      <DualSenseControlPanel
+        locale="en"
+        transportMode="usb"
+        isEdge={true}
+        productId={0x0df2}
+        telemetry={SAMPLE_TELEMETRY}
+        identity={SAMPLE_IDENTITY}
+        outputState={DEFAULT_DUALSENSE_OUTPUT_STATE}
+        audioStatus={{
+          supported: true,
+          sinkSelectionSupported: true,
+          micSupported: true,
+          micActive: false,
+          audioToHapticsSupported: true,
+          audioToHapticsActive: false,
+          micRecording: false,
+          micPlaying: false,
+          activeSinkLabel: "DualSense Edge Audio",
+          reason: null,
+        }}
+        nvsUnlocked={false}
+        edgeProfiles={sampleEdgeProfiles}
+        onRefreshEdgeProfiles={onRefreshEdgeProfiles}
+        onSaveEdgeProfile={onSaveEdgeProfile}
+        onClearEdgeProfile={onClearEdgeProfile}
+        onUpdateOutput={vi.fn()}
+        onPulseRumble={vi.fn()}
+        onSelectAudioSink={vi.fn()}
+        onPulseVoiceCoil={vi.fn()}
+        onPlaySpeakerChime={vi.fn()}
+        onRefreshIdentity={vi.fn()}
+        onToggleNvsUnlock={vi.fn()}
+        onRunCalibration={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+
+    // Open Tab 5 (System & NVS Calibration) where DualSenseEdgeProfilesCard lives
+    fireEvent.click(screen.getByRole("tab", { name: "System & NVS Calibration" }));
+    expect(screen.getByTestId("dualsense-edge-profiles-card")).toBeTruthy();
+
+    // Default selected editable slot is FN + Square (0x60)
+    const nameInput = screen.getByLabelText(
+      "Profile Name (UTF-16LE, max 40 chars)",
+    ) as HTMLInputElement;
+    expect(nameInput.value).toBe("FPS Competitive");
+    fireEvent.change(nameInput, { target: { value: "Tournament FPS" } });
+
+    // Trigger refresh & write
+    fireEvent.click(screen.getByRole("button", { name: /Read Slots/i }));
+    expect(onRefreshEdgeProfiles).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /Write to Edge Flash \(0x60\)/i }));
+    expect(onSaveEdgeProfile).toHaveBeenCalledWith(
+      0x60,
+      expect.objectContaining({ label: "Tournament FPS", empty: false }),
+    );
+
+    // 2-step Confirm Clear (0x68)
+    fireEvent.click(screen.getByRole("button", { name: /Clear Slot \(0x68\)/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Confirm Clear Slot \(0x68\)/i }));
+    expect(onClearEdgeProfile).toHaveBeenCalledWith(0x60);
+
+    // Switch to read-only FN + Triangle (0x63) — Save/Clear buttons hidden and input disabled
+    fireEvent.click(screen.getByRole("button", { name: /FN \+ △/i }));
+    expect(nameInput.disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: /Write to Edge Flash/i })).toBeNull();
+
+    await expectZeroAxeViolations(container);
   });
 });

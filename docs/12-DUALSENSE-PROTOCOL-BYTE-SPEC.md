@@ -173,3 +173,22 @@ Hesaplama tamponu: `[seedByte, reportId, ...payloadWithoutTrailing4CrcBytes]`
 - **`0xF0`, `0xF1`, `0xF2`, `0xF4`, `0xF5`, `0xE0`, `0xA0`:** Firmware güncelleme / DFU / bootloader raporları — **`SafetyFirewall` tarafından koșulsuz engellenir**.
 - **`0x80 [1, 1]`:** Fabrika sıfırlama / sert reset — **engellenir**.
 - **Bluetooth üzerinden `0x80`..`0x83` NVS yazımları:** Yalnızca USB üzerinden izin verilir.
+
+---
+
+## 6. DualSense Edge (`PID 0x0DF2`) 4 Yerleşik Profil Slotu (`0x60..0x7B` & `0x68`)
+
+DualSense Edge (`054C:0DF2`), 1 salt-okunur fabrika varsayılanı (`FN + △`) ve 3 özelleştirilebilir kullanıcı slotu (`FN + □`, `FN + ✕`, `FN + ○`) barındırır. Tüm profil okuma/yazma işlemleri **yalnızca kablolu USB** üzerinden 64 B (`1 B Report ID + 63 B WebHID payload`) Feature raporlarıyla yürütülür:
+
+| Slot | Kısayol | Okuma (3 × 64 B Wire) | Yazma (`ReportID`) | Temizle (`0x68`, `payload[0]`) | `SafetyFirewall` Politikası |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **`triangle`** | `FN + △` | `0x70`, `0x71`, `0x72` | `0x63` | — | **Salt-Okunur (`FORBIDDEN_OPCODE` yazma engeli)** |
+| **`square`** | `FN + □` | `0x73`, `0x74`, `0x75` | `0x60` (3 parça: `0, 1, 2`) | `2` | Yalnızca `0x0DF2` + USB + `0xA3` CRC-32 doğrulamalı |
+| **`cross`** | `FN + ✕` | `0x76`, `0x77`, `0x78` | `0x61` (3 parça: `0, 1, 2`) | `3` | Yalnızca `0x0DF2` + USB + `0xA3` CRC-32 doğrulamalı |
+| **`circle`** | `FN + ○` | `0x79`, `0x7A`, `0x7B` | `0x62` (3 parça: `0, 1, 2`) | `4` | Yalnızca `0x0DF2` + USB + `0xA3` CRC-32 doğrulamalı |
+
+### 6.1 3-Parçalı İkili Profil Yerleşimi (Wire 0..63 İndeksleri)
+- **Part 0:** `wire[1] = 0` (`16` = boş slot), `wire[2] = 1`, `wire[6..59]` = UTF-16LE profil adı (ilk 27 karakter), `wire[60..63]` = Rapor CRC-32.
+- **Part 1:** `wire[1] = 1`, `wire[2..27]` = UTF-16LE profil adı devamı (13 karakter, toplam 40), `wire[28..43]` = 16 B profil ID, `wire[44]` = Sol çubuk modifier, `wire[47..52]` = Sol çubuk 6 B eğri, `wire[53]` = Sağ çubuk modifier, `wire[56..59]` = Sağ çubuk eğri `[0..3]`, `wire[60..63]` = Rapor CRC-32.
+- **Part 2:** `wire[1] = 2`, `wire[2..3]` = Sağ çubuk eğri `[4..5]`, `wire[4..5]` = L2 min/max, `wire[6..7]` = R2 min/max, `wire[10..25]` = 16 fiziksel tuş haritası (`14 = Sol Pedal`, `15 = Sağ Pedal`), `wire[30]` / `wire[32]` = Sol/Sağ eğri tipi (`0..5`: Default/Quick/Precise/Steady/Digital/Dynamic), `wire[34..39]` = 48-bit LE kayıt zaman damgası (ms), `wire[56..59]` = **170 B Profil CRC-32** (`part0[2..59] || part1[2..59] || part2[2..55]`), `wire[60..63]` = **Rapor CRC-32** (`CRC32([0xA3, ...wire64WithTrailing4Zeroed])`).
+- **JSON Uyumluluğu:** `edge-config.com` dışa/içe aktarma şeması ile %100 uyumludur (`exportDualSenseEdgeProfileJson` / `parseDualSenseEdgeProfileJson`).

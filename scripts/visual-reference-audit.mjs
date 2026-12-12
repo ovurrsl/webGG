@@ -72,7 +72,7 @@ async function ensurePreviewServer(targetUrl) {
   }
 
   const child = spawn(
-    `pnpm --filter @webgg/web preview -- --port ${port} --host ${host} --strictPort`,
+    `pnpm --filter @webgg/web preview --port ${port} --host ${host} --strictPort`,
     {
       shell: true,
       stdio: "ignore",
@@ -441,8 +441,8 @@ async function main() {
       await page.getByRole("button", { name: labelPattern }).first().click();
     };
 
-    // 1.1 Donanım Dark & Light (wait for full 7-device virtual preview seed)
-    await page.getByText(/7 mantıksal cihaz bağlı/i).waitFor({ timeout: 5000 });
+    // 1.1 Donanım Dark & Light (wait for full 9-device virtual preview seed)
+    await page.getByText(/9 mantıksal cihaz bağlı/i).waitFor({ timeout: 5000 });
     await page.waitForTimeout(250);
     await captureAndVerifyView({
       page,

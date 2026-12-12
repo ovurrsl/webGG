@@ -271,4 +271,178 @@ describe("DualSense core catalog, CRC-32, firewall, and channel gate", () => {
     demuxer.dispose();
     await usb.close();
   });
+
+  it("enforces DualSense Edge 0x60..0x63 & 0x68 onboard profile safety boundaries", () => {
+    const fw = new SafetyFirewall();
+
+    const makeValidEdgePart = (reportId: 0x60 | 0x61 | 0x62, partIdx: 0 | 1 | 2): Uint8Array => {
+      const wire = new Uint8Array(64);
+      wire[0] = reportId;
+      wire[1] = partIdx;
+      wire[2] = partIdx === 0 ? 1 : 0x42;
+      const crc = computeSeededCrc32Ieee([0xa3], wire);
+      new DataView(wire.buffer).setUint32(60, crc, true);
+      return wire.slice(1); // 63-byte WebHID payload
+    };
+
+    // 1. Factory Default slot 0x63 (FN + Triangle) is permanently blocked
+    const fakeDefault = new Uint8Array(63);
+    expect(() =>
+      fw.assertAllowed({
+        vendorId: SONY_VENDOR_ID,
+        productId: DUALSENSE_EDGE_PRODUCT_ID,
+        connectionMode: "wired",
+        reportId: 0x63,
+        reportType: "feature",
+        payload: fakeDefault,
+      }),
+    ).toThrowError(SafetyViolationError);
+
+    // 2. Valid 0x60/0x61/0x62 parts with verified 0xA3 CRC-32 allowed on Edge USB
+    for (const reportId of [0x60, 0x61, 0x62] as const) {
+      for (const partIdx of [0, 1, 2] as const) {
+        expect(() =>
+          fw.assertAllowed({
+            vendorId: SONY_VENDOR_ID,
+            productId: DUALSENSE_EDGE_PRODUCT_ID,
+            connectionMode: "wired",
+            reportId,
+            reportType: "feature",
+            payload: makeValidEdgePart(reportId, partIdx),
+          }),
+        ).not.toThrow();
+      }
+    }
+
+    // 3. Corrupted CRC-32 rejected
+    const badCrc = makeValidEdgePart(0x60, 0);
+    badCrc[59] = (badCrc[59] ?? 0) ^ 0xff;
+    expect(() =>
+      fw.assertAllowed({
+        vendorId: SONY_VENDOR_ID,
+        productId: DUALSENSE_EDGE_PRODUCT_ID,
+        connectionMode: "wired",
+        reportId: 0x60,
+        reportType: "feature",
+        payload: badCrc,
+      }),
+    ).toThrowError(/CRC-32 mismatch/i);
+
+    // 4. Non-Edge DualSense (0x0CE6) rejected
+    expect(() =>
+      fw.assertAllowed({
+        vendorId: SONY_VENDOR_ID,
+        productId: DUALSENSE_PRODUCT_ID,
+        connectionMode: "wired",
+        reportId: 0x60,
+        reportType: "feature",
+        payload: makeValidEdgePart(0x60, 0),
+      }),
+    ).toThrowError(/0x0DF2/i);
+
+    // 5. Bluetooth rejected even on Edge
+    expect(() =>
+      fw.assertAllowed({
+        vendorId: SONY_VENDOR_ID,
+        productId: DUALSENSE_EDGE_PRODUCT_ID,
+        connectionMode: "wireless",
+        reportId: 0x61,
+        reportType: "feature",
+        payload: makeValidEdgePart(0x61, 0),
+      }),
+    ).toThrowError(/USB-only/i);
+
+    // 6. Invalid partIdx (> 2) and wrong length rejected
+    const badPartIdx = new Uint8Array(63);
+    badPartIdx[0] = 3;
+    expect(() =>
+      fw.assertAllowed({
+        vendorId: SONY_VENDOR_ID,
+        productId: DUALSENSE_EDGE_PRODUCT_ID,
+        connectionMode: "wired",
+        reportId: 0x62,
+        reportType: "feature",
+        payload: badPartIdx,
+      }),
+    ).toThrowError(/part index/i);
+
+    expect(() =>
+      fw.assertAllowed({
+        vendorId: SONY_VENDOR_ID,
+        productId: DUALSENSE_EDGE_PRODUCT_ID,
+        connectionMode: "wired",
+        reportId: 0x62,
+        reportType: "feature",
+        payload: new Uint8Array(62),
+      }),
+    ).toThrowError(/63 bytes/i);
+
+    // 7. Clear 0x68 allowed strictly for custom slots 2/3/4 on Edge USB with zero padding
+    for (const clearCode of [2, 3, 4] as const) {
+      const clearPayload = new Uint8Array(63);
+      clearPayload[0] = clearCode;
+      expect(() =>
+        fw.assertAllowed({
+          vendorId: SONY_VENDOR_ID,
+          productId: DUALSENSE_EDGE_PRODUCT_ID,
+          connectionMode: "wired",
+          reportId: 0x68,
+          reportType: "feature",
+          payload: clearPayload,
+        }),
+      ).not.toThrow();
+    }
+
+    // Reject clearCode = 1 (Factory Default) and non-zero padding and Bluetooth and non-Edge
+    const clearDefault = new Uint8Array(63);
+    clearDefault[0] = 1;
+    expect(() =>
+      fw.assertAllowed({
+        vendorId: SONY_VENDOR_ID,
+        productId: DUALSENSE_EDGE_PRODUCT_ID,
+        connectionMode: "wired",
+        reportId: 0x68,
+        reportType: "feature",
+        payload: clearDefault,
+      }),
+    ).toThrowError(/custom slots/i);
+
+    const dirtyClear = new Uint8Array(63);
+    dirtyClear[0] = 2;
+    dirtyClear[10] = 0x01;
+    expect(() =>
+      fw.assertAllowed({
+        vendorId: SONY_VENDOR_ID,
+        productId: DUALSENSE_EDGE_PRODUCT_ID,
+        connectionMode: "wired",
+        reportId: 0x68,
+        reportType: "feature",
+        payload: dirtyClear,
+      }),
+    ).toThrowError(/must be zero/i);
+
+    const validClear = new Uint8Array(63);
+    validClear[0] = 2;
+    expect(() =>
+      fw.assertAllowed({
+        vendorId: SONY_VENDOR_ID,
+        productId: DUALSENSE_EDGE_PRODUCT_ID,
+        connectionMode: "wireless",
+        reportId: 0x68,
+        reportType: "feature",
+        payload: validClear,
+      }),
+    ).toThrowError(/USB-only/i);
+
+    expect(() =>
+      fw.assertAllowed({
+        vendorId: SONY_VENDOR_ID,
+        productId: DUALSENSE_PRODUCT_ID,
+        connectionMode: "wired",
+        reportId: 0x68,
+        reportType: "feature",
+        payload: validClear,
+      }),
+    ).toThrowError(/0x0DF2/i);
+  });
 });

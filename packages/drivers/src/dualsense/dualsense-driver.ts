@@ -2,6 +2,14 @@ import type { DeviceShadowStateRecord, DualSensePersistedSettings } from "@webgg
 import { DUALSENSE_EDGE_PRODUCT_ID, detectDualSenseTransportFromSummary } from "@webgg/transport";
 import type { ControllerDriverCapabilities, DriverContext } from "../capabilities.js";
 import {
+  DUALSENSE_EDGE_SLOTS,
+  type DualSenseEdgeProfile,
+  type DualSenseEdgeWritableSelector,
+  encodeDualSenseEdgeClear0x68,
+  encodeDualSenseEdgeProfileParts,
+  parseDualSenseEdgeSlot,
+} from "./dualsense-edge-profiles.js";
+import {
   DEFAULT_DUALSENSE_OUTPUT_STATE,
   type DualSenseBluetoothAddress,
   type DualSenseCalibrationData,
@@ -347,6 +355,176 @@ export class DualSenseDriver implements ControllerDriverCapabilities {
             .catch(() => undefined);
         }
       }
+    });
+  }
+
+  /**
+   * Reads all 4 DualSense Edge (0x0DF2) onboard profile slots (0x70..0x7B, USB-only).
+   */
+  async readEdgeProfiles(): Promise<readonly DualSenseEdgeProfile[]> {
+    if (!this.isEdgeController()) {
+      throw new Error("Onboard 0x70..0x7B profile slots require DualSense Edge (PID 0x0DF2).");
+    }
+    if (this.getTransportMode() !== "usb") {
+      throw new Error("DualSense Edge onboard profile reads require a wired USB connection.");
+    }
+    return this.ctx.gate.runExclusive(async (session) => {
+      const profiles: DualSenseEdgeProfile[] = [];
+      for (const slot of DUALSENSE_EDGE_SLOTS) {
+        const p0 = await session.receiveFeature(slot.readBaseReportId);
+        const p1 = await session.receiveFeature(slot.readBaseReportId + 1);
+        const p2 = await session.receiveFeature(slot.readBaseReportId + 2);
+        profiles.push(parseDualSenseEdgeSlot([p0, p1, p2], slot.readBaseReportId));
+      }
+      return profiles;
+    });
+  }
+
+  /**
+   * Writes a custom DualSense Edge onboard profile to slot 0x60 (Square), 0x61 (Cross),
+   * or 0x62 (Circle) over USB. Automatically reads & backs up existing slot bytes to
+   * audit log, validates per-report 0xA3 CRC-32 via SafetyFirewall, and reads back to verify.
+   */
+  async writeEdgeProfile(
+    selector: DualSenseEdgeWritableSelector,
+    profile: DualSenseEdgeProfile,
+  ): Promise<{
+    readonly verifiedProfile: DualSenseEdgeProfile;
+    readonly profileCrcHex: string;
+    readonly backupBlobSize: number;
+  }> {
+    if (!this.isEdgeController()) {
+      throw new Error("DualSense Edge profile writes require PID 0x0DF2.");
+    }
+    if (this.getTransportMode() !== "usb") {
+      throw new Error("DualSense Edge profile writes are strictly USB-only.");
+    }
+    const slotMeta = DUALSENSE_EDGE_SLOTS.find((s) => s.selector === selector);
+    if (!slotMeta || slotMeta.readOnly) {
+      throw new Error(`Invalid or read-only DualSense Edge slot 0x${selector.toString(16)}.`);
+    }
+
+    return this.ctx.gate.runExclusive(async (session) => {
+      // 1. Read & backup current slot bytes before mutating onboard memory
+      const prev0 = await session.receiveFeature(slotMeta.readBaseReportId);
+      const prev1 = await session.receiveFeature(slotMeta.readBaseReportId + 1);
+      const prev2 = await session.receiveFeature(slotMeta.readBaseReportId + 2);
+      const backupBlob = new Uint8Array(prev0.byteLength + prev1.byteLength + prev2.byteLength);
+      backupBlob.set(prev0, 0);
+      backupBlob.set(prev1, prev0.byteLength);
+      backupBlob.set(prev2, prev0.byteLength + prev1.byteLength);
+
+      await this.ctx.localStore
+        .saveProfileBackup({
+          deviceFamily: this.family,
+          productId: this.getProductId(),
+          slot: slotMeta.clearCode ?? 0,
+          blob: backupBlob,
+          note: `Pre-write backup for DualSense Edge ${slotMeta.shortcut} (0x${selector.toString(16)})`,
+        })
+        .catch(() => undefined);
+
+      const prevParsed = parseDualSenseEdgeSlot([prev0, prev1, prev2], slotMeta.readBaseReportId);
+      const encoded = encodeDualSenseEdgeProfileParts(
+        {
+          ...profile,
+          empty: false,
+          profileButtonSelector: selector,
+          rawParts: profile.rawParts ?? prevParsed.rawParts,
+        },
+        selector,
+      );
+
+      // 2. Write 3 CRC-32 validated feature reports via ChannelGate + SafetyFirewall
+      for (const payload63 of encoded.webHidPayloads) {
+        await session.sendNoReply({
+          reportType: "feature",
+          reportId: selector,
+          payload: payload63,
+        });
+      }
+
+      // 3. Read back to verify onboard persistence
+      const rb0 = await session.receiveFeature(slotMeta.readBaseReportId);
+      const rb1 = await session.receiveFeature(slotMeta.readBaseReportId + 1);
+      const rb2 = await session.receiveFeature(slotMeta.readBaseReportId + 2);
+      const verifiedProfile = parseDualSenseEdgeSlot([rb0, rb1, rb2], slotMeta.readBaseReportId);
+      const profileCrcHex = `0x${encoded.profileCrc.toString(16).toUpperCase().padStart(8, "0")}`;
+
+      await this.ctx.localStore
+        .appendAuditEntry({
+          category: "hid_tx",
+          severity: "info",
+          deviceFamily: this.family,
+          productId: this.getProductId(),
+          summary: `DualSense Edge slot ${slotMeta.shortcut} (0x${selector.toString(16)}) written: "${verifiedProfile.label}" CRC=${profileCrcHex} (backup=${backupBlob.byteLength}B)`,
+        })
+        .catch(() => undefined);
+
+      return {
+        verifiedProfile,
+        profileCrcHex,
+        backupBlobSize: backupBlob.byteLength,
+      };
+    });
+  }
+
+  /**
+   * Clears a custom DualSense Edge profile slot via Feature 0x68 (USB-only, backed up).
+   */
+  async clearEdgeProfile(selector: DualSenseEdgeWritableSelector): Promise<DualSenseEdgeProfile> {
+    if (!this.isEdgeController()) {
+      throw new Error("DualSense Edge profile clear requires PID 0x0DF2.");
+    }
+    if (this.getTransportMode() !== "usb") {
+      throw new Error("DualSense Edge profile clear is strictly USB-only.");
+    }
+    const slotMeta = DUALSENSE_EDGE_SLOTS.find((s) => s.selector === selector);
+    if (!slotMeta || slotMeta.readOnly) {
+      throw new Error(`Cannot clear read-only DualSense Edge slot 0x${selector.toString(16)}.`);
+    }
+
+    return this.ctx.gate.runExclusive(async (session) => {
+      const prev0 = await session.receiveFeature(slotMeta.readBaseReportId);
+      const prev1 = await session.receiveFeature(slotMeta.readBaseReportId + 1);
+      const prev2 = await session.receiveFeature(slotMeta.readBaseReportId + 2);
+      const backupBlob = new Uint8Array(prev0.byteLength + prev1.byteLength + prev2.byteLength);
+      backupBlob.set(prev0, 0);
+      backupBlob.set(prev1, prev0.byteLength);
+      backupBlob.set(prev2, prev0.byteLength + prev1.byteLength);
+      await this.ctx.localStore
+        .saveProfileBackup({
+          deviceFamily: this.family,
+          productId: this.getProductId(),
+          slot: slotMeta.clearCode ?? 0,
+          blob: backupBlob,
+          note: `Pre-clear backup for DualSense Edge ${slotMeta.shortcut} (0x${selector.toString(16)})`,
+        })
+        .catch(() => undefined);
+
+      const payload63 = encodeDualSenseEdgeClear0x68(selector);
+      await session.sendNoReply({
+        reportType: "feature",
+        reportId: 0x68,
+        payload: payload63,
+      });
+
+      const rb0 = await session.receiveFeature(slotMeta.readBaseReportId);
+      const rb1 = await session.receiveFeature(slotMeta.readBaseReportId + 1);
+      const rb2 = await session.receiveFeature(slotMeta.readBaseReportId + 2);
+      const cleared = parseDualSenseEdgeSlot([rb0, rb1, rb2], slotMeta.readBaseReportId);
+
+      await this.ctx.localStore
+        .appendAuditEntry({
+          category: "hid_tx",
+          severity: "info",
+          deviceFamily: this.family,
+          productId: this.getProductId(),
+          summary: `DualSense Edge slot ${slotMeta.shortcut} cleared via 0x68 (empty=${String(cleared.empty)})`,
+        })
+        .catch(() => undefined);
+
+      return cleared;
     });
   }
 }

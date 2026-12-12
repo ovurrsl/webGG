@@ -489,9 +489,11 @@ export function SpatialHardwareStage({
 export type SpatialLeaderVariant =
   | "keyboard"
   | "mouse"
+  | "mouse8k"
   | "headset"
   | "speaker"
   | "mousepad"
+  | "controller"
   | "pairing"
   | "prismDesk"
   | "settingsCluster"
@@ -616,6 +618,24 @@ function getLeaderSegments(variant: SpatialLeaderVariant): readonly LeaderSegmen
         { id: "m2", d: "M 275 334 H 516 V 294", cx: 516, cy: 294 },
         { id: "m3", d: "M 925 176 H 696 V 218", cx: 696, cy: 218 },
         { id: "m4", d: "M 925 334 H 684 V 294", cx: 684, cy: 294 },
+      ];
+    case "mouse8k":
+      return [
+        { id: "m8k-left-click", d: "M 275 138 H 502 V 176 H 552", cx: 552, cy: 176 },
+        { id: "m8k-side", d: "M 275 260 H 484 V 248 H 532", cx: 532, cy: 248 },
+        { id: "m8k-sensor", d: "M 275 366 H 514 V 312 H 584", cx: 584, cy: 312 },
+        { id: "m8k-uwb", d: "M 925 148 H 706 V 192 H 644", cx: 644, cy: 192 },
+        { id: "m8k-scroll", d: "M 925 256 H 698 V 222 H 604", cx: 604, cy: 222 },
+        { id: "m8k-base", d: "M 925 362 H 712 V 326 H 652", cx: 652, cy: 326 },
+      ];
+    case "controller":
+      return [
+        { id: "ds-l2", d: "M 275 122 H 462 V 144 H 516", cx: 516, cy: 144 },
+        { id: "ds-lstick", d: "M 275 248 H 486 V 274 H 542", cx: 542, cy: 274 },
+        { id: "ds-dpad", d: "M 275 352 H 458 V 236 H 498", cx: 498, cy: 236 },
+        { id: "ds-r2", d: "M 925 122 H 738 V 144 H 684", cx: 684, cy: 144 },
+        { id: "ds-touchbar", d: "M 925 234 H 714 V 188 H 600", cx: 600, cy: 188 },
+        { id: "ds-rstick", d: "M 925 352 H 718 V 274 H 658", cx: 658, cy: 274 },
       ];
     default:
       return [

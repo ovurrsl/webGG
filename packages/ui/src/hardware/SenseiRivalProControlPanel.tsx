@@ -35,18 +35,19 @@ import {
   Gauge,
   Keyboard,
   MousePointerClick,
-  Save,
   ShieldCheck,
   SlidersHorizontal,
   Zap,
 } from "lucide-react";
 import { useState } from "react";
 import {
+  BottomActionCapsule,
   DeviceProductImage,
   GlassBandHeader,
-  HardwareHeroBanner,
   HeroSlider,
   HeroSwitch,
+  SecondaryContextCapsule,
+  SpatialHardwareStage,
   SpatialLeaderOverlay,
   StatusPill,
   StudioTabBar,
@@ -355,56 +356,119 @@ export function SenseiRivalProControlPanel({
   };
 
   const chargerPercent = battery?.chargerBatteryPercent ?? null;
+  const baseImagePath =
+    identity.colorCode === 1
+      ? "/assets/devices/base-station-dongle-white.webp"
+      : "/assets/devices/base-station-dongle-black.webp";
 
-  return (
-    <div className="space-y-4" data-testid={`sensei-rival-studio-${family}`}>
-      <HardwareHeroBanner
+  const macroMouseCenterStage = (
+    <div className="relative flex flex-col items-center justify-center w-full min-h-[360px] lg:min-h-[430px] select-none">
+      <DeviceProductImage
         family={family}
         category="mouse"
         imagePath={identity.imagePath}
-        displayName={`${identity.modelName} · ${isTr ? (identity.colorCode === 1 ? "Beyaz" : "Siyah") : identity.colorName}`}
-        subtitle={
-          isTr
-            ? `TrueMove Pro+ 65K · UWB 8000 Hz · Alıcı FW ${endpointFirmware ?? "—"} · Fare FW ${mouseFirmware ?? "—"}${mouseSerial ? ` · SN ${mouseSerial}` : ""}`
-            : `TrueMove Pro+ 65K · UWB 8000 Hz · Receiver FW ${endpointFirmware ?? "—"} · Mouse FW ${mouseFirmware ?? "—"}${mouseSerial ? ` · SN ${mouseSerial}` : ""}`
+        displayName={identity.modelName}
+        sizeClass="h-72 sm:h-80 lg:h-[360px] w-full max-w-[420px] drop-shadow-[0_26px_44px_rgba(0,0,0,0.75)]"
+        variant="floating"
+      />
+      <div className="mt-2 inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-white/12 bg-[#0E121A]/80 backdrop-blur-md px-3.5 py-1 text-[11px] font-mono tabular-nums text-foreground/90">
+        <span>
+          S{safeDpiIdx + 1} · {currentStage.x}
+          {currentStage.x !== currentStage.y ? `/${currentStage.y}` : ""} CPI
+        </span>
+        <span className="text-muted">•</span>
+        <span className="text-[#6C63FF] font-semibold">
+          {currentPerf.pollingHz}/{currentPerf.reportHz} Hz UWB
+        </span>
+        <span className="text-muted">•</span>
+        <span>
+          LOD {(currentStage.lodTenthsMm / 10).toFixed(1)} / LAD{" "}
+          {(currentStage.ladTenthsMm / 10).toFixed(1)} mm
+        </span>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="space-y-3 pb-16" data-testid={`sensei-rival-studio-${family}`}>
+      {/* Spatial HUD Top Tab Row + Compact Telemetry Pills */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <StudioTabBar
+          ariaLabel={
+            isTr ? "Sensei ve Rival Pro 8K Stüdyo Sekmeleri" : "Sensei & Rival Pro 8K Studio Tabs"
+          }
+          tabs={tabs}
+          activeTab={activeTab}
+          onChange={setActiveTab}
+        />
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <StatusPill tone="ok">{translate(locale, "web.srAntiBrickBadge")}</StatusPill>
+          {battery?.connectionState === "connected_sleeping" ? (
+            <StatusPill tone="warn">
+              {isTr ? "Kablosuz Uyku Modu (0xBC=0)" : "Wireless Sleep (0xBC=0)"}
+            </StatusPill>
+          ) : (
+            <StatusPill tone="ok">
+              {isTr ? "Fare Pili" : "Mouse"}:{" "}
+              {battery?.percent !== null && battery?.percent !== undefined
+                ? `%${battery.percent}`
+                : "—"}
+              {battery?.isCharging ? (isTr ? " ⚡ Şarj" : " ⚡ Chg") : ""}
+            </StatusPill>
+          )}
+          {supportsChargerBattery && (
+            <StatusPill tone="local">
+              {isTr ? "Baz İstasyonu Yedek Pil" : "Base Spare Battery"}:{" "}
+              {chargerPercent !== null ? `%${chargerPercent}` : "—"}
+            </StatusPill>
+          )}
+          {currentPerf.pollingHz === 8000 && (
+            <StatusPill tone="warn">{translate(locale, "web.srOverpollingBadge")}</StatusPill>
+          )}
+          {isOverdrive && (
+            <StatusPill tone="danger">{translate(locale, "web.srOverdriveBadge")}</StatusPill>
+          )}
+        </div>
+      </div>
+
+      {/* Spatial HUD Secondary Context Capsule */}
+      <SecondaryContextCapsule
+        leftBadge={
+          <span className="inline-flex items-center gap-2 rounded-lg border border-white/12 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-foreground">
+            <SlidersHorizontal className="h-3.5 w-3.5 text-[#6C63FF] shrink-0" aria-hidden="true" />
+            <span>
+              {identity.modelName} ·{" "}
+              {isTr ? (identity.colorCode === 1 ? "Beyaz" : "Siyah") : identity.colorName}
+            </span>
+            <span className="text-muted font-mono text-[10px]">
+              FW {endpointFirmware ?? "—"} / {mouseFirmware ?? "—"}
+              {mouseSerial ? ` · ${mouseSerial}` : ""}
+            </span>
+          </span>
         }
-        compatBadge={isTr ? "8K UWB" : "8K UWB"}
-        compatLabel={
-          endpointSerial
-            ? `${identity.modelName} (${endpointSerial})`
-            : `${identity.modelName} · 0xFFC0/0xFFC1`
+        centerPills={
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[10px] font-bold tracking-wider text-muted mr-1">
+              {isTr ? "65K KADEMELER" : "65K STAGES"}
+            </span>
+            {stages.map((st, idx) => (
+              <button
+                key={`cap-${STAGE_SLOT_KEYS[idx] ?? st.x}`}
+                type="button"
+                onClick={() => void onWriteDpiAndLodStages(stages, idx)}
+                className={`h-7 px-2.5 rounded-lg border text-[11px] font-mono font-medium transition-colors cursor-pointer ${
+                  idx === safeDpiIdx
+                    ? "border-[#FF5200]/75 bg-[#FF5200]/15 text-foreground"
+                    : "border-white/12 bg-white/[0.04] text-muted hover:text-foreground hover:bg-white/[0.08]"
+                }`}
+              >
+                S{idx + 1} · {st.x}
+              </button>
+            ))}
+          </div>
         }
-        badges={
-          <>
-            <StatusPill tone="ok">{translate(locale, "web.srAntiBrickBadge")}</StatusPill>
-            {battery?.connectionState === "connected_sleeping" ? (
-              <StatusPill tone="warn">
-                {isTr ? "Kablosuz Uyku Modu (0xBC=0)" : "Wireless Sleep (0xBC=0)"}
-              </StatusPill>
-            ) : (
-              <StatusPill tone="ok">
-                {isTr ? "Fare Pili" : "Mouse"}:{" "}
-                {battery?.percent !== null && battery?.percent !== undefined
-                  ? `%${battery.percent}`
-                  : "—"}
-                {battery?.isCharging ? (isTr ? " ⚡ Şarj" : " ⚡ Chg") : ""}
-              </StatusPill>
-            )}
-            {supportsChargerBattery && (
-              <StatusPill tone="local">
-                {isTr ? "Baz İstasyonu Yedek Pil" : "Base Spare Battery"}:{" "}
-                {chargerPercent !== null ? `%${chargerPercent}` : "—"}
-              </StatusPill>
-            )}
-            {currentPerf.pollingHz === 8000 && (
-              <StatusPill tone="warn">{translate(locale, "web.srOverpollingBadge")}</StatusPill>
-            )}
-            {isOverdrive && (
-              <StatusPill tone="danger">{translate(locale, "web.srOverdriveBadge")}</StatusPill>
-            )}
-          </>
-        }
-        actions={
+        rightAction={
           <div className="flex flex-wrap items-center gap-2">
             {onPreviewSwitchVariant && (
               <Select
@@ -423,7 +487,7 @@ export function SenseiRivalProControlPanel({
                 <Label className="sr-only">
                   {isTr ? "Model ve Renk Varyantı" : "Model & Color Variant"}
                 </Label>
-                <Select.Trigger className="h-8 text-xs min-w-[180px]">
+                <Select.Trigger className="h-7 text-[11px] min-w-[165px]">
                   <Select.Value />
                   <Select.Indicator />
                 </Select.Trigger>
@@ -448,114 +512,163 @@ export function SenseiRivalProControlPanel({
                 </Select.Popover>
               </Select>
             )}
-            <Button size="sm" variant="primary" onPress={() => void onCommitFlash()}>
-              <Save className="h-3.5 w-3.5" aria-hidden="true" />
-              {translate(locale, "web.srSaveOnboard")}
-            </Button>
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 bg-white/[0.04] px-2.5 py-1 text-[10px] font-mono font-semibold text-foreground/90">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" aria-hidden="true" />
+              <span>{endpointSerial ? `8K UWB · ${endpointSerial}` : "8K UWB · 0xFFC0"}</span>
+            </span>
           </div>
         }
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <StudioTabBar
-          ariaLabel={
-            isTr ? "Sensei ve Rival Pro 8K Stüdyo Sekmeleri" : "Sensei & Rival Pro 8K Studio Tabs"
-          }
-          tabs={tabs}
-          activeTab={activeTab}
-          onChange={setActiveTab}
-        />
-      </div>
-
-      {/* TAB 1: 65K CPI & INDEPENDENT LOD / LAD + SCROLL JUMP */}
+      {/* TAB 1: 65K CPI & INDEPENDENT LOD / LAD + SCROLL JUMP — Spatial HUD 3-Column Stage */}
       {activeTab === "sensitivity" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <Surface
-            variant="secondary"
-            className="lg:col-span-5 rounded-2xl border border-border p-4 flex flex-col justify-between gap-4"
-          >
-            <GlassBandHeader
-              tone="indigo"
-              as="h3"
-              icon={<SlidersHorizontal className="h-4 w-4 text-accent" aria-hidden="true" />}
-              title={
-                isTr ? "Kademeler & Uzamsal Sensör Haritası" : "CPI Stages & Spatial Sensor Map"
-              }
-              actions={
-                <StatusPill tone="local">
-                  {stages.length}/5 {isTr ? "Kademe" : "Stages"}
-                </StatusPill>
-              }
-            />
+        <SpatialHardwareStage
+          leaders={<SpatialLeaderOverlay variant="mouse8k" />}
+          centerStage={macroMouseCenterStage}
+          leftColumn={
+            <>
+              <Surface
+                variant="secondary"
+                className="card rounded-2xl border border-border p-4 space-y-3.5"
+              >
+                <GlassBandHeader
+                  tone="indigo"
+                  as="h3"
+                  icon={<SlidersHorizontal className="h-4 w-4 text-accent" aria-hidden="true" />}
+                  title={isTr ? "65K CPI KADEMELERİ (0x34)" : "65K CPI STAGES (0x34)"}
+                  actions={
+                    <StatusPill tone="local">
+                      {stages.length}/5 {isTr ? "Kademe" : "Stages"}
+                    </StatusPill>
+                  }
+                />
 
-            <div className="relative flex items-center justify-center min-h-[210px] rounded-xl bg-background/50 border border-border overflow-hidden">
-              <SpatialLeaderOverlay variant="mouse" />
-              <DeviceProductImage
-                family={family}
-                category="mouse"
-                imagePath={identity.imagePath}
-                displayName={identity.modelName}
-                sizeClass="h-44 w-44 relative z-10"
-                variant="floating"
-              />
-            </div>
+                {isOverdrive && (
+                  <Alert status="warning" role="status">
+                    <Alert.Indicator />
+                    <Alert.Content>
+                      <Alert.Description className="text-xs">
+                        {isTr
+                          ? "Overdrive Bölgesi (> 42.000 CPI): Sensör interpolasyonu aktif; e-spor için 400–42.000 doğal aralık önerilir."
+                          : "Overdrive Zone (> 42,000 CPI): Sensor interpolation active; 400–42,000 native range recommended for esports."}
+                      </Alert.Description>
+                    </Alert.Content>
+                  </Alert>
+                )}
 
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {stages.map((st, idx) => (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {stages.map((st, idx) => (
+                    <Button
+                      key={STAGE_SLOT_KEYS[idx] ?? `sr-s-${st.x}`}
+                      size="sm"
+                      variant={idx === safeDpiIdx ? "primary" : "secondary"}
+                      onPress={() => void onWriteDpiAndLodStages(stages, idx)}
+                    >
+                      S{idx + 1} · {st.x}
+                      {st.x !== st.y ? `/${st.y}` : ""} CPI
+                    </Button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap gap-1.5 pt-1 border-t border-white/[0.08]">
+                  {QUICK_DPI_CHIPS.map((presetDpi) => (
+                    <Button
+                      key={presetDpi}
+                      size="sm"
+                      variant={currentStage.x === presetDpi ? "primary" : "tertiary"}
+                      onPress={() =>
+                        updateCurrentDpiStage(
+                          linkXy ? { x: presetDpi, y: presetDpi } : { x: presetDpi },
+                        )
+                      }
+                    >
+                      {presetDpi >= 1000 ? `${presetDpi / 1000}K` : presetDpi}
+                    </Button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap gap-2 pt-1">
                   <Button
-                    key={STAGE_SLOT_KEYS[idx] ?? `sr-s-${st.x}`}
                     size="sm"
-                    variant={idx === safeDpiIdx ? "primary" : "secondary"}
-                    onPress={() => void onWriteDpiAndLodStages(stages, idx)}
+                    variant="secondary"
+                    isDisabled={stages.length >= 5}
+                    onPress={() => {
+                      if (stages.length >= 5) return;
+                      const next = [
+                        ...stages,
+                        { x: 3200, y: 3200, lodTenthsMm: 10, ladTenthsMm: 10 },
+                      ];
+                      void onWriteDpiAndLodStages(next, next.length - 1);
+                    }}
                   >
-                    S{idx + 1} · {st.x}
-                    {st.x !== st.y ? `/${st.y}` : ""} CPI
+                    + {translate(locale, "web.addDpiStage")}
                   </Button>
-                ))}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  isDisabled={stages.length >= 5}
-                  onPress={() => {
-                    if (stages.length >= 5) return;
-                    const next = [
-                      ...stages,
-                      { x: 3200, y: 3200, lodTenthsMm: 10, ladTenthsMm: 10 },
-                    ];
-                    void onWriteDpiAndLodStages(next, next.length - 1);
-                  }}
-                >
-                  + {translate(locale, "web.addDpiStage")}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="tertiary"
-                  isDisabled={stages.length <= 1}
-                  onPress={() => {
-                    if (stages.length <= 1) return;
-                    const next = stages.filter((_, idx) => idx !== safeDpiIdx);
-                    void onWriteDpiAndLodStages(next, Math.max(0, safeDpiIdx - 1));
-                  }}
-                >
-                  {translate(locale, "web.removeDpiStage")}
-                </Button>
-              </div>
-            </div>
-          </Surface>
+                  <Button
+                    size="sm"
+                    variant="tertiary"
+                    isDisabled={stages.length <= 1}
+                    onPress={() => {
+                      if (stages.length <= 1) return;
+                      const next = stages.filter((_, idx) => idx !== safeDpiIdx);
+                      void onWriteDpiAndLodStages(next, Math.max(0, safeDpiIdx - 1));
+                    }}
+                  >
+                    {translate(locale, "web.removeDpiStage")}
+                  </Button>
+                </div>
+              </Surface>
 
-          <div className="lg:col-span-7 space-y-4">
-            <Surface variant="secondary" className="rounded-2xl border border-border p-4 space-y-4">
+              <Surface
+                variant="secondary"
+                className="card rounded-2xl border border-border p-4 space-y-3"
+              >
+                <GlassBandHeader
+                  tone="violet"
+                  as="h3"
+                  icon={<ShieldCheck className="h-4 w-4 text-accent" aria-hidden="true" />}
+                  title={
+                    isTr ? "SCROLL JUMP KORUMASI (0x96/0x16)" : "SCROLL JUMP PROTECTION (0x96/0x16)"
+                  }
+                  actions={
+                    <HeroSwitch
+                      label={isTr ? "Aktif" : "Enabled"}
+                      checked={scrollJump.enabled}
+                      onChange={(enabled) =>
+                        void onWriteScrollJump({ enabled, delayMs: scrollJump.delayMs })
+                      }
+                    />
+                  }
+                />
+                <HeroSlider
+                  label={
+                    isTr ? "Bastırma Penceresi (100–1500 ms)" : "Suppression Window (100–1500 ms)"
+                  }
+                  min={100}
+                  max={1500}
+                  step={100}
+                  value={scrollJump.delayMs}
+                  isDisabled={!scrollJump.enabled}
+                  displayValue={`${scrollJump.delayMs} ms`}
+                  onChange={(delayMs) =>
+                    void onWriteScrollJump({ enabled: scrollJump.enabled, delayMs })
+                  }
+                />
+              </Surface>
+            </>
+          }
+          rightColumn={
+            <Surface
+              variant="secondary"
+              className="card rounded-2xl border border-border p-4 space-y-4"
+            >
               <GlassBandHeader
                 tone="cyan"
                 as="h3"
                 icon={<Gauge className="h-4 w-4 text-accent" aria-hidden="true" />}
                 title={
                   isTr
-                    ? `Kademe ${safeDpiIdx + 1} — 1..65.000 CPI & Bağımsız LOD / LAD (0x34)`
-                    : `Stage ${safeDpiIdx + 1} — 1..65,000 CPI & Independent LOD / LAD (0x34)`
+                    ? `KADEME ${safeDpiIdx + 1} · 1..65K CPI & LOD/LAD`
+                    : `STAGE ${safeDpiIdx + 1} · 1..65K CPI & LOD/LAD`
                 }
                 actions={
                   <HeroSwitch
@@ -566,37 +679,7 @@ export function SenseiRivalProControlPanel({
                 }
               />
 
-              {isOverdrive && (
-                <Alert status="warning" role="status">
-                  <Alert.Indicator />
-                  <Alert.Content>
-                    <Alert.Description className="text-xs">
-                      {isTr
-                        ? "Overdrive Bölgesi (> 42.000 CPI): Sensör interpolasyonu aktif; e-spor için 400–42.000 doğal aralık önerilir."
-                        : "Overdrive Zone (> 42,000 CPI): Sensor interpolation active; 400–42,000 native range recommended for esports."}
-                    </Alert.Description>
-                  </Alert.Content>
-                </Alert>
-              )}
-
-              <div className="flex flex-wrap gap-1.5">
-                {QUICK_DPI_CHIPS.map((presetDpi) => (
-                  <Button
-                    key={presetDpi}
-                    size="sm"
-                    variant={currentStage.x === presetDpi ? "primary" : "tertiary"}
-                    onPress={() =>
-                      updateCurrentDpiStage(
-                        linkXy ? { x: presetDpi, y: presetDpi } : { x: presetDpi },
-                      )
-                    }
-                  >
-                    {presetDpi >= 1000 ? `${presetDpi / 1000}K` : presetDpi}
-                  </Button>
-                ))}
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-3">
                 <div className="space-y-2">
                   <HeroSlider
                     label={linkXy ? "X / Y CPI (1–65000)" : "X CPI (1–65000)"}
@@ -664,7 +747,7 @@ export function SenseiRivalProControlPanel({
                 )}
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-border">
+              <div className="space-y-3 pt-2 border-t border-white/[0.08]">
                 <HeroSlider
                   label={
                     isTr
@@ -693,258 +776,220 @@ export function SenseiRivalProControlPanel({
                 />
               </div>
             </Surface>
-
-            <Surface variant="secondary" className="rounded-2xl border border-border p-4 space-y-3">
-              <GlassBandHeader
-                tone="violet"
-                as="h3"
-                icon={<ShieldCheck className="h-4 w-4 text-accent" aria-hidden="true" />}
-                title={
-                  isTr
-                    ? "Scroll Jump Koruması (Tekerlek Sıçrama Filtresi · 0x96/0x16)"
-                    : "Scroll Jump Protection (Reverse-Tick Suppression · 0x96/0x16)"
-                }
-                actions={
-                  <HeroSwitch
-                    label={isTr ? "Aktif" : "Enabled"}
-                    checked={scrollJump.enabled}
-                    onChange={(enabled) =>
-                      void onWriteScrollJump({ enabled, delayMs: scrollJump.delayMs })
-                    }
-                  />
-                }
-              />
-              <HeroSlider
-                label={
-                  isTr ? "Bastırma Penceresi (100–1500 ms)" : "Suppression Window (100–1500 ms)"
-                }
-                min={100}
-                max={1500}
-                step={100}
-                value={scrollJump.delayMs}
-                isDisabled={!scrollJump.enabled}
-                displayValue={`${scrollJump.delayMs} ms`}
-                onChange={(delayMs) =>
-                  void onWriteScrollJump({ enabled: scrollJump.enabled, delayMs })
-                }
-              />
-            </Surface>
-          </div>
-        </div>
+          }
+        />
       )}
 
       {/* TAB 2: 8000 HZ UWB POLLING + SENSOR REPORT RATE + SUPERSYNC + CLICK DEBOUNCE */}
       {activeTab === "performance" && (
-        <div className="space-y-4">
-          <Surface variant="secondary" className="rounded-2xl border border-border p-4 space-y-3">
-            <GlassBandHeader
-              tone="indigo"
-              as="h3"
-              icon={<Zap className="h-4 w-4 text-accent" aria-hidden="true" />}
-              title={
-                isTr
-                  ? "SuperSync Harmonik Ön-Ayarları (Polling + Sensör + Tık Tepkisi + Motion Sync)"
-                  : "SuperSync Harmonic Presets (Polling + Sensor + Click Debounce + Motion Sync)"
-              }
-            />
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-              {SENSEI_RIVAL_SUPERSYNC_PRESETS.map((preset) => {
-                const titles: Record<SenseiRivalSuperSyncPreset["id"], string> = {
-                  "esports-8k": isTr ? "E-Spor 8K Overpolling" : "Esports 8K Overpolling",
-                  "harmonic-4k": isTr ? "Harmonik 4K Dengeli" : "Harmonic 4K Synced",
-                  "tournament-2k": isTr ? "Turnuva 2K + LAN Kalkanı" : "Tournament 2K + LAN Shield",
-                  "endurance-1k": isTr ? "Maraton 1K Uzun Pil" : "Endurance 1K Battery",
-                };
-                return (
-                  <Surface
-                    key={preset.id}
-                    variant="tertiary"
-                    className="rounded-xl border border-border p-3 flex flex-col justify-between gap-2 text-xs"
-                  >
-                    <div className="space-y-1">
-                      <div className="font-bold text-foreground">{titles[preset.id]}</div>
-                      <div className="font-mono text-[11px] text-muted">
-                        UWB {preset.pollingHz} Hz · Sensor {preset.reportHz} Hz ·{" "}
-                        {preset.clickResponseMs} ms
-                      </div>
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onPress={() => void onApplySuperSyncPreset(preset.id)}
+        <SpatialHardwareStage
+          leaders={<SpatialLeaderOverlay variant="mouseUnderside" />}
+          leftColumn={
+            <Surface
+              variant="secondary"
+              className="card rounded-2xl border border-border p-4 space-y-3"
+            >
+              <GlassBandHeader
+                tone="indigo"
+                as="h3"
+                icon={<Zap className="h-4 w-4 text-accent" aria-hidden="true" />}
+                title={isTr ? "SUPERSYNC HARMONİK ÖN-AYARLAR" : "SUPERSYNC HARMONIC PRESETS"}
+              />
+              <div className="space-y-2.5">
+                {SENSEI_RIVAL_SUPERSYNC_PRESETS.map((preset) => {
+                  const titles: Record<SenseiRivalSuperSyncPreset["id"], string> = {
+                    "esports-8k": isTr ? "E-Spor 8K Overpolling" : "Esports 8K Overpolling",
+                    "harmonic-4k": isTr ? "Harmonik 4K Dengeli" : "Harmonic 4K Synced",
+                    "tournament-2k": isTr
+                      ? "Turnuva 2K + LAN Kalkanı"
+                      : "Tournament 2K + LAN Shield",
+                    "endurance-1k": isTr ? "Maraton 1K Uzun Pil" : "Endurance 1K Battery",
+                  };
+                  return (
+                    <Surface
+                      key={preset.id}
+                      variant="tertiary"
+                      className="rounded-xl border border-white/10 bg-white/[0.03] p-3 flex flex-col gap-2 text-xs"
                     >
-                      {isTr ? "SuperSync Uygula" : "Apply SuperSync"}
-                    </Button>
-                  </Surface>
-                );
-              })}
+                      <div className="space-y-0.5">
+                        <div className="font-bold text-foreground">{titles[preset.id]}</div>
+                        <div className="font-mono text-[11px] text-muted">
+                          UWB {preset.pollingHz} Hz · Sensor {preset.reportHz} Hz ·{" "}
+                          {preset.clickResponseMs} ms
+                        </div>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onPress={() => void onApplySuperSyncPreset(preset.id)}
+                      >
+                        {isTr ? "SuperSync Uygula" : "Apply SuperSync"}
+                      </Button>
+                    </Surface>
+                  );
+                })}
+              </div>
+            </Surface>
+          }
+          centerStage={
+            <div className="relative flex flex-col items-center justify-center w-full gap-3 min-h-[380px]">
+              <DeviceProductImage
+                family={family}
+                category="mouse"
+                imagePath={identity.imagePath}
+                displayName={identity.modelName}
+                sizeClass="h-60 sm:h-72 w-full max-w-[380px] drop-shadow-[0_24px_40px_rgba(0,0,0,0.75)]"
+                variant="floating"
+              />
+              <div className="w-full max-w-[380px] z-10">
+                <PollingOscilloscope8K
+                  pollingHz={currentPerf.pollingHz}
+                  reportHz={currentPerf.reportHz}
+                />
+              </div>
             </div>
-          </Surface>
+          }
+          rightColumn={
+            <>
+              <Surface
+                variant="secondary"
+                className="card rounded-2xl border border-border p-4 space-y-3.5"
+              >
+                <GlassBandHeader
+                  tone="cyan"
+                  as="h3"
+                  icon={<Activity className="h-4 w-4 text-accent" aria-hidden="true" />}
+                  title={isTr ? "UWB POLLING & SENSÖR HIZI (0x2D)" : "UWB POLLING & SENSOR (0x2D)"}
+                  actions={
+                    <StatusPill tone="local">
+                      P{safePerfIdx + 1} · {currentPerf.pollingHz}/{currentPerf.reportHz} Hz
+                    </StatusPill>
+                  }
+                />
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <Surface
-              variant="secondary"
-              className="lg:col-span-7 rounded-2xl border border-border p-4 space-y-4"
-            >
-              <GlassBandHeader
-                tone="cyan"
-                as="h3"
-                icon={<Activity className="h-4 w-4 text-accent" aria-hidden="true" />}
-                title={
-                  isTr
-                    ? "5 Kademeli UWB Polling & Sensör Rapor Hızı (0xAD/0x2D)"
-                    : "5-Stage UWB Polling & Sensor Report Rate (0xAD/0x2D)"
-                }
-                actions={
-                  <StatusPill tone="local">
-                    P{safePerfIdx + 1} · {currentPerf.pollingHz}/{currentPerf.reportHz} Hz
-                  </StatusPill>
-                }
-              />
-
-              <PollingOscilloscope8K
-                pollingHz={currentPerf.pollingHz}
-                reportHz={currentPerf.reportHz}
-              />
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                {profiles.map((prof, idx) => (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {profiles.map((prof, idx) => (
+                    <Button
+                      key={PERF_SLOT_KEYS[idx] ?? `sr-p-${prof.pollingHz}`}
+                      size="sm"
+                      variant={idx === safePerfIdx ? "primary" : "secondary"}
+                      onPress={() => void onWritePerformanceProfiles(profiles, idx)}
+                    >
+                      P{idx + 1} · {prof.pollingHz}/{prof.reportHz}
+                    </Button>
+                  ))}
                   <Button
-                    key={PERF_SLOT_KEYS[idx] ?? `sr-p-${prof.pollingHz}`}
                     size="sm"
-                    variant={idx === safePerfIdx ? "primary" : "secondary"}
-                    onPress={() => void onWritePerformanceProfiles(profiles, idx)}
+                    variant="tertiary"
+                    isDisabled={profiles.length >= 5}
+                    onPress={() => {
+                      if (profiles.length >= 5) return;
+                      const next = [...profiles, { pollingHz: 4000, reportHz: 4000 } as const];
+                      void onWritePerformanceProfiles(next, next.length - 1);
+                    }}
                   >
-                    P{idx + 1} · {prof.pollingHz} / {prof.reportHz} Hz
+                    + {isTr ? "Profil Ekle" : "Add Slot"}
                   </Button>
-                ))}
-                <Button
-                  size="sm"
-                  variant="tertiary"
-                  isDisabled={profiles.length >= 5}
-                  onPress={() => {
-                    if (profiles.length >= 5) return;
-                    const next = [...profiles, { pollingHz: 4000, reportHz: 4000 } as const];
-                    void onWritePerformanceProfiles(next, next.length - 1);
-                  }}
-                >
-                  + {isTr ? "Profil Ekle" : "Add Slot"}
-                </Button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold">
-                    {isTr ? "UWB Polling Hızı (125–8000 Hz)" : "UWB Polling Rate (125–8000 Hz)"}
-                  </Label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {SENSEI_RIVAL_RATES_HZ.map((hz) => (
-                      <Button
-                        key={`poll-${hz}`}
-                        size="sm"
-                        variant={currentPerf.pollingHz === hz ? "primary" : "secondary"}
-                        onPress={() =>
-                          updateCurrentPerfProfile(
-                            hz,
-                            Math.min(hz, currentPerf.reportHz) as SenseiRivalRateHz,
-                          )
-                        }
-                      >
-                        {hz} Hz
-                      </Button>
-                    ))}
-                  </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold">
-                    {isTr
-                      ? "Sensör Rapor Hızı (<= Polling Hızı)"
-                      : "Sensor Report Rate (<= Polling Rate)"}
-                  </Label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {SENSEI_RIVAL_RATES_HZ.map((hz) => (
-                      <Button
-                        key={`rep-${hz}`}
-                        size="sm"
-                        isDisabled={hz > currentPerf.pollingHz}
-                        variant={currentPerf.reportHz === hz ? "primary" : "secondary"}
-                        onPress={() => updateCurrentPerfProfile(currentPerf.pollingHz, hz)}
-                      >
-                        {hz} Hz
-                      </Button>
-                    ))}
+                <div className="space-y-2.5">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold">
+                      {isTr ? "UWB Polling Hızı (125–8000 Hz)" : "UWB Polling Rate (125–8000 Hz)"}
+                    </Label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {SENSEI_RIVAL_RATES_HZ.map((hz) => (
+                        <Button
+                          key={`poll-${hz}`}
+                          size="sm"
+                          variant={currentPerf.pollingHz === hz ? "primary" : "secondary"}
+                          onPress={() =>
+                            updateCurrentPerfProfile(
+                              hz,
+                              Math.min(hz, currentPerf.reportHz) as SenseiRivalRateHz,
+                            )
+                          }
+                        >
+                          {hz} Hz
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold">
+                      {isTr
+                        ? "Sensör Rapor Hızı (<= Polling Hızı)"
+                        : "Sensor Report Rate (<= Polling Rate)"}
+                    </Label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {SENSEI_RIVAL_RATES_HZ.map((hz) => (
+                        <Button
+                          key={`rep-${hz}`}
+                          size="sm"
+                          isDisabled={hz > currentPerf.pollingHz}
+                          variant={currentPerf.reportHz === hz ? "primary" : "secondary"}
+                          onPress={() => updateCurrentPerfProfile(currentPerf.pollingHz, hz)}
+                        >
+                          {hz} Hz
+                        </Button>
+                      ))}
+                    </div>
                   </div>
                 </div>
-              </div>
-            </Surface>
+              </Surface>
 
-            <Surface
-              variant="secondary"
-              className="lg:col-span-5 rounded-2xl border border-border p-4 space-y-4"
-            >
-              <GlassBandHeader
-                tone="green"
-                as="h3"
-                icon={<Cpu className="h-4 w-4 text-accent" aria-hidden="true" />}
-                title={
-                  isTr
-                    ? "Tıklama Tepkisi & Turnuva Sensör Bayrakları"
-                    : "Click Response & Tournament Sensor Flags"
-                }
-              />
+              <Surface
+                variant="secondary"
+                className="card rounded-2xl border border-border p-4 space-y-3.5"
+              >
+                <GlassBandHeader
+                  tone="green"
+                  as="h3"
+                  icon={<Cpu className="h-4 w-4 text-accent" aria-hidden="true" />}
+                  title={isTr ? "TIKLAMA TEPKİSİ & SENSÖR" : "CLICK RESPONSE & FLAGS"}
+                />
 
-              <HeroSlider
-                label={
-                  isTr
-                    ? "Tıklama Tepki Süresi / Debounce (0–20 ms · 0x1C)"
-                    : "Click Response Debounce (0–20 ms · 0x1C)"
-                }
-                min={0}
-                max={20}
-                step={1}
-                value={clickResponseMs}
-                displayValue={`${clickResponseMs} ms`}
-                onChange={(ms) => void onWriteClickResponseMs(ms)}
-              />
-
-              <div className="space-y-3 pt-2 border-t border-border">
-                <HeroSwitch
+                <HeroSlider
                   label={
                     isTr
-                      ? "Motion Sync (USB Sorgu Senkronizasyonu · 0x18)"
-                      : "Motion Sync (USB Frame Alignment · 0x18)"
+                      ? "Tıklama Tepki Süresi / Debounce (0–20 ms · 0x1C)"
+                      : "Click Response Debounce (0–20 ms · 0x1C)"
                   }
-                  checked={motionSyncEnabled}
-                  onChange={(en) => void onWriteMotionSync(en)}
+                  min={0}
+                  max={20}
+                  step={1}
+                  value={clickResponseMs}
+                  displayValue={`${clickResponseMs} ms`}
+                  onChange={(ms) => void onWriteClickResponseMs(ms)}
                 />
-                <HeroSwitch
-                  label={
-                    isTr
-                      ? "LAN Turnuva Modu (Yüksek RF Çıkış Kalkanı · 0x1A)"
-                      : "LAN Tournament Mode (High-Density RF Shield · 0x1A)"
-                  }
-                  checked={lanModeEnabled}
-                  onChange={(en) => void onWriteLanMode(en)}
-                />
-                <HeroSwitch
-                  label={
-                    isTr
-                      ? "Max Performance (Sıfır Sensör Uyku Gecikmesi · 0x1B)"
-                      : "Max Performance (Zero Sensor Idle Latency · 0x1B)"
-                  }
-                  checked={maxPerformanceEnabled}
-                  onChange={(en) => void onWriteMaxPerformance(en)}
-                />
-              </div>
-            </Surface>
-          </div>
-        </div>
+
+                <div className="space-y-2.5 pt-2 border-t border-white/[0.08]">
+                  <HeroSwitch
+                    label={isTr ? "Motion Sync (0x18)" : "Motion Sync (0x18)"}
+                    checked={motionSyncEnabled}
+                    onChange={(en) => void onWriteMotionSync(en)}
+                  />
+                  <HeroSwitch
+                    label={isTr ? "LAN Turnuva Modu (0x1A)" : "LAN Tournament Mode (0x1A)"}
+                    checked={lanModeEnabled}
+                    onChange={(en) => void onWriteLanMode(en)}
+                  />
+                  <HeroSwitch
+                    label={isTr ? "Max Performance (0x1B)" : "Max Performance (0x1B)"}
+                    checked={maxPerformanceEnabled}
+                    onChange={(en) => void onWriteMaxPerformance(en)}
+                  />
+                </div>
+              </Surface>
+            </>
+          }
+        />
       )}
 
       {/* TAB 3: 8 BUTTON SLOTS + HIDDEN CODES + 4-KEY HARDWARE CHORD BUILDER */}
       {activeTab === "buttons" && (
-        <div className="space-y-4">
+        <div className="space-y-3">
           {leftClickGuardError && (
             <Alert status="danger" role="alert">
               <Alert.Indicator />
@@ -956,376 +1001,402 @@ export function SenseiRivalProControlPanel({
             </Alert>
           )}
 
-          <Surface variant="secondary" className="rounded-2xl border border-border p-4 space-y-3">
-            <GlassBandHeader
-              tone="indigo"
-              as="h3"
-              icon={<MousePointerClick className="h-4 w-4 text-accent" aria-hidden="true" />}
-              title={
-                isTr
-                  ? "8-Yuva Donanım Tuş Haritası + Gizli Firmware Kodları (0xAA/0x2A)"
-                  : "8-Slot Hardware Button Map + Hidden Firmware Actions (0xAA/0x2A)"
-              }
-              actions={<StatusPill tone="local">8×5B Onboard</StatusPill>}
-            />
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-              {slots.map((slot) => {
-                const encoded = encodeButtonSelectValue(slot);
-                return (
-                  <Surface
-                    key={slot.slotIndex}
-                    variant="tertiary"
-                    className="rounded-xl border border-border p-3 space-y-2"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold">
-                        #{slot.slotIndex + 1} · {slot.slotName}
-                      </span>
-                      <Chip size="sm" variant="soft" color="accent">
-                        <Chip.Label className="font-mono truncate max-w-[180px]">
-                          {describeSenseiRivalButtonAction(slot.actionCode, slot.paramBytes)}
-                        </Chip.Label>
-                      </Chip>
-                    </div>
-
-                    <Select
-                      fullWidth
-                      aria-label={slot.slotName}
-                      value={encoded}
-                      variant="primary"
-                      onChange={(next) => {
-                        if (!next || String(next) === "chord") return;
-                        const [codeStr, paramStr] = String(next).split(":");
-                        handleApplyButtonSlot(slot.slotIndex, {
-                          actionCode: Number(codeStr ?? 0) & 0xff,
-                          paramBytes: [Number(paramStr ?? 0) & 0xff, 0, 0, 0],
-                        });
-                      }}
-                    >
-                      <Label className="sr-only">{slot.slotName}</Label>
-                      <Select.Trigger className="h-8 text-xs">
-                        <Select.Value />
-                        <Select.Indicator />
-                      </Select.Trigger>
-                      <Select.Popover>
-                        <ListBox>
-                          {encoded === "chord" && (
-                            <ListBox.Item id="chord" textValue={slot.actionName}>
-                              {slot.actionName}
-                              <ListBox.ItemIndicator />
-                            </ListBox.Item>
-                          )}
-                          {DIRECT_BUTTON_ACTIONS.map((act) => {
-                            const id = `${act.code}:0`;
-                            const label = isTr ? act.labelTr : act.labelEn;
-                            return (
-                              <ListBox.Item key={id} id={id} textValue={label}>
-                                {label}
-                                <ListBox.ItemIndicator />
-                              </ListBox.Item>
-                            );
-                          })}
-                          {COMMON_HID_KEY_BINDINGS.map((b) => {
-                            const id = `${b.actionCode}:${b.hidCode}`;
-                            const prefix = b.category === "media" ? "Media" : "Key";
-                            const label = `${prefix}: ${b.label}`;
-                            return (
-                              <ListBox.Item key={id} id={id} textValue={label}>
-                                {label}
-                                <ListBox.ItemIndicator />
-                              </ListBox.Item>
-                            );
-                          })}
-                        </ListBox>
-                      </Select.Popover>
-                    </Select>
-                  </Surface>
-                );
-              })}
-            </div>
-          </Surface>
-
-          {/* 4-Key Hardware Chord Builder */}
-          <Surface variant="secondary" className="rounded-2xl border border-border p-4 space-y-3">
-            <GlassBandHeader
-              tone="violet"
-              as="h3"
-              icon={<Keyboard className="h-4 w-4 text-accent" aria-hidden="true" />}
-              title={
-                isTr
-                  ? "4-Tuş Donanım Kısayol (Chord) Derleyici — keyCodes[0..3] (0x51)"
-                  : "4-Key Hardware Chord Compiler — keyCodes[0..3] (0x51)"
-              }
-              actions={
-                <StatusPill tone="ok">
-                  {describeSenseiRivalButtonAction(0x51, chordKeys)}
-                </StatusPill>
-              }
-            />
-            <p className="text-xs text-muted">
-              {isTr
-                ? "Resmi GG Web arayüzünde kapalı olan 4 eşzamanlı HID klavye tuşunu (ör. Ctrl + Shift + Alt + Tuş) doğrudan farenin 5-baytlık 0x2A yuvasına yazar."
-                : "Writes up to 4 simultaneous HID keyboard usages (e.g. Ctrl + Shift + Alt + Key) directly into the mouse's 5-byte 0x2A hardware slot."}
-            </p>
-
-            <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5 text-xs">
-              <Select
-                aria-label={isTr ? "Hedef Fare Tuşu" : "Target Mouse Slot"}
-                value={String(chordSlotIndex)}
-                variant="primary"
-                onChange={(next) => {
-                  if (next !== null) setChordSlotIndex(Number(next));
-                }}
+          <SpatialHardwareStage
+            leaders={<SpatialLeaderOverlay variant="mouseButtonMap6" />}
+            centerStage={macroMouseCenterStage}
+            leftColumn={
+              <Surface
+                variant="secondary"
+                className="card rounded-2xl border border-border p-4 space-y-2.5"
               >
-                <Label className="text-xs font-semibold">
-                  {isTr ? "Hedef Fare Tuşu" : "Target Mouse Slot"}
-                </Label>
-                <Select.Trigger className="h-8 text-xs">
-                  <Select.Value />
-                  <Select.Indicator />
-                </Select.Trigger>
-                <Select.Popover>
-                  <ListBox>
-                    {slots.map((s) => (
-                      <ListBox.Item
-                        key={s.slotIndex}
-                        id={String(s.slotIndex)}
-                        textValue={`#${s.slotIndex + 1} ${s.slotName}`}
-                      >
-                        #{s.slotIndex + 1} {s.slotName}
-                        <ListBox.ItemIndicator />
-                      </ListBox.Item>
-                    ))}
-                  </ListBox>
-                </Select.Popover>
-              </Select>
+                <GlassBandHeader
+                  tone="indigo"
+                  as="h3"
+                  icon={<MousePointerClick className="h-4 w-4 text-accent" aria-hidden="true" />}
+                  title={isTr ? "8-YUVA TUŞ HARİTASI (0xAA/0x2A)" : "8-SLOT BUTTON MAP (0xAA/0x2A)"}
+                  actions={<StatusPill tone="local">8×5B Onboard</StatusPill>}
+                />
 
-              {([0, 1, 2, 3] as const).map((kIdx) => {
-                const label = isTr ? `Tuş ${kIdx + 1}` : `Key ${kIdx + 1}`;
-                return (
+                <div className="space-y-2 text-xs">
+                  {slots.map((slot) => {
+                    const encoded = encodeButtonSelectValue(slot);
+                    return (
+                      <div
+                        key={slot.slotIndex}
+                        className="rounded-xl border border-white/10 bg-white/[0.03] p-2.5 space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold truncate">
+                            #{slot.slotIndex + 1} · {slot.slotName}
+                          </span>
+                          <Chip size="sm" variant="soft" color="accent">
+                            <Chip.Label className="font-mono truncate max-w-[140px]">
+                              {describeSenseiRivalButtonAction(slot.actionCode, slot.paramBytes)}
+                            </Chip.Label>
+                          </Chip>
+                        </div>
+
+                        <Select
+                          fullWidth
+                          aria-label={slot.slotName}
+                          value={encoded}
+                          variant="primary"
+                          onChange={(next) => {
+                            if (!next || String(next) === "chord") return;
+                            const [codeStr, paramStr] = String(next).split(":");
+                            handleApplyButtonSlot(slot.slotIndex, {
+                              actionCode: Number(codeStr ?? 0) & 0xff,
+                              paramBytes: [Number(paramStr ?? 0) & 0xff, 0, 0, 0],
+                            });
+                          }}
+                        >
+                          <Label className="sr-only">{slot.slotName}</Label>
+                          <Select.Trigger className="h-7 text-[11px]">
+                            <Select.Value />
+                            <Select.Indicator />
+                          </Select.Trigger>
+                          <Select.Popover>
+                            <ListBox>
+                              {encoded === "chord" && (
+                                <ListBox.Item id="chord" textValue={slot.actionName}>
+                                  {slot.actionName}
+                                  <ListBox.ItemIndicator />
+                                </ListBox.Item>
+                              )}
+                              {DIRECT_BUTTON_ACTIONS.map((act) => {
+                                const id = `${act.code}:0`;
+                                const label = isTr ? act.labelTr : act.labelEn;
+                                return (
+                                  <ListBox.Item key={id} id={id} textValue={label}>
+                                    {label}
+                                    <ListBox.ItemIndicator />
+                                  </ListBox.Item>
+                                );
+                              })}
+                              {COMMON_HID_KEY_BINDINGS.map((b) => {
+                                const id = `${b.actionCode}:${b.hidCode}`;
+                                const prefix = b.category === "media" ? "Media" : "Key";
+                                const label = `${prefix}: ${b.label}`;
+                                return (
+                                  <ListBox.Item key={id} id={id} textValue={label}>
+                                    {label}
+                                    <ListBox.ItemIndicator />
+                                  </ListBox.Item>
+                                );
+                              })}
+                            </ListBox>
+                          </Select.Popover>
+                        </Select>
+                      </div>
+                    );
+                  })}
+                </div>
+              </Surface>
+            }
+            rightColumn={
+              <Surface
+                variant="secondary"
+                className="card rounded-2xl border border-border p-4 space-y-3"
+              >
+                <GlassBandHeader
+                  tone="violet"
+                  as="h3"
+                  icon={<Keyboard className="h-4 w-4 text-accent" aria-hidden="true" />}
+                  title={isTr ? "4-TUŞ CHORD DERLEYİCİ (0x51)" : "4-KEY CHORD COMPILER (0x51)"}
+                  actions={
+                    <StatusPill tone="ok">
+                      {describeSenseiRivalButtonAction(0x51, chordKeys)}
+                    </StatusPill>
+                  }
+                />
+                <p className="text-[11px] text-muted leading-relaxed">
+                  {isTr
+                    ? "4 eşzamanlı HID klavye tuşunu (ör. Ctrl + Shift + Alt + Tuş) doğrudan farenin 5-baytlık 0x2A yuvasına yazar."
+                    : "Writes up to 4 simultaneous HID keyboard usages (e.g. Ctrl + Shift + Alt + Key) directly into the mouse's 5-byte 0x2A hardware slot."}
+                </p>
+
+                <div className="space-y-2.5 text-xs">
                   <Select
-                    key={kIdx}
-                    aria-label={label}
-                    value={String(chordKeys[kIdx])}
+                    aria-label={isTr ? "Hedef Fare Tuşu" : "Target Mouse Slot"}
+                    value={String(chordSlotIndex)}
                     variant="primary"
                     onChange={(next) => {
-                      if (next === null) return;
-                      const nextTuple = [...chordKeys] as [number, number, number, number];
-                      nextTuple[kIdx] = Number(next) & 0xff;
-                      setChordKeys(nextTuple);
+                      if (next !== null) setChordSlotIndex(Number(next));
                     }}
                   >
-                    <Label className="text-xs font-semibold">{label}</Label>
+                    <Label className="text-xs font-semibold">
+                      {isTr ? "Hedef Fare Tuşu" : "Target Mouse Slot"}
+                    </Label>
                     <Select.Trigger className="h-8 text-xs">
                       <Select.Value />
                       <Select.Indicator />
                     </Select.Trigger>
                     <Select.Popover>
                       <ListBox>
-                        {CHORD_KEY_OPTIONS.map((opt) => (
+                        {slots.map((s) => (
                           <ListBox.Item
-                            key={`${kIdx}-${opt.hid}`}
-                            id={String(opt.hid)}
-                            textValue={opt.label}
+                            key={s.slotIndex}
+                            id={String(s.slotIndex)}
+                            textValue={`#${s.slotIndex + 1} ${s.slotName}`}
                           >
-                            {opt.label}
+                            #{s.slotIndex + 1} {s.slotName}
                             <ListBox.ItemIndicator />
                           </ListBox.Item>
                         ))}
                       </ListBox>
                     </Select.Popover>
                   </Select>
-                );
-              })}
-            </div>
 
-            <div className="flex justify-end">
-              <Button size="sm" variant="primary" onPress={handleApplyChord}>
-                {isTr
-                  ? "4-Tuş Kısayolu Donanıma Yaz (0x2A)"
-                  : "Write 4-Key Chord to Hardware (0x2A)"}
-              </Button>
-            </div>
-          </Surface>
+                  <div className="grid grid-cols-2 gap-2">
+                    {([0, 1, 2, 3] as const).map((kIdx) => {
+                      const label = isTr ? `Tuş ${kIdx + 1}` : `Key ${kIdx + 1}`;
+                      return (
+                        <Select
+                          key={kIdx}
+                          aria-label={label}
+                          value={String(chordKeys[kIdx])}
+                          variant="primary"
+                          onChange={(next) => {
+                            if (next === null) return;
+                            const nextTuple = [...chordKeys] as [number, number, number, number];
+                            nextTuple[kIdx] = Number(next) & 0xff;
+                            setChordKeys(nextTuple);
+                          }}
+                        >
+                          <Label className="text-xs font-semibold">{label}</Label>
+                          <Select.Trigger className="h-8 text-xs">
+                            <Select.Value />
+                            <Select.Indicator />
+                          </Select.Trigger>
+                          <Select.Popover>
+                            <ListBox>
+                              {CHORD_KEY_OPTIONS.map((opt) => (
+                                <ListBox.Item
+                                  key={`${kIdx}-${opt.hid}`}
+                                  id={String(opt.hid)}
+                                  textValue={opt.label}
+                                >
+                                  {opt.label}
+                                  <ListBox.ItemIndicator />
+                                </ListBox.Item>
+                              ))}
+                            </ListBox>
+                          </Select.Popover>
+                        </Select>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <Button size="sm" variant="primary" fullWidth onPress={handleApplyChord}>
+                  {isTr
+                    ? "4-Tuş Kısayolu Donanıma Yaz (0x2A)"
+                    : "Write 4-Key Chord to Hardware (0x2A)"}
+                </Button>
+              </Surface>
+            }
+          />
         </div>
       )}
 
       {/* TAB 4: DUAL BATTERY (MOUSE + BASE STATION SPARE), POWER & BASE LED */}
       {activeTab === "power" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <Surface
-            variant="secondary"
-            className="lg:col-span-6 rounded-2xl border border-border p-4 space-y-4"
-          >
-            <GlassBandHeader
-              tone="green"
-              as="h3"
-              icon={<BatteryCharging className="h-4 w-4 text-success" aria-hidden="true" />}
-              title={
-                isTr
-                  ? "Çift Batarya Telemetrisi & Uyku Zamanlayıcı (0x92 / 0x29)"
-                  : "Dual Battery Telemetry & Sleep Timer (0x92 / 0x29)"
-              }
-            />
+        <SpatialHardwareStage
+          leaders={<SpatialLeaderOverlay variant="mouse8k" />}
+          leftColumn={
+            <Surface
+              variant="secondary"
+              className="card rounded-2xl border border-border p-4 space-y-4"
+            >
+              <GlassBandHeader
+                tone="green"
+                as="h3"
+                icon={<BatteryCharging className="h-4 w-4 text-success" aria-hidden="true" />}
+                title={
+                  isTr ? "ÇİFT BATARYA & UYKU (0x92/0x29)" : "DUAL BATTERY & SLEEP (0x92/0x29)"
+                }
+              />
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <Surface variant="tertiary" className="rounded-xl border border-border p-3 space-y-1">
-                <div className="text-muted">
-                  {isTr ? "Aktif Fare Bataryası" : "Active Mouse Battery"}
-                </div>
-                <div className="text-lg font-mono font-bold tabular-nums">
-                  {battery?.percent !== null && battery?.percent !== undefined
-                    ? `%${battery.percent}`
-                    : isTr
-                      ? "Uykuda"
-                      : "Sleeping"}
-                </div>
-                <div className="text-[11px] text-muted">
-                  {battery?.isCharging
-                    ? isTr
-                      ? "USB-C Şarj Oluyor"
-                      : "Charging via USB-C"
-                    : isTr
-                      ? "UWB Kablosuz Deşarj"
-                      : "Discharging on UWB"}
-                </div>
-              </Surface>
+              <div className="space-y-2.5 text-xs">
+                <Surface
+                  variant="tertiary"
+                  className="rounded-xl border border-white/10 bg-white/[0.03] p-3 space-y-1"
+                >
+                  <div className="text-muted">
+                    {isTr ? "Aktif Fare Bataryası" : "Active Mouse Battery"}
+                  </div>
+                  <div className="text-lg font-mono font-bold tabular-nums">
+                    {battery?.percent !== null && battery?.percent !== undefined
+                      ? `%${battery.percent}`
+                      : isTr
+                        ? "Uykuda"
+                        : "Sleeping"}
+                  </div>
+                  <div className="text-[11px] text-muted">
+                    {battery?.isCharging
+                      ? isTr
+                        ? "USB-C Şarj Oluyor"
+                        : "Charging via USB-C"
+                      : isTr
+                        ? "UWB Kablosuz Deşarj"
+                        : "Discharging on UWB"}
+                  </div>
+                </Surface>
 
-              <Surface variant="tertiary" className="rounded-xl border border-border p-3 space-y-1">
-                <div className="text-muted">
+                <Surface
+                  variant="tertiary"
+                  className="rounded-xl border border-white/10 bg-white/[0.03] p-3 space-y-1"
+                >
+                  <div className="text-muted">
+                    {isTr
+                      ? "Baz İstasyonu Yedek Batarya (0x1880)"
+                      : "Base Station Spare Battery (0x1880)"}
+                  </div>
+                  <div className="text-lg font-mono font-bold tabular-nums">
+                    {supportsChargerBattery && chargerPercent !== null
+                      ? `%${chargerPercent}`
+                      : isTr
+                        ? "Yalnızca 0x1880 Baz"
+                        : "0x1880 Base Only"}
+                  </div>
+                  <div className="text-[11px] text-muted">
+                    {supportsChargerBattery && chargerPercent !== null && chargerPercent >= 95
+                      ? isTr
+                        ? "Anında Değişime Hazır (Hot-Swap)"
+                        : "Hot-Swap Ready"
+                      : isTr
+                        ? "Şarj Yuvası İzleniyor"
+                        : "Charger Bay Monitored"}
+                  </div>
+                </Surface>
+              </div>
+
+              <HeroSlider
+                label={
+                  isTr
+                    ? "Hareketsizlik Uyku Süresi (1–20 dk · 0x29)"
+                    : "Inactivity Sleep Timer (1–20 min · 0x29)"
+                }
+                min={1}
+                max={20}
+                step={1}
+                value={sleepMinutes}
+                displayValue={`${sleepMinutes} ${isTr ? "dk" : "min"}`}
+                onChange={(min) => void onWriteSleepTimerMinutes(min)}
+              />
+            </Surface>
+          }
+          centerStage={
+            <div className="relative flex flex-col items-center justify-center w-full min-h-[360px] gap-2 select-none">
+              <DeviceProductImage
+                family={family}
+                category="mouse"
+                imagePath={identity.imagePath}
+                displayName={identity.modelName}
+                sizeClass="h-56 sm:h-64 w-full max-w-[340px] drop-shadow-[0_22px_38px_rgba(0,0,0,0.75)]"
+                variant="floating"
+              />
+              <img
+                src={baseImagePath}
+                alt={isTr ? "8K UWB Baz İstasyonu" : "8K UWB Base Station"}
+                className="h-24 w-auto object-contain opacity-95 drop-shadow-[0_14px_24px_rgba(0,0,0,0.7)]"
+              />
+            </div>
+          }
+          rightColumn={
+            <Surface
+              variant="secondary"
+              className="card rounded-2xl border border-border p-4 space-y-4"
+            >
+              <GlassBandHeader
+                tone="indigo"
+                as="h3"
+                icon={<Zap className="h-4 w-4 text-accent" aria-hidden="true" />}
+                title={
+                  isTr ? "DÜŞÜK GÜÇ (0x19) & BAZ LED (0x25)" : "LOW POWER (0x19) & BASE LED (0x25)"
+                }
+              />
+
+              <HeroSlider
+                label={
+                  isTr
+                    ? "Düşük Pil Tetikleme Eşiği (%5–%20)"
+                    : "Low Battery Trigger Threshold (5%–20%)"
+                }
+                min={5}
+                max={20}
+                step={1}
+                value={highEfficiency.batteryThresholdPercent}
+                displayValue={`%${highEfficiency.batteryThresholdPercent}`}
+                onChange={(batteryThresholdPercent) =>
+                  void onWriteHighEfficiency({
+                    batteryThresholdPercent,
+                    rateCode: highEfficiency.rateCode,
+                  })
+                }
+              />
+
+              <div className="space-y-1.5 text-xs">
+                <Label className="text-xs font-semibold">
+                  {isTr ? "Eşik Altında Otomatik Polling Düşürme" : "Low-Battery Fallback Action"}
+                </Label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      { code: 3, label: "1000 Hz" },
+                      { code: 4, label: "500 Hz" },
+                      { code: 5, label: "250 Hz" },
+                      { code: 6, label: "125 Hz" },
+                      { code: 7, label: isTr ? "Sadece LED Uyarısı" : "LED Warning Only" },
+                    ] as const
+                  ).map((item) => (
+                    <Button
+                      key={item.code}
+                      size="sm"
+                      variant={highEfficiency.rateCode === item.code ? "primary" : "secondary"}
+                      onPress={() =>
+                        void onWriteHighEfficiency({
+                          batteryThresholdPercent: highEfficiency.batteryThresholdPercent,
+                          rateCode: item.code as SenseiRivalHighEfficiencyRateCode,
+                        })
+                      }
+                    >
+                      {item.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5 pt-2 border-t border-white/[0.08] text-xs">
+                <Label className="text-xs font-semibold">
                   {isTr
-                    ? "Baz İstasyonu Yedek Batarya (0x1880)"
-                    : "Base Station Spare Battery (0x1880)"}
+                    ? "Baz İstasyonu Durum LED Modu (0x25)"
+                    : "Base Station Status LED Mode (0x25)"}
+                </Label>
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      { mode: 0, label: isTr ? "Polling × Sensör Hızı" : "Polling × Sensor Rate" },
+                      { mode: 1, label: isTr ? "Fare Pil Seviyesi" : "Mouse Battery Level" },
+                      { mode: 2, label: isTr ? "Kapalı (Gece Modu)" : "Off (Stealth)" },
+                    ] as const
+                  ).map((item) => (
+                    <Button
+                      key={item.mode}
+                      size="sm"
+                      variant={ledIndicatorMode === item.mode ? "primary" : "secondary"}
+                      onPress={() =>
+                        void onWriteLedIndicatorMode(item.mode as SenseiRivalLedIndicatorMode)
+                      }
+                    >
+                      {item.label}
+                    </Button>
+                  ))}
                 </div>
-                <div className="text-lg font-mono font-bold tabular-nums">
-                  {supportsChargerBattery && chargerPercent !== null
-                    ? `%${chargerPercent}`
-                    : isTr
-                      ? "Yalnızca 0x1880 Baz"
-                      : "0x1880 Base Only"}
-                </div>
-                <div className="text-[11px] text-muted">
-                  {supportsChargerBattery && chargerPercent !== null && chargerPercent >= 95
-                    ? isTr
-                      ? "Anında Değişime Hazır (Hot-Swap)"
-                      : "Hot-Swap Ready"
-                    : isTr
-                      ? "Şarj Yuvası İzleniyor"
-                      : "Charger Bay Monitored"}
-                </div>
-              </Surface>
-            </div>
-
-            <HeroSlider
-              label={
-                isTr
-                  ? "Hareketsizlik Uyku Süresi (1–20 dk · 0x29)"
-                  : "Inactivity Sleep Timer (1–20 min · 0x29)"
-              }
-              min={1}
-              max={20}
-              step={1}
-              value={sleepMinutes}
-              displayValue={`${sleepMinutes} ${isTr ? "dk" : "min"}`}
-              onChange={(min) => void onWriteSleepTimerMinutes(min)}
-            />
-          </Surface>
-
-          <Surface
-            variant="secondary"
-            className="lg:col-span-6 rounded-2xl border border-border p-4 space-y-4"
-          >
-            <GlassBandHeader
-              tone="indigo"
-              as="h3"
-              icon={<Zap className="h-4 w-4 text-accent" aria-hidden="true" />}
-              title={
-                isTr
-                  ? "Düşük Güç Koruması (0x19) & Baz İstasyonu LED (0x25)"
-                  : "Low Power Guard (0x19) & Base Station LED (0x25)"
-              }
-            />
-
-            <HeroSlider
-              label={
-                isTr
-                  ? "Düşük Pil Tetikleme Eşiği (%5–%20)"
-                  : "Low Battery Trigger Threshold (5%–20%)"
-              }
-              min={5}
-              max={20}
-              step={1}
-              value={highEfficiency.batteryThresholdPercent}
-              displayValue={`%${highEfficiency.batteryThresholdPercent}`}
-              onChange={(batteryThresholdPercent) =>
-                void onWriteHighEfficiency({
-                  batteryThresholdPercent,
-                  rateCode: highEfficiency.rateCode,
-                })
-              }
-            />
-
-            <div className="space-y-1.5 text-xs">
-              <Label className="text-xs font-semibold">
-                {isTr ? "Eşik Altında Otomatik Polling Düşürme" : "Low-Battery Fallback Action"}
-              </Label>
-              <div className="flex flex-wrap gap-1.5">
-                {(
-                  [
-                    { code: 3, label: "1000 Hz" },
-                    { code: 4, label: "500 Hz" },
-                    { code: 5, label: "250 Hz" },
-                    { code: 6, label: "125 Hz" },
-                    { code: 7, label: isTr ? "Sadece LED Uyarısı" : "LED Warning Only" },
-                  ] as const
-                ).map((item) => (
-                  <Button
-                    key={item.code}
-                    size="sm"
-                    variant={highEfficiency.rateCode === item.code ? "primary" : "secondary"}
-                    onPress={() =>
-                      void onWriteHighEfficiency({
-                        batteryThresholdPercent: highEfficiency.batteryThresholdPercent,
-                        rateCode: item.code as SenseiRivalHighEfficiencyRateCode,
-                      })
-                    }
-                  >
-                    {item.label}
-                  </Button>
-                ))}
               </div>
-            </div>
-
-            <div className="space-y-1.5 pt-2 border-t border-border text-xs">
-              <Label className="text-xs font-semibold">
-                {isTr
-                  ? "Baz İstasyonu Durum LED Modu (0x25)"
-                  : "Base Station Status LED Mode (0x25)"}
-              </Label>
-              <div className="flex flex-wrap gap-1.5">
-                {(
-                  [
-                    { mode: 0, label: isTr ? "Polling × Sensör Hızı" : "Polling × Sensor Rate" },
-                    { mode: 1, label: isTr ? "Fare Pil Seviyesi" : "Mouse Battery Level" },
-                    { mode: 2, label: isTr ? "Kapalı (Gece Modu)" : "Off (Stealth)" },
-                  ] as const
-                ).map((item) => (
-                  <Button
-                    key={item.mode}
-                    size="sm"
-                    variant={ledIndicatorMode === item.mode ? "primary" : "secondary"}
-                    onPress={() =>
-                      void onWriteLedIndicatorMode(item.mode as SenseiRivalLedIndicatorMode)
-                    }
-                  >
-                    {item.label}
-                  </Button>
-                ))}
-              </div>
-            </div>
-          </Surface>
-        </div>
+            </Surface>
+          }
+        />
       )}
 
       {/* TAB 5: PURE-BROWSER 8K PRO LABS */}
@@ -1340,6 +1411,24 @@ export function SenseiRivalProControlPanel({
           onChangeSmartMenuDpi={(en, val) => onChangeSmartMenuDpi?.(en, val)}
         />
       )}
+
+      {/* Spatial HUD Bottom Action Capsule */}
+      <BottomActionCapsule
+        leftContent={
+          <span className="inline-flex items-center gap-2 font-mono text-[11px] text-muted">
+            <span className="text-foreground font-semibold">{identity.modelName}</span>
+            <span>•</span>
+            <span>
+              S{safeDpiIdx + 1} · {currentStage.x} CPI · {currentPerf.pollingHz}/
+              {currentPerf.reportHz} Hz
+            </span>
+          </span>
+        }
+        livePreviewLabel={isTr ? "Canlı RAM Önizleme: Açık" : "Live RAM Preview: On"}
+        livePreviewActive={true}
+        primaryLabel={translate(locale, "web.srSaveOnboard")}
+        onPrimaryAction={() => void onCommitFlash()}
+      />
     </div>
   );
 }

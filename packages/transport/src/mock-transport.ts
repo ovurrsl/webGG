@@ -484,7 +484,26 @@ const FIXTURES: Record<HardwareFixtureName, MockTransportConfig> = {
     feature: { reportId: 0x05, byteLength: 40 },
     inputReports: [{ reportId: 0x01, byteLength: 63 }],
     outputReports: [{ reportId: 0x02, byteLength: 47 }],
-    featureReports: DUALSENSE_SHARED_FEATURE_REPORTS,
+    featureReports: [
+      ...DUALSENSE_SHARED_FEATURE_REPORTS,
+      { reportId: 0x60, byteLength: 63 },
+      { reportId: 0x61, byteLength: 63 },
+      { reportId: 0x62, byteLength: 63 },
+      { reportId: 0x63, byteLength: 63 },
+      { reportId: 0x68, byteLength: 63 },
+      { reportId: 0x70, byteLength: 63 },
+      { reportId: 0x71, byteLength: 63 },
+      { reportId: 0x72, byteLength: 63 },
+      { reportId: 0x73, byteLength: 63 },
+      { reportId: 0x74, byteLength: 63 },
+      { reportId: 0x75, byteLength: 63 },
+      { reportId: 0x76, byteLength: 63 },
+      { reportId: 0x77, byteLength: 63 },
+      { reportId: 0x78, byteLength: 63 },
+      { reportId: 0x79, byteLength: 63 },
+      { reportId: 0x7a, byteLength: 63 },
+      { reportId: 0x7b, byteLength: 63 },
+    ],
   },
   "dualsense-bt": {
     vendorId: SONY_VENDOR_ID,
@@ -547,12 +566,121 @@ export const DUALSENSE_CAPTURED_INPUT_0X01_PAYLOAD = new Uint8Array([
   0x16, 0x17, 0x6b, 0xfd, 0x11, 0x08, 0x00, 0x14, 0x13, 0xf6, 0x26, 0x75, 0xd9, 0xb1, 0xa4,
 ]);
 
+function makeMockEdgeProfileParts(
+  readBase: number,
+  label: string,
+  opts?: {
+    readonly empty?: boolean;
+    readonly leftCurveId?: number;
+    readonly rightCurveId?: number;
+    readonly leftTrigger?: readonly [number, number];
+    readonly rightTrigger?: readonly [number, number];
+    readonly paddles?: readonly [number, number];
+  },
+): [Uint8Array, Uint8Array, Uint8Array] {
+  const p0 = new Uint8Array(64);
+  const p1 = new Uint8Array(64);
+  const p2 = new Uint8Array(64);
+  p0[0] = readBase;
+  p1[0] = readBase + 1;
+  p2[0] = readBase + 2;
+  if (opts?.empty) {
+    p0[1] = 16;
+    p1[1] = 1;
+    p2[1] = 2;
+    return [p0, p1, p2];
+  }
+  p0[1] = 0;
+  p0[2] = 1;
+  p1[1] = 1;
+  p2[1] = 2;
+  const units = [...label].slice(0, 40).map((ch) => ch.charCodeAt(0));
+  for (let i = 0; i < units.length; i++) {
+    const u = units[i] ?? 0;
+    if (i < 27) {
+      p0[6 + i * 2] = u & 0xff;
+      p0[7 + i * 2] = (u >>> 8) & 0xff;
+    } else {
+      const j = i - 27;
+      p1[2 + j * 2] = u & 0xff;
+      p1[3 + j * 2] = (u >>> 8) & 0xff;
+    }
+  }
+  for (let i = 0; i < 16; i++) p1[28 + i] = (readBase + i) & 0xff;
+  p1[44] = 3;
+  p1.set([128, 128, 196, 196, 225, 225], 47);
+  p1[53] = 3;
+  p1.set([128, 128, 196, 196], 56);
+  p2[2] = 225;
+  p2[3] = 225;
+  p2[4] = opts?.leftTrigger?.[0] ?? 0;
+  p2[5] = opts?.leftTrigger?.[1] ?? 255;
+  p2[6] = opts?.rightTrigger?.[0] ?? 0;
+  p2[7] = opts?.rightTrigger?.[1] ?? 255;
+  for (let i = 0; i < 16; i++) p2[10 + i] = i;
+  if (opts?.paddles) {
+    p2[10 + 14] = opts.paddles[0];
+    p2[10 + 15] = opts.paddles[1];
+  }
+  p2[30] = opts?.leftCurveId ?? 0;
+  p2[32] = opts?.rightCurveId ?? 0;
+  return [p0, p1, p2];
+}
+
 function installDualSenseResponders(transport: MockTransport): MockTransport {
   let nvsUnlocked = false;
   let lastTestCmd: { deviceId: number; actionId: number } = { deviceId: 3, actionId: 3 };
   let lastCalibReply = new Uint8Array([0x83, 0x01, 0x01, 0x02]);
+  const isEdge = transport.getSummary().productId === DUALSENSE_EDGE_PRODUCT_ID;
+
+  // 4 DualSense Edge onboard slots: 0x70 (△ Default), 0x73 (□), 0x76 (✕), 0x79 (○)
+  const edgeSlots = new Map<number, [Uint8Array, Uint8Array, Uint8Array]>(
+    isEdge
+      ? [
+          [0x70, makeMockEdgeProfileParts(0x70, "Default")],
+          [
+            0x73,
+            makeMockEdgeProfileParts(0x73, "FPS Competitive", {
+              leftCurveId: 1,
+              rightCurveId: 2,
+              leftTrigger: [0, 120],
+              rightTrigger: [0, 120],
+              paddles: [5, 4], // Left Paddle -> Cross (5), Right Paddle -> Circle (4)
+            }),
+          ],
+          [
+            0x76,
+            makeMockEdgeProfileParts(0x76, "Precision Aim", {
+              leftCurveId: 3,
+              rightCurveId: 2,
+              paddles: [13, 10], // Left Paddle -> L3 (13), Right Paddle -> R3 (10)
+            }),
+          ],
+          [0x79, makeMockEdgeProfileParts(0x79, "", { empty: true })],
+        ]
+      : [],
+  );
+  const selectorToReadBase: Record<number, number> = {
+    99: 0x70,
+    96: 0x73,
+    97: 0x76,
+    98: 0x79,
+  };
+  const clearCodeToReadBase: Record<number, number> = {
+    2: 0x73,
+    3: 0x76,
+    4: 0x79,
+  };
 
   transport.setFeatureResponder((reportId) => {
+    if (isEdge && reportId >= 0x70 && reportId <= 0x7b) {
+      const slotOffset = Math.floor((reportId - 0x70) / 3);
+      const partIdx = (reportId - 0x70) % 3;
+      const base = 0x70 + slotOffset * 3;
+      const parts = edgeSlots.get(base);
+      const part = parts?.[partIdx];
+      if (part) return part.slice();
+    }
     if (reportId === 0x20) return DUALSENSE_CAPTURED_FEATURE_0X20;
     if (reportId === 0x22) return DUALSENSE_CAPTURED_FEATURE_0X22;
     if (reportId === 0x05) return DUALSENSE_CAPTURED_FEATURE_0X05;
@@ -598,6 +726,28 @@ function installDualSenseResponders(transport: MockTransport): MockTransport {
       const calibType = entry.payload[2] ?? 1;
       const status = action === 2 ? 2 : 1;
       lastCalibReply = new Uint8Array([0x83, 0x01, calibType, status]);
+    } else if (
+      isEdge &&
+      entry.kind === "feature" &&
+      (entry.reportId === 0x60 || entry.reportId === 0x61 || entry.reportId === 0x62)
+    ) {
+      const readBase = selectorToReadBase[entry.reportId];
+      const partIdx = entry.payload[0] ?? 255;
+      if (readBase !== undefined && partIdx >= 0 && partIdx <= 2) {
+        const existing =
+          edgeSlots.get(readBase) ?? makeMockEdgeProfileParts(readBase, "", { empty: true });
+        const wire = new Uint8Array(64);
+        wire[0] = readBase + partIdx;
+        wire.set(entry.payload.subarray(0, 63), 1);
+        existing[partIdx] = wire;
+        edgeSlots.set(readBase, existing);
+      }
+    } else if (isEdge && entry.kind === "feature" && entry.reportId === 0x68) {
+      const clearCode = entry.payload[0] ?? 0;
+      const readBase = clearCodeToReadBase[clearCode];
+      if (readBase !== undefined) {
+        edgeSlots.set(readBase, makeMockEdgeProfileParts(readBase, "", { empty: true }));
+      }
     }
   });
 

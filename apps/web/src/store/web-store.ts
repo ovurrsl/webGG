@@ -82,6 +82,8 @@ import {
   type DualSenseDeviceIdentity,
   DualSenseDriver,
   type DualSenseDynamicLightbarMode,
+  type DualSenseEdgeProfile,
+  type DualSenseEdgeWritableSelector,
   type DualSenseHapticTexture,
   type DualSenseInputTelemetry,
   type DualSenseOutputState,
@@ -673,6 +675,7 @@ export interface WebAppState {
   readonly dualSenseAudioToHapticsConfig: DualSenseAudioToHapticsConfig;
   readonly dualSenseAudioBands: DualSenseAudioSpectrumBands;
   readonly dualSenseNvsUnlocked: boolean;
+  readonly dualSenseEdgeProfiles: readonly DualSenseEdgeProfile[];
   readonly dualSenseMicActive: boolean;
   readonly dualSenseMicLevel: number;
   readonly pendingSiblingPrompt: PendingSiblingPrompt | null;
@@ -811,6 +814,12 @@ export interface WebAppState {
   refreshDualSenseIdentity(): Promise<void>;
   setDualSenseNvsUnlocked(unlocked: boolean): void;
   runDualSenseCalibration(kind: "center" | "range", commitPermanent: boolean): Promise<void>;
+  refreshDualSenseEdgeProfiles(): Promise<void>;
+  writeDualSenseEdgeProfile(
+    selector: DualSenseEdgeWritableSelector,
+    profile: DualSenseEdgeProfile,
+  ): Promise<void>;
+  clearDualSenseEdgeProfile(selector: DualSenseEdgeWritableSelector): Promise<void>;
   writeSenseiRivalDpiStages(
     stages: readonly SenseiRivalDpiStage[],
     activeIndex: number,
@@ -1615,6 +1624,12 @@ export const useWebStore = create<WebAppState>((set, get) => {
           rt.firmware = `${identity.firmware.bdmRevision} · ${identity.firmware.updateVersionHex}`;
         }
       }
+      if (isEdge && driver.getTransportMode() === "usb") {
+        const edgeSlots = await driver.readEdgeProfiles().catch(() => []);
+        set({ dualSenseEdgeProfiles: edgeSlots });
+      } else {
+        set({ dualSenseEdgeProfiles: [] });
+      }
       const existingShadow = await driver.readShadow().catch(() => null);
       if (existingShadow?.dualSenseSettings) {
         const saved = existingShadow.dualSenseSettings;
@@ -2290,6 +2305,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
     dualSenseAudioToHapticsConfig: DEFAULT_AUDIO_TO_HAPTICS_CONFIG,
     dualSenseAudioBands: { bass: 0, mid: 0, treble: 0, rms: 0 },
     dualSenseNvsUnlocked: false,
+    dualSenseEdgeProfiles: [],
     dualSenseMicActive: false,
     dualSenseMicLevel: 0,
     pendingSiblingPrompt: null,
@@ -4771,6 +4787,52 @@ export const useWebStore = create<WebAppState>((set, get) => {
       );
     },
 
+    refreshDualSenseEdgeProfiles: async () => {
+      const id = get().focusedLogicalId ?? "controller-dualsense";
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof DualSenseDriver)) return;
+      await runSafeAction(async () => {
+        const slots = await driver.readEdgeProfiles();
+        set({ dualSenseEdgeProfiles: slots });
+      });
+    },
+
+    writeDualSenseEdgeProfile: async (selector, profile) => {
+      const id = get().focusedLogicalId ?? "controller-dualsense";
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof DualSenseDriver)) {
+        throw new Error("DualSense Edge controller is not connected.");
+      }
+      await runSafeAction(
+        async () => {
+          await driver.writeEdgeProfile(selector, profile);
+          const refreshed = await driver.readEdgeProfiles();
+          set({ dualSenseEdgeProfiles: refreshed });
+        },
+        get().locale === "tr"
+          ? `DualSense Edge slotu (0x${selector.toString(16)}) CRC-32 ile doğrulandı ve kaydedildi`
+          : `DualSense Edge slot (0x${selector.toString(16)}) verified with CRC-32 and saved`,
+      );
+    },
+
+    clearDualSenseEdgeProfile: async (selector) => {
+      const id = get().focusedLogicalId ?? "controller-dualsense";
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof DualSenseDriver)) {
+        throw new Error("DualSense Edge controller is not connected.");
+      }
+      await runSafeAction(
+        async () => {
+          await driver.clearEdgeProfile(selector);
+          const refreshed = await driver.readEdgeProfiles();
+          set({ dualSenseEdgeProfiles: refreshed });
+        },
+        get().locale === "tr"
+          ? `DualSense Edge slotu (0x${selector.toString(16)}) 0x68 ile temizlendi`
+          : `DualSense Edge slot (0x${selector.toString(16)}) cleared via 0x68`,
+      );
+    },
+
     writeSenseiRivalDpiStages: async (stages, activeIndex) => {
       const id = get().focusedLogicalId;
       if (!id) return;
@@ -5090,6 +5152,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
         dualSenseAudioToHapticsConfig: DEFAULT_AUDIO_TO_HAPTICS_CONFIG,
         dualSenseAudioBands: { bass: 0, mid: 0, treble: 0, rms: 0 },
         dualSenseNvsUnlocked: false,
+        dualSenseEdgeProfiles: [],
         dualSenseMicActive: false,
         dualSenseMicLevel: 0,
         streamingPolicy: "smartBattery",

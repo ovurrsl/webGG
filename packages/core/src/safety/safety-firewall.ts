@@ -1,4 +1,5 @@
-import { SCHEMA19_EXPECTED_VERSION } from "../profile/crc32-ieee.js";
+import { DUALSENSE_EDGE_PRODUCT_ID } from "@webgg/transport";
+import { computeSeededCrc32Ieee, SCHEMA19_EXPECTED_VERSION } from "../profile/crc32-ieee.js";
 import {
   type ConnectionMode,
   isBootloaderPid,
@@ -1184,6 +1185,95 @@ export class SafetyFirewall {
           "OPCODE_NOT_ALLOWLISTED",
           `DualSense 0x82 calibration tuple [${action}, ${target}, ${mode}] is not allowlisted.`,
         );
+      }
+      return;
+    }
+
+    // DualSense Edge (0x0DF2) Onboard Profile Slots (USB-only, CRC-32 verified)
+    // 0x63 = Factory Default (Triangle) — permanently protected as read-only
+    if (reportId === 0x63) {
+      throw new SafetyViolationError(
+        "FORBIDDEN_OPCODE",
+        "DualSense Edge default profile slot 0x63 (Triangle) is read-only and cannot be overwritten.",
+      );
+    }
+
+    // 0x60 (Square), 0x61 (Cross), 0x62 (Circle) — 3-part 63B WebHID payloads with 0xA3 per-report CRC-32
+    if (reportId === 0x60 || reportId === 0x61 || reportId === 0x62) {
+      if (ctx.productId !== DUALSENSE_EDGE_PRODUCT_ID) {
+        throw new SafetyViolationError(
+          "OPCODE_NOT_ALLOWLISTED",
+          `DualSense Edge profile report ${hex(reportId)} is only allowed on PID 0x0DF2.`,
+        );
+      }
+      if (isBluetooth) {
+        throw new SafetyViolationError(
+          "BLUETOOTH_NVS_FORBIDDEN",
+          `DualSense Edge onboard profile write (${hex(reportId)}) is strictly USB-only.`,
+        );
+      }
+      if (payload.byteLength !== 63) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `DualSense Edge profile write ${hex(reportId)} requires 63 bytes (64B wire), received ${payload.byteLength}.`,
+        );
+      }
+      const partIdx = payload[0] ?? 255;
+      if (partIdx > 2) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `DualSense Edge profile part index must be 0..2, received ${partIdx}.`,
+        );
+      }
+      const wireZeroed = new Uint8Array(64);
+      wireZeroed[0] = reportId;
+      wireZeroed.set(payload.subarray(0, 59), 1);
+      const expectedCrc = computeSeededCrc32Ieee([0xa3], wireZeroed);
+      const view = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
+      const actualCrc = view.getUint32(59, true);
+      if (actualCrc !== expectedCrc) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `DualSense Edge profile ${hex(reportId)} part ${partIdx} CRC-32 mismatch (got 0x${actualCrc.toString(16)}, expected 0x${expectedCrc.toString(16)}).`,
+        );
+      }
+      return;
+    }
+
+    // 0x68 Clear custom Edge profile slot (payload[0] in {2=Square, 3=Cross, 4=Circle}, bytes 1..62 zero)
+    if (reportId === 0x68) {
+      if (ctx.productId !== DUALSENSE_EDGE_PRODUCT_ID) {
+        throw new SafetyViolationError(
+          "OPCODE_NOT_ALLOWLISTED",
+          "DualSense Edge profile clear (0x68) is only allowed on PID 0x0DF2.",
+        );
+      }
+      if (isBluetooth) {
+        throw new SafetyViolationError(
+          "BLUETOOTH_NVS_FORBIDDEN",
+          "DualSense Edge profile clear (0x68) is strictly USB-only.",
+        );
+      }
+      if (payload.byteLength !== 63) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `DualSense Edge profile clear 0x68 requires 63 bytes, received ${payload.byteLength}.`,
+        );
+      }
+      const clearCode = payload[0] ?? 0;
+      if (clearCode !== 2 && clearCode !== 3 && clearCode !== 4) {
+        throw new SafetyViolationError(
+          "INVALID_SLOT_INDEX",
+          `DualSense Edge profile clear 0x68 only permits custom slots 2 (Square), 3 (Cross), or 4 (Circle); got ${clearCode}.`,
+        );
+      }
+      for (let i = 1; i < 63; i++) {
+        if ((payload[i] ?? 0) !== 0) {
+          throw new SafetyViolationError(
+            "INVALID_PAYLOAD_BOUNDS",
+            "DualSense Edge profile clear 0x68 payload bytes 1..62 must be zero.",
+          );
+        }
       }
       return;
     }

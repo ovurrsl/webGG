@@ -56,6 +56,10 @@ export {
   TouchpadMultiTouchCard,
 } from "./hardware/DualSenseDiagnosticsWidgets.js";
 export {
+  DualSenseEdgeProfilesCard,
+  type DualSenseEdgeProfilesCardProps,
+} from "./hardware/DualSenseEdgeProfilesCard.js";
+export {
   DualSenseGyroAimArena,
   type DualSenseGyroAimArenaProps,
 } from "./hardware/DualSenseGyroAimArena.js";

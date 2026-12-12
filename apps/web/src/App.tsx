@@ -423,6 +423,10 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
             onRunCalibration={(kind, commitPermanent) =>
               store.runDualSenseCalibration(kind, commitPermanent)
             }
+            edgeProfiles={store.dualSenseEdgeProfiles}
+            onRefreshEdgeProfiles={() => store.refreshDualSenseEdgeProfiles()}
+            onSaveEdgeProfile={(sel, prof) => store.writeDualSenseEdgeProfile(sel, prof)}
+            onClearEdgeProfile={(sel) => store.clearDualSenseEdgeProfile(sel)}
           />
         );
       default:
@@ -531,7 +535,7 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
           dirtyRam={store.dirtyRam}
           activeSlot={store.activeSlot}
           canUndo={store.canUndo}
-          hideDefaultDock={focusedDevice.family !== "controller-dualsense"}
+          hideDefaultDock={true}
           pendingSiblingPrompt={store.pendingSiblingPrompt}
           onAuthorizeSibling={() => void store.authorizeSiblingPid()}
           onDismissSibling={store.dismissSiblingPrompt}
