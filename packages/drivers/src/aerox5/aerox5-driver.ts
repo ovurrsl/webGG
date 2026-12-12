@@ -338,7 +338,7 @@ export class Aerox5Driver implements MouseDriverCapabilities {
       };
     }
     if (parsed.kind === "invalid") {
-      throw new DeviceSleepError(this.family, `Aerox 5 battery invalid: ${parsed.reason}`);
+      throw new Error(`Aerox 5 battery invalid: ${parsed.reason}`);
     }
     return {
       connectionState: "connected",
