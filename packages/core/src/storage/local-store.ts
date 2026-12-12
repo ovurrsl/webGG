@@ -578,12 +578,16 @@ export class WebGGLocalStore {
     const seq = await tx.store.add(record);
     const total = await tx.store.count();
     if (total > this.maxBatterySamples) {
+      const stored = await tx.store.getAll();
+      const oldestFirst = stored.toSorted(
+        (a, b) => a.timestampUtc.localeCompare(b.timestampUtc) || (a.seq ?? 0) - (b.seq ?? 0),
+      );
       let toDelete = total - this.maxBatterySamples;
-      let cursor = await tx.store.openCursor();
-      while (cursor && toDelete > 0) {
-        await cursor.delete();
+      for (const sample of oldestFirst) {
+        if (toDelete <= 0) break;
+        if (sample.seq === undefined) continue;
+        await tx.store.delete(sample.seq);
         toDelete--;
-        cursor = await cursor.continue();
       }
     }
     await tx.done;
