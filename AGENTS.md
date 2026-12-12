@@ -19,7 +19,7 @@ All agents operating in the `webGG` monorepo MUST follow these architectural, UI
 
 - **Unopinionated Visual Freedom:** Build and evolve UI components using **Tailwind CSS v4** + **Headless React Aria** (`react-aria-components`) governed by root [`DESIGN.md`](file:///c:/Users/ovurr/Desktop/webGG/DESIGN.md) (Apple / macOS Pro Apps aesthetic) and pure local primitives in `packages/ui/src/primitives/ui-kit.tsx`. Do NOT add external styled component kits.
 - **Conflict-Free Design Skill Hierarchy:** Route visual tokens & bans to `DESIGN.md`; Liquid Glass materials/refraction/rim rules to `.agents/skills/apple-liquid-glass/SKILL.md`; responsive Tailwind v4 spacing to `.agents/skills/tailwind-design-system/SKILL.md`; visual hierarchy & critique to `.agents/skills/impeccable/SKILL.md`; interaction feel & easing to `.agents/skills/emil-design-eng/SKILL.md`; and final UI/a11y audit to `.agents/skills/web-design-guidelines/SKILL.md`.
-- **CSP & Dynamic Styles:** Production CSP uses `script-src 'self'`, `style-src 'self' 'unsafe-inline'` (required for runtime positioning and slider transforms), `object-src 'none'`, `frame-ancestors 'none'`, and `Permissions-Policy: hid=(self), usb=(), camera=(), microphone=(self), geolocation=(), speaker-selection=(self)`. Never use `eval()`, `new Function()`, or `dangerouslySetInnerHTML`.
+- **CSP & Dynamic Styles:** Production CSP uses `script-src 'self'`, `style-src 'self' 'unsafe-inline'` (required for runtime positioning and slider transforms), `object-src 'none'`, `frame-ancestors 'none'`, and `Permissions-Policy: hid=(self), usb=(), camera=(), microphone=(self), geolocation=(), speaker-selection=(self), display-capture=(self)`. Never use `eval()`, `new Function()`, or `dangerouslySetInnerHTML`.
 
 ## 4. Windows PowerShell 5.1 Shell Conventions
 
@@ -32,3 +32,9 @@ All agents operating in the `webGG` monorepo MUST follow these architectural, UI
 - **Prohibited MCP Servers:** NEVER call any `hostinger-*` MCP server tool in `webGG` (disabled in `.agents/mcp_config.json`).
 - **Prohibited Global Skills:** NEVER activate unrelated global skills in `webGG` (`firebase-*`, `firestore-*`, `extension-to-functions-codebase`, `xcode-project-setup`, `gdrive`, `chrome-extensions`, `cookie-debugging`, `migrate-agent-settings`, `migrate-workflows`).
 - **Authoritative Workspace Skills (Conflict-Free Hierarchy per `DESIGN.md`):** Route visual tokens & bans to `DESIGN.md`; Liquid Glass materials/refraction/rim rules to `.agents/skills/apple-liquid-glass/SKILL.md`; responsive Tailwind v4 spacing to `.agents/skills/tailwind-design-system/SKILL.md`; visual hierarchy & critique to `.agents/skills/impeccable/SKILL.md`; interaction feel & easing to `.agents/skills/emil-design-eng/SKILL.md`; final UI/a11y audit to `.agents/skills/web-design-guidelines/SKILL.md`; WebHID protocol & safety to `.agents/skills/webgg-hid-protocol/SKILL.md`; and build/lint/test/E2E gates to `.agents/skills/webgg-quality-gates/SKILL.md`.
+
+## 6. Git Branching & Local-Only Build Policy
+
+- **Feature Branches Only:** Push every update on a new descriptive branch (`feat/...`, `fix/...`, `chore/...`); never push directly to `main`.
+- **Local Verification & Builds Only:** Run all builds (`pnpm --filter @webgg/web build`), typechecks, Biome checks, unit/E2E/visual tests, and secret scans locally on this machine before pushing.
+- **Zero GitHub Actions Build Minutes:** Do not add auto-triggered `.github/workflows` CI jobs (`on: push` / `on: pull_request`) that consume GitHub Actions build minutes.
