@@ -542,10 +542,13 @@ export class GoogleDriveSyncProvider implements ISyncProvider {
       readonly name?: string;
       readonly webViewLink?: string;
     };
+    if (!created.id) {
+      throw new Error("Google Drive media upload finished without a file id.");
+    }
     const uploadedAtUtc = new Date(this.nowMs()).toISOString();
     this.lastSyncedAt = uploadedAtUtc;
     return {
-      fileId: created.id ?? "",
+      fileId: created.id,
       name: created.name ?? safeName,
       folder: input.folder,
       webViewLink: created.webViewLink ?? null,
