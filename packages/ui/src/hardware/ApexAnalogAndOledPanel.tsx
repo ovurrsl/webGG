@@ -22,7 +22,7 @@ import {
   StudioTabBar,
   type StudioTabItem,
 } from "../primitives/Primitives.js";
-import { Button, Card, Chip, Separator, Surface } from "../primitives/ui-kit.js";
+import { Button, Card, Surface } from "../primitives/ui-kit.js";
 import { ApexKeybindingsTab, ApexPerKeyRgbTab } from "./ApexBindingsAndRgbPanels.js";
 import {
   ApexDualActuationSection,
@@ -230,65 +230,38 @@ export function ApexAnalogAndOledPanel({
   };
 
   return (
-    <div className="space-y-4">
-      <Card className="card--secondary p-1">
-        <Card.Content className="px-3 py-2">
-          <div className="flex flex-wrap items-center justify-between gap-3 w-full">
-            <div className="flex flex-wrap items-center gap-3 min-w-0">
-              <DeviceProductImage
-                family="keyboard-apex-pro-gen3"
-                category="keyboard"
-                displayName="Apex Pro TKL Wireless Gen 3"
-                sizeClass="h-10 w-14 shrink-0"
-                variant="framed"
-              />
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-base sm:text-lg font-bold tracking-tight truncate">
-                    {`Apex Pro TKL Wireless Gen 3 — ${profileName || `Slot ${activeSlot}`}`}
-                  </h2>
-                  <Chip size="sm" variant="soft" color="accent">
-                    <Chip.Label className="font-mono text-[10px] font-semibold">
-                      {locale === "tr" ? "Tüm Apex Pro cihazları" : "All Apex Pro devices"}
-                    </Chip.Label>
-                  </Chip>
-                </div>
-                <p className="text-xs text-muted truncate">
-                  {locale === "tr"
-                    ? "Shift + tık ile çoklu tuş seçin; Actuation (0.1–4.0 mm) ve Rapid Trigger canlı RAM önizleme olarak akar."
-                    : "Shift + click for multi-key selection; Actuation (0.1–4.0 mm) and Rapid Trigger stream as live RAM preview."}
-                </p>
-              </div>
-            </div>
-
-            <fieldset
-              className="flex flex-wrap items-center gap-1.5 border-0 p-0 m-0"
-              aria-label="Profil Slotu"
-            >
-              {[1, 2, 3, 4, 5].map((slot) => (
-                <Button
-                  key={slot}
-                  size="sm"
-                  variant={activeSlot === slot ? "primary" : "secondary"}
-                  className="tabular-nums"
-                  onPress={() => onChangeSlot(slot)}
-                >
-                  Slot {slot}
-                </Button>
-              ))}
-            </fieldset>
-          </div>
-        </Card.Content>
-        <Separator />
-        <Card.Content className="px-3 py-1.5">
+    <div className="space-y-3">
+      <div className="webgg-liquid-chrome px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+          <h2 lang="en" className="text-sm font-bold uppercase tracking-wide truncate">
+            {`Apex Pro TKL Wireless Gen 3 — ${profileName || `Slot ${activeSlot}`}`}
+          </h2>
+          <span className="hidden xl:inline text-border">|</span>
           <StudioTabBar
             ariaLabel={locale === "tr" ? "Apex Pro Stüdyo Sekmeleri" : "Apex Pro Studio Tabs"}
             tabs={tabs}
             activeTab={activeTab}
             onChange={setActiveTab}
           />
-        </Card.Content>
-      </Card>
+        </div>
+
+        <fieldset
+          className="flex flex-wrap items-center gap-1 border-0 p-0 m-0"
+          aria-label="Profil Slotu"
+        >
+          {[1, 2, 3, 4, 5].map((slot) => (
+            <Button
+              key={slot}
+              size="sm"
+              variant={activeSlot === slot ? "primary" : "secondary"}
+              className="h-7 px-2 text-xs tabular-nums"
+              onPress={() => onChangeSlot(slot)}
+            >
+              Slot {slot}
+            </Button>
+          ))}
+        </fieldset>
+      </div>
 
       {activeTab === "actuation" && (
         <div className="webgg-kb-grid">

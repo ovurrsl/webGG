@@ -135,50 +135,35 @@ export function QckPrismControlPanel({
       aria-label={
         locale === "tr" ? "QcK Prism Çift Bölgeli RGB Kontrolü" : "QcK Prism 2-Zone RGB Control"
       }
-      className="space-y-4"
+      className="space-y-3"
     >
-      <Card className="card--secondary p-1">
-        <Card.Content className="px-3 py-2">
-          <div className="flex flex-wrap items-center justify-between gap-3 w-full">
-            <div className="flex flex-wrap items-center gap-3 min-w-0">
-              <DeviceProductImage
-                family="mousemat-qck-prism"
-                category="mousepad"
-                displayName={displayName}
-                sizeClass="h-10 w-16 shrink-0"
-                variant="framed"
-              />
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-base sm:text-lg font-bold tracking-tight truncate">
-                    {displayName}
-                  </h2>
-                  <StatusPill tone="ok">Wave 2 · 2-Zone RGB</StatusPill>
-                </div>
-                <p className="text-xs text-muted truncate">
-                  {locale === "tr"
-                    ? "Çift bölgeli 360° ışık tüpü canlı RGB kontrolü (0x0E Özellik + 0x0C Parlaklık + 0x0D Uygulama)."
-                    : "Live dual-zone 360° light-guide RGB control (0x0E Feature + 0x0C Brightness + 0x0D Output)."}
-                </p>
-              </div>
-            </div>
+      <div className="webgg-liquid-chrome px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+          <h2 lang="en" className="text-sm font-bold uppercase tracking-wide truncate">
+            {displayName}
+          </h2>
+          <StatusPill tone="ok">Wave 2 · 2-Zone RGB</StatusPill>
+          <span className="hidden lg:inline text-xs text-muted truncate">
+            {locale === "tr"
+              ? "360° Çift Bölgeli Canlı Işık Tüpü (0x0E / 0x0C / 0x0D)"
+              : "360° Dual-Zone Live Light-Guide (0x0E / 0x0C / 0x0D)"}
+          </span>
+        </div>
 
-            <Button
-              size="sm"
-              variant="secondary"
-              onPress={() => {
-                if (onApplyStaticRgb) {
-                  onApplyStaticRgb(zone0);
-                } else {
-                  onWriteTwoZoneRgb([zone0, zone0]);
-                }
-              }}
-            >
-              {locale === "tr" ? "Bölge 1'i İki Tarafa Eşitle" : "Sync Zone 1 to Both"}
-            </Button>
-          </div>
-        </Card.Content>
-      </Card>
+        <Button
+          size="sm"
+          variant="secondary"
+          onPress={() => {
+            if (onApplyStaticRgb) {
+              onApplyStaticRgb(zone0);
+            } else {
+              onWriteTwoZoneRgb([zone0, zone0]);
+            }
+          }}
+        >
+          {locale === "tr" ? "Bölge 1'i İki Tarafa Eşitle" : "Sync Zone 1 to Both"}
+        </Button>
+      </div>
 
       <div className="webgg-studio-stage">
         <div className="webgg-stage-left">

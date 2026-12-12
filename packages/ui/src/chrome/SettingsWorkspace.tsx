@@ -19,11 +19,12 @@ import {
   DeviceProductImage,
   GlassBandHeader,
   HeroSwitch,
+  SpatialLeaderOverlay,
   StatusPill,
   type WebGGAccent,
   type WebGGThemeMode,
 } from "../primitives/Primitives.js";
-import { Alert, Button, Label, ListBox, Select, Separator } from "../primitives/ui-kit.js";
+import { Alert, Button, Label, ListBox, Select } from "../primitives/ui-kit.js";
 import type { ScenePresetId } from "./ChromeViews.js";
 
 export type SettingsSectionId =
@@ -220,69 +221,59 @@ export function SettingsWorkspace({
   return (
     <section
       aria-label={locale === "tr" ? "Uygulama Ayarları" : "Application Settings"}
-      className="py-2 space-y-6"
+      className="space-y-3 pb-2"
     >
-      <div className="space-y-1">
-        <p className="text-xs font-medium text-muted">
-          {locale === "tr" ? "Tercihler ve Sistem" : "Preferences & System"}
-        </p>
-        <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight">
-          {locale === "tr" ? "Ayarlar" : "Settings"}
-        </h2>
-      </div>
-
-      <div className="flex flex-col md:flex-row gap-8 items-start">
+      <div className="webgg-liquid-chrome px-3 py-1.5 flex flex-wrap items-center justify-between gap-1.5">
         <nav
           aria-label={locale === "tr" ? "Ayar Kategorileri" : "Settings Categories"}
-          className="w-full md:w-[232px] shrink-0 space-y-5"
+          className="flex flex-wrap items-center gap-1 min-w-0"
         >
-          <div className="space-y-1">
-            <div className="px-2.5 pb-1 text-[11px] font-semibold text-muted uppercase tracking-wider">
-              webGG
-            </div>
-            {webItems.map((item) => (
-              <Button
-                key={item.id}
-                size="sm"
-                fullWidth
-                variant={section === item.id ? "secondary" : "ghost"}
-                className="justify-start h-9 px-2.5 text-[13px] font-medium"
-                onPress={() => setSection(item.id)}
-              >
-                {item.icon}
-                <span className="truncate">{item.label}</span>
-              </Button>
-            ))}
-          </div>
-
-          <Separator />
-
-          <div className="space-y-1">
-            <div className="px-2.5 pb-1 text-[11px] font-semibold text-muted uppercase tracking-wider flex items-center justify-between">
-              <span>{locale === "tr" ? "Masaüstü · Kilitli" : "Desktop · Locked"}</span>
-              <Lock className="h-3 w-3" aria-hidden="true" />
-            </div>
-            {desktopItems.map((item) => (
-              <Button
-                key={item.id}
-                size="sm"
-                fullWidth
-                variant={section === item.id ? "secondary" : "ghost"}
-                className="justify-between h-9 px-2.5 text-[13px] font-medium"
-                onPress={() => setSection(item.id)}
-              >
-                <span className="inline-flex items-center gap-2 min-w-0">
-                  {item.icon}
-                  <span className="truncate">{item.label}</span>
-                </span>
-                <Lock className="h-3 w-3 text-muted shrink-0" aria-hidden="true" />
-              </Button>
-            ))}
-          </div>
+          <span className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface-secondary/75 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-foreground">
+            <SlidersHorizontal className="h-3 w-3 text-accent" aria-hidden="true" />
+            <span>{locale === "tr" ? "KATEGORİ" : "CATEGORY"}</span>
+          </span>
+          {webItems.map((item) => (
+            <Button
+              key={item.id}
+              size="sm"
+              variant={section === item.id ? "primary" : "ghost"}
+              className="h-7 px-2 text-[11px] font-medium"
+              onPress={() => setSection(item.id)}
+            >
+              {item.icon}
+              <span>{item.label}</span>
+            </Button>
+          ))}
+          <span className="hidden xl:inline text-border px-0.5">|</span>
+          {desktopItems.map((item) => (
+            <Button
+              key={item.id}
+              size="sm"
+              variant={section === item.id ? "secondary" : "ghost"}
+              className="h-7 px-1.5 text-[11px] font-medium opacity-80"
+              onPress={() => setSection(item.id)}
+            >
+              {item.icon}
+              <span>{item.label}</span>
+              <Lock className="h-2.5 w-2.5 text-muted shrink-0" aria-hidden="true" />
+            </Button>
+          ))}
         </nav>
 
-        <div className="flex-1 min-w-0 grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start">
-          <div className="min-w-0 max-w-3xl w-full space-y-6">
+        <Button
+          size="sm"
+          variant="secondary"
+          className="h-7 px-2.5 text-[11px] shrink-0"
+          onPress={onOpenDrawer}
+        >
+          <ShieldCheck className="h-3.5 w-3.5 text-success" aria-hidden="true" />
+          {locale === "tr" ? "Audit · Yedek · Diff" : "Audit · Backup · Diff"}
+        </Button>
+      </div>
+
+      <div className="webgg-studio-stage">
+        <div className="webgg-stage-left">
+          <div className="min-w-0 w-full space-y-3">
             {section === "general" && (
               <div className="space-y-4">
                 <div className="space-y-1">
@@ -981,74 +972,117 @@ export function SettingsWorkspace({
               </div>
             )}
           </div>
+        </div>
 
-          <aside className="space-y-4">
-            <div className="card p-1">
-              <GlassBandHeader
-                tone="indigo"
-                icon={<Sliders className="h-4 w-4" aria-hidden="true" />}
-                title={locale === "tr" ? "Sistem & Ekosistem Özeti" : "System & Ecosystem Status"}
+        <div className="webgg-stage-center">
+          <div className="webgg-hero-core" aria-hidden="true" />
+          <div className="webgg-hero-ring" aria-hidden="true" />
+          <SpatialLeaderOverlay variant="keyboard" />
+          <div className="relative z-10 flex flex-col items-center justify-center gap-3 w-full">
+            <div className="flex items-end justify-center gap-4">
+              <DeviceProductImage
+                family="headset-nova-pro"
+                category="headset"
+                displayName="Arctis Nova Pro Wireless"
+                sizeClass="h-40 w-40"
+                variant="floating"
               />
-              <div className="p-4 space-y-4 text-xs">
-                <div className="flex items-center justify-center gap-3 py-2 rounded-2xl border border-separator bg-surface-secondary/45">
-                  <DeviceProductImage
-                    family="keyboard-apex-pro-gen3"
-                    category="keyboard"
-                    displayName="Apex Pro TKL Wireless Gen 3"
-                    sizeClass="h-14 w-16"
-                    variant="floating"
-                  />
-                  <DeviceProductImage
-                    family="headset-nova-pro"
-                    category="headset"
-                    displayName="Arctis Nova Pro Wireless"
-                    sizeClass="h-14 w-14"
-                    variant="floating"
-                  />
-                  <DeviceProductImage
-                    family="mouse-aerox5-wireless"
-                    category="mouse"
-                    displayName="Aerox 5 Wireless"
-                    sizeClass="h-14 w-14"
-                    variant="floating"
-                  />
-                </div>
+              <DeviceProductImage
+                family="mouse-aerox5-wireless"
+                category="mouse"
+                displayName="Aerox 5 Wireless"
+                sizeClass="h-36 w-36"
+                variant="floating"
+              />
+            </div>
+            <DeviceProductImage
+              family="keyboard-apex-pro-gen3"
+              category="keyboard"
+              displayName="Apex Pro TKL Wireless Gen 3"
+              sizeClass="h-44 w-full max-w-[380px]"
+              variant="floating"
+            />
+          </div>
+        </div>
 
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between py-1.5 border-b border-separator">
-                    <span className="text-muted">{locale === "tr" ? "Tema" : "Theme"}</span>
-                    <StatusPill tone="local">
-                      {theme === "dark"
-                        ? locale === "tr"
-                          ? "Koyu · Liquid Glass"
-                          : "Dark · Liquid Glass"
-                        : locale === "tr"
-                          ? "Açık"
-                          : "Light"}
-                    </StatusPill>
-                  </div>
-                  <div className="flex items-center justify-between py-1.5 border-b border-separator">
-                    <span className="text-muted">
-                      {locale === "tr" ? "Canlı Akış" : "Live Policy"}
-                    </span>
-                    <span className="font-mono font-semibold text-foreground">
-                      {streamingPolicy}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between py-1.5">
-                    <span className="text-muted">Anti-Brick</span>
-                    <StatusPill tone="ok">
-                      {locale === "tr" ? "9 Bootloader Engelli" : "9 Bootloaders Blocked"}
-                    </StatusPill>
-                  </div>
+        <aside className="webgg-stage-right">
+          <div className="card p-1">
+            <GlassBandHeader
+              tone="indigo"
+              icon={<Sliders className="h-4 w-4" aria-hidden="true" />}
+              title={locale === "tr" ? "Sistem & Ekosistem Özeti" : "System & Ecosystem Status"}
+            />
+            <div className="p-3.5 space-y-3 text-xs">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between py-1.5 border-b border-separator">
+                  <span className="text-muted">{locale === "tr" ? "Tema" : "Theme"}</span>
+                  <StatusPill tone="local">
+                    {theme === "dark"
+                      ? locale === "tr"
+                        ? "Koyu · Liquid Glass"
+                        : "Dark · Liquid Glass"
+                      : locale === "tr"
+                        ? "Açık"
+                        : "Light"}
+                  </StatusPill>
                 </div>
+                <div className="flex items-center justify-between py-1.5 border-b border-separator">
+                  <span className="text-muted">
+                    {locale === "tr" ? "Canlı Akış" : "Live Policy"}
+                  </span>
+                  <span className="font-mono font-semibold text-foreground">{streamingPolicy}</span>
+                </div>
+                <div className="flex items-center justify-between py-1.5">
+                  <span className="text-muted">Anti-Brick</span>
+                  <StatusPill tone="ok">
+                    {locale === "tr" ? "9 Bootloader Engelli" : "9 Bootloaders Blocked"}
+                  </StatusPill>
+                </div>
+              </div>
 
-                <Button size="sm" variant="primary" fullWidth onPress={onOpenDrawer}>
-                  {locale === "tr" ? "Audit · Yedek · Diff Aç" : "Open Audit · Backup · Diff"}
-                </Button>
+              <Button size="sm" variant="primary" fullWidth onPress={onOpenDrawer}>
+                {locale === "tr" ? "Audit · Yedek · Diff Aç" : "Open Audit · Backup · Diff"}
+              </Button>
+            </div>
+          </div>
+
+          <div className="card p-1">
+            <GlassBandHeader
+              tone="cyan"
+              icon={<ShieldCheck className="h-4 w-4" aria-hidden="true" />}
+              title={locale === "tr" ? "Yerel Yedek & Gizlilik" : "Local Backup & Privacy"}
+            />
+            <div className="p-3.5 space-y-2 text-xs text-muted">
+              <p>
+                {locale === "tr"
+                  ? "Tüm cihaz profilleri, yedekler ve denetim kayıtları yalnızca tarayıcınızda yerel olarak saklanır."
+                  : "All device profiles, backups, and audit logs stay strictly local in your browser."}
+              </p>
+              <div className="flex items-center justify-between pt-1 border-t border-separator">
+                <span>{locale === "tr" ? "Telemetri & Bulut" : "Telemetry & Cloud"}</span>
+                <StatusPill tone="ok">
+                  {locale === "tr" ? "Kapalı (0 Byte)" : "Off (0 B)"}
+                </StatusPill>
               </div>
             </div>
-          </aside>
+          </div>
+        </aside>
+      </div>
+
+      <div className="webgg-floating-dock">
+        <div className="webgg-liquid-chrome px-4 py-2 flex flex-wrap items-center justify-center gap-3 text-xs">
+          <span className="inline-flex items-center gap-1.5 text-muted">
+            <span className="h-2 w-2 rounded-full bg-success" aria-hidden="true" />
+            <span>
+              {locale === "tr"
+                ? "Anti-Brick Aktif · Canlı Önizleme: Açık"
+                : "Anti-Brick Active · Live Preview: On"}
+            </span>
+          </span>
+          <span className="hidden sm:inline text-border">|</span>
+          <Button size="sm" variant="primary" onPress={onOpenDrawer}>
+            {locale === "tr" ? "Audit · Yedek · Diff" : "Audit · Backup · Diff"}
+          </Button>
         </div>
       </div>
     </section>

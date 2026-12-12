@@ -11,7 +11,7 @@ import {
   StudioTabBar,
   type StudioTabItem,
 } from "../primitives/Primitives.js";
-import { Button, Card, Chip, Label, Separator, Slider, Surface } from "../primitives/ui-kit.js";
+import { Button, Card, Label, Slider, Surface } from "../primitives/ui-kit.js";
 
 const EQ_LABELS = ["31", "62", "125", "250", "500", "1K", "2K", "4K", "8K", "16K"] as const;
 const ARENA9_EQ_PRESETS = ["Flat", "Bass", "Focus", "Smiley", "Warm", "Custom"] as const;
@@ -147,53 +147,27 @@ export function Arena9ControlPanel({
   return (
     <section
       aria-label={locale === "tr" ? "Arena 9 Ses & RGB Stüdyosu" : "Arena 9 Audio & RGB Studio"}
-      className="space-y-4"
+      className="space-y-3"
     >
-      <Card className="card--secondary p-1">
-        <Card.Content className="px-3 py-2">
-          <div className="flex flex-wrap items-center justify-between gap-3 w-full">
-            <div className="flex flex-wrap items-center gap-3 min-w-0">
-              <DeviceProductImage
-                family="audio-arena-9"
-                category="speaker"
-                displayName="Arena 9"
-                sizeClass="h-10 w-10 shrink-0"
-                variant="framed"
-              />
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-base sm:text-lg font-bold tracking-tight truncate">
-                    Arena 9
-                  </h2>
-                  <Chip size="sm" variant="secondary" color="default">
-                    <Speaker className="h-3 w-3" aria-hidden="true" />
-                    <Chip.Label>{locale === "tr" ? "Hoparlör 5.1" : "5.1 Speaker"}</Chip.Label>
-                  </Chip>
-                  <StatusPill tone="ok">Stage 3 · Live HID (0x1A05)</StatusPill>
-                </div>
-                <p className="text-xs text-muted truncate">
-                  {`${locale === "tr" ? "Sürüm" : "FW"}: ${status.firmware ?? "2.7.11"} · Surround: ${
-                    status.surroundUpmix ? "5.1 Upmix" : "2.0"
-                  }`}
-                </p>
-              </div>
-            </div>
-
-            <Button size="sm" variant="primary" onPress={onSaveOnboard}>
-              {locale === "tr" ? "Donanıma Kaydet (0x09)" : "Save Onboard (0x09)"}
-            </Button>
-          </div>
-        </Card.Content>
-        <Separator />
-        <Card.Content className="px-3 py-1.5">
+      <div className="webgg-liquid-chrome px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+          <h2 lang="en" className="text-sm font-bold uppercase tracking-wide truncate">
+            Arena 9
+          </h2>
+          <StatusPill tone="ok">Stage 3 · Live HID (0x1A05)</StatusPill>
+          <span className="hidden xl:inline text-border">|</span>
           <StudioTabBar
             ariaLabel={locale === "tr" ? "Arena 9 Stüdyo Sekmeleri" : "Arena 9 Studio Tabs"}
             tabs={tabs}
             activeTab={activeTab}
             onChange={setActiveTab}
           />
-        </Card.Content>
-      </Card>
+        </div>
+
+        <Button size="sm" variant="primary" onPress={onSaveOnboard}>
+          {locale === "tr" ? "Donanıma Kaydet (0x09)" : "Save Onboard (0x09)"}
+        </Button>
+      </div>
 
       {activeTab === "audio" && (
         <div className="webgg-studio-stage">

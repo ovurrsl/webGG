@@ -20,7 +20,7 @@ import {
   StudioTabBar,
   type StudioTabItem,
 } from "../primitives/Primitives.js";
-import { Button, Card, Chip, Label, Separator, Slider, Surface } from "../primitives/ui-kit.js";
+import { Button, Card, Chip, Label, Slider, Surface } from "../primitives/ui-kit.js";
 import { OledImageDitherUploader } from "./OledImageDitherUploader.js";
 
 const EQ_LABELS = ["31", "62", "125", "250", "500", "1K", "2K", "4K", "8K", "16K"] as const;
@@ -239,55 +239,17 @@ export function NovaProControlPanel({
 
   return (
     <div className="space-y-4">
-      <Card className="card--secondary p-1">
-        <Card.Content className="px-3 py-2">
-          <div className="flex flex-wrap items-center justify-between gap-3 w-full">
-            <div className="flex flex-wrap items-center gap-3 min-w-0">
-              <DeviceProductImage
-                family="headset-nova-pro"
-                category="headset"
-                displayName="Arctis Nova Pro Wireless"
-                sizeClass="h-10 w-10 shrink-0"
-                variant="framed"
-              />
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-base sm:text-lg font-bold tracking-tight truncate">
-                    Arctis Nova Pro Wireless
-                  </h2>
-                  <Chip size="sm" variant="soft" color="accent">
-                    <Chip.Label className="font-mono text-[10px] font-semibold">
-                      HID 0x12E0 · {translate(locale, "web.sonarLockedBadge")}
-                    </Chip.Label>
-                  </Chip>
-                </div>
-                <p className="text-xs text-muted truncate">
-                  {`${locale === "tr" ? "Ses Tekerleği" : "Wheel Volume"}: ${
-                    status.wheelVolumeByte ?? "—"
-                  } · Gain: ${status.gainMode.toLocaleUpperCase("en-US")}`}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <StatusPill tone="ok">
-                {locale === "tr" ? "Kulaklık" : "Headset"}:{" "}
-                {status.headsetBatteryPercent !== null ? `%${status.headsetBatteryPercent}` : "—"}
-              </StatusPill>
-              <StatusPill tone="local">
-                {locale === "tr" ? "Yedek Pil" : "Dock Slot"}:{" "}
-                {Math.round((status.dockBatteryBars / 8) * 100)}%
-              </StatusPill>
-              {onSaveOnboard && (
-                <Button size="sm" variant="primary" onPress={onSaveOnboard}>
-                  {locale === "tr" ? "Donanıma Kaydet (0x09)" : "Save Onboard (0x09)"}
-                </Button>
-              )}
-            </div>
-          </div>
-        </Card.Content>
-        <Separator />
-        <Card.Content className="px-3 py-1.5">
+      <div className="webgg-liquid-chrome px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+          <h2 lang="en" className="text-sm font-bold uppercase tracking-wide truncate">
+            Arctis Nova Pro Wireless
+          </h2>
+          <Chip size="sm" variant="soft" color="accent">
+            <Chip.Label className="font-mono text-[10px] font-semibold">
+              HID 0x12E0 · {translate(locale, "web.sonarLockedBadge")}
+            </Chip.Label>
+          </Chip>
+          <span className="hidden xl:inline text-border">|</span>
           <StudioTabBar
             ariaLabel={
               locale === "tr"
@@ -298,8 +260,24 @@ export function NovaProControlPanel({
             activeTab={activeTab}
             onChange={setActiveTab}
           />
-        </Card.Content>
-      </Card>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <StatusPill tone="ok">
+            {locale === "tr" ? "Kulaklık" : "Headset"}:{" "}
+            {status.headsetBatteryPercent !== null ? `%${status.headsetBatteryPercent}` : "—"}
+          </StatusPill>
+          <StatusPill tone="local">
+            {locale === "tr" ? "Yedek Pil" : "Dock Slot"}:{" "}
+            {Math.round((status.dockBatteryBars / 8) * 100)}%
+          </StatusPill>
+          {onSaveOnboard && (
+            <Button size="sm" variant="primary" onPress={onSaveOnboard}>
+              {locale === "tr" ? "Donanıma Kaydet (0x09)" : "Save Onboard (0x09)"}
+            </Button>
+          )}
+        </div>
+      </div>
 
       {activeTab === "audio" && (
         <div className="webgg-studio-stage">

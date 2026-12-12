@@ -160,6 +160,12 @@ async function collectDomAudit(page, opts) {
     const dockNoOverlap = !kbdRect || !dockRect || dockRect.top >= kbdRect.bottom - 1;
     const kbdNoClip = !kbd || kbd.scrollWidth <= kbd.clientWidth + 2;
 
+    const headerEl = document.querySelector("header.webgg-liquid-chrome");
+    const headerHeight = headerEl ? Math.round(headerEl.getBoundingClientRect().height) : 0;
+    const docHeight = Math.round(document.documentElement.scrollHeight);
+    const compactHeader = !options.maxHeaderHeight || headerHeight <= options.maxHeaderHeight;
+    const compactViewport = !options.maxDocHeight || docHeight <= options.maxDocHeight;
+
     const text = document.body.textContent ?? "";
     const noTurkishBrokenUpper =
       !text.includes("HİGH") && !text.includes("WİRELESS") && !text.includes("PRİSM");
@@ -167,6 +173,10 @@ async function collectDomAudit(page, opts) {
     return {
       bodyScrollWidth,
       viewportWidth,
+      headerHeight,
+      docHeight,
+      compactHeader,
+      compactViewport,
       noHorizontalOverflow: bodyScrollWidth <= viewportWidth,
       brokenImages: brokenImages === 0,
       brokenImageCount: brokenImages,
@@ -215,6 +225,8 @@ async function captureAndVerifyView({ page, stitchPage, errors, viewId, opts, re
   if (!metrics.dockNoOverlap) failedChecks.push("dockOverlap");
   if (!metrics.kbdNoClip) failedChecks.push("kbdClip");
   if (!metrics.noTurkishBrokenUpper) failedChecks.push("turkishUpper");
+  if (!metrics.compactHeader) failedChecks.push(`headerTooTall(${metrics.headerHeight}px)`);
+  if (!metrics.compactViewport) failedChecks.push(`viewportTooTall(${metrics.docHeight}px)`);
 
   const passed = failedChecks.length === 0;
   const livePath = path.join(OUT_DIR, `live-${viewId}.png`);
@@ -427,7 +439,9 @@ async function main() {
       requireAurora: true,
       requireSlimSliders: false,
       requireVerticalEq: false,
-      requireSpatialLeaders: false,
+      requireSpatialLeaders: true,
+      maxHeaderHeight: 112,
+      maxDocHeight: 1080,
     },
     results,
   });

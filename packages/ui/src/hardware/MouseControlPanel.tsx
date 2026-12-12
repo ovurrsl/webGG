@@ -250,75 +250,49 @@ export function MouseControlPanel({
         }}
       />
 
-      <Card className="card--secondary p-1">
-        <Card.Content className="px-3 py-2">
-          <div className="flex flex-wrap items-center justify-between gap-3 w-full">
-            <div className="flex flex-wrap items-center gap-3 min-w-0">
-              <DeviceProductImage
-                family={familyId}
-                category="mouse"
-                displayName={displayName}
-                sizeClass="h-10 w-10 shrink-0"
-                variant="framed"
-              />
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-base sm:text-lg font-bold tracking-tight truncate">
-                    {displayName}
-                  </h2>
-                  <Chip size="sm" variant="soft" color="accent">
-                    <Chip.Label className="font-mono text-[10px] font-semibold">
-                      {isAerox5 ? "TrueMove Air" : "TrueMove Air 4K"}
-                    </Chip.Label>
-                  </Chip>
-                </div>
-                <p className="text-xs text-muted truncate">
-                  {isAerox5
-                    ? locale === "tr"
-                      ? "TrueMove Air (100–18.000 CPI LUT) · 11 Tuş"
-                      : "TrueMove Air (100–18,000 CPI LUT) · 11 Buttons"
-                    : locale === "tr"
-                      ? "TrueMove Air 4K (100–26.000 DPI) · 4000 Hz"
-                      : "TrueMove Air 4K (100–26,000 DPI) · 4000 Hz"}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {firmware && firmware !== "—" && (
-                <Chip size="sm" variant="tertiary" color="default">
-                  <Chip.Label className="font-mono tabular-nums">FW {firmware}</Chip.Label>
-                </Chip>
-              )}
-              {battery && (battery.percent !== null || battery.isCharging) && (
-                <StatusPill tone={battery.isCharging ? "ok" : "neutral"}>
-                  {battery.percent !== null
-                    ? `${locale === "tr" ? `%${battery.percent}` : `${battery.percent}%`}${battery.isCharging ? " ⚡" : ""}`
-                    : `${translate(locale, "web.chargingLabel")} ⚡`}
-                </StatusPill>
-              )}
-              {!requiresFirstWriteConfirm ? (
-                <StatusPill tone="ok">{translate(locale, "web.hardwareReadBadge")}</StatusPill>
-              ) : (
-                <StatusPill tone={firstWriteConfirmed ? "local" : "warn"}>
-                  {firstWriteConfirmed
-                    ? translate(locale, "web.localShadowBadge")
-                    : translate(locale, "web.needsConfirmBadge")}
-                </StatusPill>
-              )}
-            </div>
-          </div>
-        </Card.Content>
-        <Separator />
-        <Card.Content className="px-3 py-1.5">
+      <div className="webgg-liquid-chrome px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+          <h2 lang="en" className="text-sm font-bold uppercase tracking-wide truncate">
+            {displayName}
+          </h2>
+          <Chip size="sm" variant="soft" color="accent">
+            <Chip.Label className="font-mono text-[10px] font-semibold">
+              {isAerox5 ? "TrueMove Air" : "TrueMove Air 4K"}
+            </Chip.Label>
+          </Chip>
+          <span className="hidden xl:inline text-border">|</span>
           <StudioTabBar
             ariaLabel={locale === "tr" ? "Fare Stüdyo Sekmeleri" : "Mouse Studio Tabs"}
             tabs={tabs}
             activeTab={activeTab}
             onChange={setActiveTab}
           />
-        </Card.Content>
-      </Card>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {firmware && firmware !== "—" && (
+            <Chip size="sm" variant="tertiary" color="default">
+              <Chip.Label className="font-mono tabular-nums">FW {firmware}</Chip.Label>
+            </Chip>
+          )}
+          {battery && (battery.percent !== null || battery.isCharging) && (
+            <StatusPill tone={battery.isCharging ? "ok" : "neutral"}>
+              {battery.percent !== null
+                ? `${locale === "tr" ? `%${battery.percent}` : `${battery.percent}%`}${battery.isCharging ? " ⚡" : ""}`
+                : `${translate(locale, "web.chargingLabel")} ⚡`}
+            </StatusPill>
+          )}
+          {!requiresFirstWriteConfirm ? (
+            <StatusPill tone="ok">{translate(locale, "web.hardwareReadBadge")}</StatusPill>
+          ) : (
+            <StatusPill tone={firstWriteConfirmed ? "local" : "warn"}>
+              {firstWriteConfirmed
+                ? translate(locale, "web.localShadowBadge")
+                : translate(locale, "web.needsConfirmBadge")}
+            </StatusPill>
+          )}
+        </div>
+      </div>
 
       {activeTab === "dpi" && (
         <div className="webgg-studio-stage">

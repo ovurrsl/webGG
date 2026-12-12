@@ -10,12 +10,12 @@ import {
   type TimelineUndoEntry,
   translate,
 } from "@webgg/core";
+import type { DualSenseCalibrationData, DualSenseInputTelemetry } from "@webgg/drivers";
 import type { StreamingPolicyMode } from "@webgg/effects";
 import {
   ArrowLeft,
   ArrowLeftRight,
   AudioWaveform,
-  CheckCircle2,
   Crosshair,
   Film,
   Gamepad2,
@@ -28,6 +28,7 @@ import {
   Usb,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { DualSenseGyroAimArena } from "../hardware/DualSenseGyroAimArena.js";
 import { DualSensePreviewPanel } from "../hardware/DualSensePreviewPanel.js";
 import {
   CompatGlassPill,
@@ -599,10 +600,14 @@ export function LockedModulePreviewCard({
   locale,
   moduleId,
   onBackToDevices,
+  dualSenseTelemetry = null,
+  dualSenseCalibration = null,
 }: {
   readonly locale: Locale;
   readonly moduleId: "sonar" | "moments" | "aimTools";
   readonly onBackToDevices: () => void;
+  readonly dualSenseTelemetry?: DualSenseInputTelemetry | null | undefined;
+  readonly dualSenseCalibration?: DualSenseCalibrationData | null | undefined;
 }) {
   const [fromGame, setFromGame] = useState("valorant");
   const [toGame, setToGame] = useState("cs2");
@@ -827,6 +832,12 @@ export function LockedModulePreviewCard({
                 />
               </div>
             </div>
+
+            <DualSenseGyroAimArena
+              locale={locale}
+              telemetry={dualSenseTelemetry}
+              calibration={dualSenseCalibration}
+            />
           </div>
         )}
       </Card.Content>
@@ -924,9 +935,9 @@ function CockpitShell({
 
   return (
     <div className="min-h-dvh w-full flex flex-col text-foreground">
-      <div className="w-full max-w-[1640px] mx-auto px-4 sm:px-6 pt-3 sticky top-0 z-30">
-        <header className="webgg-liquid-chrome px-4 sm:px-5 pt-2.5 pb-0 space-y-1.5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="w-full max-w-[1640px] mx-auto px-4 sm:px-5 pt-2 sticky top-0 z-30">
+        <header className="webgg-liquid-chrome px-4 pt-1.5 pb-0 space-y-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
@@ -987,7 +998,7 @@ function CockpitShell({
           </div>
 
           {activeNav === "devices" && focusedLogicalId && devices.length > 1 && (
-            <div className="border-t border-separator py-1.5 flex flex-wrap items-center justify-center gap-1.5">
+            <div className="border-t border-separator py-1 flex flex-wrap items-center justify-center gap-1">
               {devices.map((d) => {
                 const selected = focusedLogicalId === d.logicalId;
                 const cat = resolveDeviceCategory(d.family, d.category);
@@ -996,11 +1007,11 @@ function CockpitShell({
                     key={d.logicalId}
                     size="sm"
                     variant={selected ? "primary" : "ghost"}
-                    className="h-7 px-2.5 text-xs"
+                    className="h-6 px-2 text-[11px]"
                     onPress={() => onSelectDevice(d.logicalId)}
                   >
                     <DeviceCategoryIcon category={cat} className="h-3 w-3 shrink-0" />
-                    <span className="truncate max-w-[150px]">{d.displayName}</span>
+                    <span className="truncate max-w-[140px]">{d.displayName}</span>
                     {d.batteryPercent !== null && (
                       <span className="font-mono text-[10px] opacity-80">%{d.batteryPercent}</span>
                     )}
@@ -1012,7 +1023,7 @@ function CockpitShell({
         </header>
       </div>
 
-      <main className="flex-1 px-4 sm:px-6 py-5 space-y-5 max-w-[1640px] w-full mx-auto">
+      <main className="flex-1 px-4 sm:px-5 py-3 space-y-3 max-w-[1640px] w-full mx-auto">
         <h2 className="sr-only">
           {locale === "tr" ? "Donanım Kontrol Paneli" : "Hardware Control Workspace"}
         </h2>
@@ -1049,6 +1060,8 @@ export function BentoOverviewGrid({
   onSelectNav,
   onSelectDevice,
   onConnectDualSense,
+  dualSenseTelemetry = null,
+  dualSenseCalibration = null,
 }: {
   readonly locale: Locale;
   readonly theme: WebGGThemeMode;
@@ -1076,6 +1089,8 @@ export function BentoOverviewGrid({
   readonly onSelectNav?: ((section: CockpitNavSection) => void) | undefined;
   readonly onSelectDevice?: ((logicalId: string) => void) | undefined;
   readonly onConnectDualSense?: (() => void) | undefined;
+  readonly dualSenseTelemetry?: DualSenseInputTelemetry | null | undefined;
+  readonly dualSenseCalibration?: DualSenseCalibrationData | null | undefined;
 }) {
   const sidebarDevices = allDevices ?? devices;
   const lockedModule =
@@ -1144,13 +1159,15 @@ export function BentoOverviewGrid({
           locale={locale}
           moduleId={lockedModule}
           onBackToDevices={() => onSelectNav?.("overview")}
+          dualSenseTelemetry={dualSenseTelemetry}
+          dualSenseCalibration={dualSenseCalibration}
         />
       ) : (
-        <section aria-label={translate(locale, "web.bentoTitle")} className="space-y-6 pb-16">
+        <section aria-label={translate(locale, "web.bentoTitle")} className="space-y-3 pb-3">
           <div className="webgg-ov-grid">
-            <div className="space-y-5 min-w-0">
+            <div className="space-y-3 min-w-0">
               {onApplyScenePreset && (
-                <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
                   <div className="flex-1 min-w-0">
                     <ScenePresetsBar
                       locale={locale}
@@ -1179,7 +1196,7 @@ export function BentoOverviewGrid({
                   </Card.Content>
                 </Card>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
                   {devices.map((dev) => {
                     const novaHeadsetOff =
                       dev.family === "headset-nova-pro" &&
@@ -1193,13 +1210,16 @@ export function BentoOverviewGrid({
                     const category = resolveDeviceCategory(dev.family, dev.category);
                     const catLabel = deviceCategoryLabel(locale, category);
                     return (
-                      <article key={dev.logicalId} className="webgg-ov-card gap-3">
-                        <div className="flex items-start justify-between gap-3">
+                      <article key={dev.logicalId} className="webgg-ov-card gap-2">
+                        <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0 space-y-0.5">
-                            <h3 className="text-sm font-bold tracking-tight leading-snug line-clamp-2">
+                            <h3
+                              lang="en"
+                              className="text-[13px] font-bold uppercase tracking-wide leading-tight truncate"
+                            >
                               {dev.displayName}
                             </h3>
-                            <p className="text-[11px] text-muted flex items-center gap-1.5">
+                            <p className="text-[10px] text-muted flex items-center gap-1.5">
                               <DeviceCategoryIcon
                                 category={category}
                                 className="h-3 w-3 shrink-0"
@@ -1231,13 +1251,19 @@ export function BentoOverviewGrid({
                           </div>
                         </div>
 
-                        <div className="webgg-ov-media">
+                        <div
+                          className={`webgg-ov-media ${
+                            category === "mousepad"
+                              ? "rounded-xl ring-1 ring-cyan-400/45 shadow-[0_0_24px_-4px_rgba(129,140,248,0.55)] bg-slate-950/55"
+                              : ""
+                          }`}
+                        >
                           <DeviceProductImage
                             family={dev.family}
                             category={category}
                             imagePath={dev.imagePath}
                             displayName={dev.displayName}
-                            sizeClass="h-44 w-full"
+                            sizeClass="h-36 w-full"
                             variant="floating"
                           />
                         </div>
@@ -1335,13 +1361,16 @@ export function BentoOverviewGrid({
                   })}
 
                   {PLANNED_MULTI_VENDOR_DEVICES.map((item) => (
-                    <article key={item.id} className="webgg-ov-card gap-3 opacity-90">
-                      <div className="flex items-start justify-between gap-3">
+                    <article key={item.id} className="webgg-ov-card gap-2 opacity-90">
+                      <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0 space-y-0.5">
-                          <h3 className="text-sm font-bold tracking-tight leading-snug line-clamp-2">
+                          <h3
+                            lang="en"
+                            className="text-[13px] font-bold uppercase tracking-wide leading-tight truncate"
+                          >
                             {item.displayName}
                           </h3>
-                          <p className="text-[11px] text-muted flex items-center gap-1.5">
+                          <p className="text-[10px] text-muted flex items-center gap-1.5">
                             <Gamepad2 className="h-3 w-3 shrink-0" aria-hidden="true" />
                             <span>{locale === "tr" ? "Kontrolcü" : "Controller"}</span>
                           </p>
@@ -1413,150 +1442,77 @@ export function BentoOverviewGrid({
             </div>
 
             <div className="webgg-floating-dock">
-              <div className="webgg-liquid-chrome px-4 py-2.5 flex flex-wrap items-center justify-center gap-3 text-xs">
-                <span className="inline-flex items-center gap-2 text-muted">
-                  <span className="h-2 w-2 rounded-full bg-success" aria-hidden="true" />
-                  <span>
-                    {locale === "tr"
-                      ? "Otomatik WebHID: Açık · Anti-Brick Aktif"
-                      : "Auto WebHID: On · Anti-Brick Active"}
-                  </span>
-                </span>
-                <span className="hidden sm:inline text-border">|</span>
-                <Button size="sm" variant="secondary" onPress={onScanGranted}>
-                  {translate(locale, "web.scanGranted")}
-                </Button>
-                <Button size="sm" variant="primary" onPress={onConnectPrimary}>
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  {translate(locale, "web.connectPrimary")}
-                </Button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-4 border-t border-border text-xs text-foreground">
-              <div className="space-y-2">
-                <div className="flex items-center gap-2 font-semibold text-foreground">
-                  <ShieldCheck className="h-4 w-4 text-success" aria-hidden="true" />
-                  <span>{locale === "tr" ? "Güvenlik Durumu" : "Security Status"}</span>
-                </div>
-                <ul className="space-y-1.5 text-muted">
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2
-                      className="h-3.5 w-3.5 text-success shrink-0"
-                      aria-hidden="true"
-                    />
+              <div className="webgg-liquid-chrome px-3.5 py-2 flex flex-wrap items-center justify-between gap-3 text-xs w-full">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="inline-flex items-center gap-1.5 text-muted">
+                    <ShieldCheck className="h-3.5 w-3.5 text-success shrink-0" aria-hidden="true" />
+                    <span className="font-medium text-foreground">
+                      {locale === "tr" ? "Güvenlik Durumu:" : "Security:"}
+                    </span>
                     <span>
                       {locale === "tr"
-                        ? "Firmware tüm cihazlarda salt okunur"
-                        : "Firmware strictly read-only across all PIDs"}
+                        ? "Firmware salt okunur · Anti-Brick Aktif"
+                        : "Firmware Read-Only · Anti-Brick Active"}
                     </span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2
-                      className="h-3.5 w-3.5 text-success shrink-0"
-                      aria-hidden="true"
-                    />
-                    <span>
-                      {locale === "tr"
-                        ? "Bootloader & fabrika sıfırlama engelli"
-                        : "Bootloader & factory reset opcodes blocked"}
-                    </span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2
-                      className="h-3.5 w-3.5 text-success shrink-0"
-                      aria-hidden="true"
-                    />
-                    <span>
-                      {locale === "tr"
-                        ? "Profil yazımı öncesi yedek & CRC-32"
-                        : "Backup + CRC-32 validation before commits"}
-                    </span>
-                  </li>
-                </ul>
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex items-center gap-2 font-semibold text-foreground">
-                  <Lock className="h-4 w-4 text-muted" aria-hidden="true" />
-                  <span>
-                    {locale === "tr" ? "Kilitli Modüller · Masaüstü" : "Locked Modules · Desktop"}
                   </span>
-                </div>
-                <div className="space-y-1.5 text-muted">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-foreground">Moments</span>
-                    <span>{locale === "tr" ? "Video klip ve yakalama" : "Gameplay clipping"}</span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-foreground">3D Aim Trainer</span>
-                    <span>{locale === "tr" ? "Nişan antrenmanı" : "Aim training"}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex items-center gap-2 font-semibold text-foreground">
-                  <Gamepad2 className="h-4 w-4 text-muted" aria-hidden="true" />
-                  <span>
-                    {locale === "tr" ? "Sony · Yol Haritası" : "Sony PlayStation Roadmap"}
-                  </span>
-                </div>
-                <p className="text-muted">
-                  {locale === "tr"
-                    ? "PlayStation DualSense kontrolcü ekranları önizlemeye hazır."
-                    : "PlayStation DualSense interactive screens ready for preview."}
-                </p>
-                {onSelectNav && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="px-0 text-accent font-medium"
-                    onPress={() => onSelectNav("controllerPreview")}
-                  >
-                    {locale === "tr" ? "Kontrolcü Ekranlarını Önizle" : "Preview Controller UI"}
+                  <span className="hidden lg:inline text-border">|</span>
+                  <Button size="sm" variant="secondary" onPress={onScanGranted}>
+                    {translate(locale, "web.scanGranted")}
                   </Button>
+                  <Button size="sm" variant="primary" onPress={onConnectPrimary}>
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    {translate(locale, "web.connectPrimary")}
+                  </Button>
+                  {onSelectNav && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-accent font-medium"
+                      onPress={() => onSelectNav("controllerPreview")}
+                    >
+                      <Gamepad2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      {locale === "tr" ? "Kontrolcü Ekranlarını Önizle" : "Preview Controller UI"}
+                    </Button>
+                  )}
+                </div>
+
+                {onApplyScenePreset && (
+                  <section
+                    className="flex flex-wrap items-center gap-2"
+                    aria-label={locale === "tr" ? "Canlı Profil Şeridi" : "Live Profile Strip"}
+                  >
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider uppercase text-muted">
+                      <span className="h-2 w-2 rounded-full bg-success" aria-hidden="true" />
+                      <span>{locale === "tr" ? "CANLI PROFİL" : "LIVE PROFILE"}</span>
+                    </span>
+                    {(
+                      [
+                        { id: "fps", cls: "webgg-cover-fps", labelTr: "FPS Arena" },
+                        { id: "productivity", cls: "webgg-cover-work", labelTr: "Çalışma Masası" },
+                        { id: "silent", cls: "webgg-cover-silent", labelTr: "Gece Modu" },
+                      ] as const
+                    ).map((tile) => {
+                      const selected = activeScenePreset === tile.id;
+                      return (
+                        <button
+                          key={tile.id}
+                          type="button"
+                          aria-label={`${locale === "tr" ? "Hızlı Sahne" : "Quick Scene"}: ${tile.labelTr}`}
+                          aria-pressed={selected}
+                          onClick={() => onApplyScenePreset(tile.id)}
+                          className={`h-7 px-2.5 rounded-lg border cursor-pointer text-[11px] font-medium text-white ${tile.cls} ${
+                            selected ? "ring-2 ring-success border-white" : "border-white/25"
+                          }`}
+                        >
+                          {tile.labelTr}
+                        </button>
+                      );
+                    })}
+                  </section>
                 )}
               </div>
             </div>
           </div>
-
-          {onApplyScenePreset && (
-            <section
-              className="webgg-dock-bar"
-              aria-label={locale === "tr" ? "Canlı Profil Şeridi" : "Live Profile Strip"}
-            >
-              <div className="flex items-center gap-2 text-xs font-bold tracking-wider uppercase">
-                <span className="h-2.5 w-2.5 rounded-full bg-success" aria-hidden="true" />
-                <span>{locale === "tr" ? "CANLI PROFİL" : "LIVE PROFILE"}</span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {(
-                  [
-                    { id: "fps", cls: "webgg-cover-fps", labelTr: "FPS Arena" },
-                    { id: "productivity", cls: "webgg-cover-work", labelTr: "Çalışma Masası" },
-                    { id: "silent", cls: "webgg-cover-silent", labelTr: "Gece Modu" },
-                  ] as const
-                ).map((tile) => {
-                  const selected = activeScenePreset === tile.id;
-                  return (
-                    <button
-                      key={tile.id}
-                      type="button"
-                      aria-label={`${locale === "tr" ? "Hızlı Sahne" : "Quick Scene"}: ${tile.labelTr}`}
-                      aria-pressed={selected}
-                      onClick={() => onApplyScenePreset(tile.id)}
-                      className={`h-8 px-2.5 rounded-lg border cursor-pointer text-[11px] font-medium text-white ${tile.cls} ${
-                        selected ? "ring-2 ring-success border-white" : "border-white/25"
-                      }`}
-                    >
-                      {tile.labelTr}
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          )}
         </section>
       )}
     </CockpitShell>
@@ -1590,6 +1546,8 @@ export function DeviceFocusLayout({
   onSelectNav,
   onSelectDevice,
   onConnectDualSense,
+  dualSenseTelemetry = null,
+  dualSenseCalibration = null,
   children,
 }: {
   readonly locale: Locale;
@@ -1618,6 +1576,8 @@ export function DeviceFocusLayout({
   readonly onSelectNav?: ((section: CockpitNavSection) => void) | undefined;
   readonly onSelectDevice?: ((logicalId: string) => void) | undefined;
   readonly onConnectDualSense?: (() => void) | undefined;
+  readonly dualSenseTelemetry?: DualSenseInputTelemetry | null | undefined;
+  readonly dualSenseCalibration?: DualSenseCalibrationData | null | undefined;
   readonly children: ReactNode;
 }) {
   const sidebarDevices = allDevices ?? [device];
@@ -1749,6 +1709,8 @@ export function DeviceFocusLayout({
           locale={locale}
           moduleId={lockedModule}
           onBackToDevices={() => onSelectNav?.("devices")}
+          dualSenseTelemetry={dualSenseTelemetry}
+          dualSenseCalibration={dualSenseCalibration}
         />
       ) : (
         <div className="space-y-4 pb-16">
