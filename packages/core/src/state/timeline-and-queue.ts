@@ -84,6 +84,7 @@ export interface QueueFlushResult {
  */
 export class SleepCommandQueue {
   private queue: QueuedCommandItem[] = [];
+  private flushInFlight: Promise<QueueFlushResult> | null = null;
   private readonly isSleepError: (err: unknown) => boolean;
 
   constructor(isSleepError: (err: unknown) => boolean = () => false) {
@@ -122,6 +123,21 @@ export class SleepCommandQueue {
   }
 
   async flush(): Promise<QueueFlushResult> {
+    if (this.flushInFlight) {
+      return this.flushInFlight;
+    }
+    const run = this.flushInternal();
+    this.flushInFlight = run;
+    try {
+      return await run;
+    } finally {
+      if (this.flushInFlight === run) {
+        this.flushInFlight = null;
+      }
+    }
+  }
+
+  private async flushInternal(): Promise<QueueFlushResult> {
     let flushedCount = 0;
     while (this.queue.length > 0) {
       const head = this.queue[0];
