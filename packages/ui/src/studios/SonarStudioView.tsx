@@ -674,6 +674,16 @@ export function SonarStudioView({
   const activePresetTitle =
     selectedPreset?.name ?? (locale === "tr" ? "Özel 10-Bant Eğri" : "Custom 10-Band Curve");
 
+  const handleApplyToVirtualBus = () => {
+    const clamped = clamp10Bands(bands10Db);
+    setBands10Db(clamped);
+    setLastAppliedSummary(
+      locale === "tr"
+        ? `WebAudio Sanal Ses Kartı'na uygulandı (${activePresetTitle})`
+        : `Applied to WebAudio Virtual Sound Card (${activePresetTitle})`,
+    );
+  };
+
   const handlePushToDac = () => {
     if (!targetDevice) return;
     const clamped = clamp10Bands(bands10Db);
@@ -1296,7 +1306,7 @@ export function SonarStudioView({
             onUndo={handleResetCurrentTab}
             undoLabel={locale === "tr" ? "Geri Al" : "Undo"}
             primaryLabel={locale === "tr" ? "Kaydet" : "Save"}
-            onPrimaryAction={handlePushToDac}
+            onPrimaryAction={handleApplyToVirtualBus}
             primaryDisabled={!targetDevice}
           />
         </div>
@@ -1870,7 +1880,7 @@ export function SonarStudioView({
             onUndo={handleResetCurrentTab}
             undoLabel={locale === "tr" ? "Geri Al" : "Undo"}
             primaryLabel={locale === "tr" ? "Kaydet" : "Save"}
-            onPrimaryAction={handlePushToDac}
+            onPrimaryAction={handleApplyToVirtualBus}
             primaryDisabled={!targetDevice}
           />
         </div>
@@ -2137,7 +2147,7 @@ export function SonarStudioView({
             onUndo={handleResetCurrentTab}
             undoLabel={locale === "tr" ? "Geri Al" : "Undo"}
             primaryLabel={locale === "tr" ? "Kaydet" : "Save"}
-            onPrimaryAction={handlePushToDac}
+            onPrimaryAction={handleApplyToVirtualBus}
             primaryDisabled={!targetDevice}
           />
         </div>
@@ -2507,7 +2517,7 @@ export function SonarStudioView({
             onUndo={handleResetCurrentTab}
             undoLabel={locale === "tr" ? "Geri Al" : "Undo"}
             primaryLabel={locale === "tr" ? "Kaydet" : "Save"}
-            onPrimaryAction={handlePushToDac}
+            onPrimaryAction={handleApplyToVirtualBus}
             primaryDisabled={!targetDevice}
           />
         </div>
