@@ -280,6 +280,29 @@ const DEFAULT_NOVA_STATUS: NovaProStatus = {
 };
 
 let hidChannelRuntimes = new WeakMap<HIDDevice, Map<HidChannelKind, string>>();
+const trackedHidDevices = new Set<HIDDevice>();
+
+function resolveHotplugRuntime(
+  hidDevice: HIDDevice,
+): { readonly device: HIDDevice; readonly channels: Map<HidChannelKind, string> } | null {
+  const direct = hidChannelRuntimes.get(hidDevice);
+  if (direct) return { device: hidDevice, channels: direct };
+  const matches: HIDDevice[] = [];
+  for (const candidate of trackedHidDevices) {
+    if (
+      candidate.vendorId === hidDevice.vendorId &&
+      candidate.productId === hidDevice.productId &&
+      candidate.productName === hidDevice.productName
+    ) {
+      matches.push(candidate);
+    }
+  }
+  if (matches.length !== 1) return null;
+  const matched = matches[0];
+  if (!matched) return null;
+  const channels = hidChannelRuntimes.get(matched);
+  return channels ? { device: matched, channels } : null;
+}
 const transportIdToHid = new Map<
   string,
   { readonly hidDevice: HIDDevice; readonly channel: HidChannelKind }
@@ -2037,6 +2060,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
     if (!channelMap) {
       channelMap = new Map<HidChannelKind, string>();
       hidChannelRuntimes.set(hidDevice, channelMap);
+      trackedHidDevices.add(hidDevice);
     }
 
     for (const channel of channels) {
@@ -2079,8 +2103,10 @@ export const useWebStore = create<WebAppState>((set, get) => {
   };
 
   const handleHotplugDisconnect = async (hidDevice: HIDDevice): Promise<void> => {
-    const channelMap = hidChannelRuntimes.get(hidDevice);
-    const match = resolveDeviceByPid(hidDevice.productId);
+    const runtime = resolveHotplugRuntime(hidDevice);
+    const trackedDevice = runtime?.device ?? hidDevice;
+    const channelMap = runtime?.channels;
+    const match = resolveDeviceByPid(hidDevice.productId, hidDevice.productName);
     const affectedLogicalIds = new Set<string>();
 
     if (channelMap) {
@@ -2135,7 +2161,8 @@ export const useWebStore = create<WebAppState>((set, get) => {
           }
         }
       }
-      hidChannelRuntimes.delete(hidDevice);
+      hidChannelRuntimes.delete(trackedDevice);
+      trackedHidDevices.delete(trackedDevice);
     }
 
     for (const logicalId of affectedLogicalIds) {
@@ -5547,6 +5574,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
       asyncChannelsByTransportId.clear();
       transportIdToHid.clear();
       hidChannelRuntimes = new WeakMap<HIDDevice, Map<HidChannelKind, string>>();
+      trackedHidDevices.clear();
       logicalRuntimes.clear();
       lastFocusedLogicalId = null;
       for (const dev of logicalManager.listLogicalDevices()) {
