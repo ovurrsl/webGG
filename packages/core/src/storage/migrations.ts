@@ -1,6 +1,14 @@
 import type { DBSchema, IDBPDatabase } from "idb";
 import type { QuickSetLoadoutRecord } from "../loadouts/quickset.js";
 import type { Aerox3ButtonSlotBinding } from "../profile/aerox3-codecs.js";
+import type {
+  SenseiRivalColorCode,
+  SenseiRivalDpiStage,
+  SenseiRivalHighEfficiencyRateCode,
+  SenseiRivalLedIndicatorMode,
+  SenseiRivalModelCode,
+  SenseiRivalPerfProfile,
+} from "../profile/sensei-rival-pro-codecs.js";
 import type { DeviceFamilyId } from "../registry/device-catalog.js";
 
 export const DEFAULT_LOCAL_DB_NAME = "webgg-local-db";
@@ -73,6 +81,31 @@ export interface DualSensePersistedSettings {
   readonly btSlotAliases?: Readonly<Record<string, string>> | undefined;
 }
 
+export interface SenseiRivalProPersistedSettings {
+  readonly modelCode: SenseiRivalModelCode;
+  readonly colorCode: SenseiRivalColorCode;
+  readonly endpointFirmware?: string | undefined;
+  readonly mouseFirmware?: string | undefined;
+  readonly endpointSerial?: string | undefined;
+  readonly mouseSerial?: string | undefined;
+  readonly dpiStages: readonly SenseiRivalDpiStage[];
+  readonly activeDpiIndex: number;
+  readonly perfProfiles: readonly SenseiRivalPerfProfile[];
+  readonly activePerfIndex: number;
+  readonly motionSyncEnabled: boolean;
+  readonly lanModeEnabled: boolean;
+  readonly maxPerformanceEnabled: boolean;
+  readonly clickResponseMs: number;
+  readonly scrollJumpEnabled: boolean;
+  readonly scrollJumpDelayMs: number;
+  readonly highEfficiencyThresholdPercent: number;
+  readonly highEfficiencyRateCode: SenseiRivalHighEfficiencyRateCode;
+  readonly sleepMinutes: number;
+  readonly ledIndicatorMode: SenseiRivalLedIndicatorMode;
+  readonly smartMenuDpiEnabled?: boolean | undefined;
+  readonly smartMenuDpiValue?: number | undefined;
+}
+
 export interface DeviceShadowStateRecord {
   readonly logicalId: string;
   readonly deviceFamily: DeviceFamilyId;
@@ -92,6 +125,7 @@ export interface DeviceShadowStateRecord {
   readonly rainbowEnabled?: boolean | undefined;
   readonly novaSettings?: NovaProPersistedSettings | undefined;
   readonly dualSenseSettings?: DualSensePersistedSettings | undefined;
+  readonly senseiRivalSettings?: SenseiRivalProPersistedSettings | undefined;
   readonly updatedAtUtc: string;
 }
 

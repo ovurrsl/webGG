@@ -8,6 +8,7 @@ import {
 export interface LogicalDeviceSnapshot {
   readonly logicalId: string;
   readonly displayName: string;
+  readonly imagePath?: string | undefined;
   readonly catalog: DeviceCatalogEntry | null;
   readonly activeMode: ConnectionMode;
   readonly availableModes: readonly ConnectionMode[];
@@ -25,7 +26,8 @@ export interface TransportSwitchResult {
 
 interface InternalLogicalRecord {
   readonly logicalId: string;
-  readonly displayName: string;
+  displayName: string;
+  imagePath: string | undefined;
   readonly catalog: DeviceCatalogEntry | null;
   readonly transports: Map<ConnectionMode, ITransport>;
   activeMode: ConnectionMode;
@@ -63,6 +65,7 @@ export class LogicalDeviceManager {
       record = {
         logicalId,
         displayName: match ? match.entry.displayName : summary.productName,
+        imagePath: match ? match.entry.imagePath : undefined,
         catalog: match ? match.entry : null,
         transports: new Map(),
         activeMode: mode,
@@ -134,6 +137,21 @@ export class LogicalDeviceManager {
     };
   }
 
+  updateResolvedIdentity(
+    logicalId: string,
+    patch: { readonly displayName?: string; readonly imagePath?: string },
+  ): LogicalDeviceSnapshot | null {
+    const record = this.records.get(logicalId);
+    if (!record) return null;
+    if (patch.displayName !== undefined && patch.displayName.trim().length > 0) {
+      record.displayName = patch.displayName.trim();
+    }
+    if (patch.imagePath !== undefined && patch.imagePath.trim().length > 0) {
+      record.imagePath = patch.imagePath.trim();
+    }
+    return this.toSnapshot(record);
+  }
+
   getLogicalDevice(logicalId: string): LogicalDeviceSnapshot | null {
     const record = this.records.get(logicalId);
     return record ? this.toSnapshot(record) : null;
@@ -157,6 +175,7 @@ export class LogicalDeviceManager {
     return {
       logicalId: record.logicalId,
       displayName: record.displayName,
+      imagePath: record.imagePath,
       catalog: record.catalog,
       activeMode: record.activeMode,
       availableModes,

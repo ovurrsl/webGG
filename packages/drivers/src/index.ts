@@ -9,11 +9,13 @@ import type {
   HeadsetDriverCapabilities,
   KeyboardDriverCapabilities,
   MouseDriverCapabilities,
+  SenseiRivalProDriverCapabilities,
   SpeakerDriverCapabilities,
 } from "./capabilities.js";
 import { DualSenseDriver } from "./dualsense/dualsense-driver.js";
 import { NovaProDriver } from "./nova-pro/nova-pro-driver.js";
 import { type MousematDriverCapabilities, QckPrismDriver } from "./qck-prism/qck-prism-driver.js";
+import { SenseiRivalProDriver } from "./sensei-rival-pro/sensei-rival-pro-driver.js";
 
 export {
   Aerox3Gen2Driver,
@@ -67,6 +69,8 @@ export {
   type PollingReadbackState,
   type RgbColor,
   type Schema19KeyBindingEntry,
+  type SenseiRivalProDriverCapabilities,
+  type SenseiRivalProSnapshot,
   ShadowConfirmationRequiredError,
   type SpeakerDriverCapabilities,
 } from "./capabilities.js";
@@ -170,9 +174,14 @@ export {
   type MousematDriverCapabilities,
   QckPrismDriver,
 } from "./qck-prism/qck-prism-driver.js";
+export {
+  DEFAULT_SENSEI_RIVAL_SETTINGS,
+  SenseiRivalProDriver,
+} from "./sensei-rival-pro/sensei-rival-pro-driver.js";
 
 export type AnyWebGGDriver =
   | MouseDriverCapabilities
+  | SenseiRivalProDriverCapabilities
   | KeyboardDriverCapabilities
   | HeadsetDriverCapabilities
   | MousematDriverCapabilities
@@ -190,6 +199,9 @@ export function createDeviceDriver(ctx: DriverContext): AnyWebGGDriver | null {
       return new ApexProGen3Driver(ctx);
     case "mouse-aerox5-wireless":
       return new Aerox5Driver(ctx);
+    case "mouse-sensei-pro":
+    case "mouse-rival-pro":
+      return new SenseiRivalProDriver(ctx, match.entry.family);
     case "headset-nova-pro":
       return new NovaProDriver(ctx);
     case "mousemat-qck-prism":

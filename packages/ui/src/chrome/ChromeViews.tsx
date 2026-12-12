@@ -2191,11 +2191,21 @@ export interface StudioSlotProps {
 function deriveConnectedMice(devices: readonly BentoDeviceCardItem[]): AimConnectedMouse[] {
   const out: AimConnectedMouse[] = [];
   for (const dev of devices) {
-    if (dev.family === "mouse-aerox3-gen2" || dev.family === "mouse-aerox5-wireless") {
+    if (
+      dev.family === "mouse-aerox3-gen2" ||
+      dev.family === "mouse-aerox5-wireless" ||
+      dev.family === "mouse-sensei-pro" ||
+      dev.family === "mouse-rival-pro"
+    ) {
       out.push({
         logicalId: dev.logicalId,
         displayName: dev.displayName,
-        maxDpi: dev.family === "mouse-aerox3-gen2" ? 26000 : 18000,
+        maxDpi:
+          dev.family === "mouse-sensei-pro" || dev.family === "mouse-rival-pro"
+            ? 65000
+            : dev.family === "mouse-aerox3-gen2"
+              ? 26000
+              : 18000,
         currentDpi: 1600,
       });
     }
@@ -2341,6 +2351,9 @@ function cardSubtitleForDevice(dev: BentoDeviceCardItem, locale: Locale): string
       return "3000 DPI • 4000 Hz";
     case "mouse-aerox5-wireless":
       return locale === "tr" ? "1200 DPI • 9 Düğme" : "1200 DPI • 9 Buttons";
+    case "mouse-sensei-pro":
+    case "mouse-rival-pro":
+      return "65K CPI • 8000 Hz UWB";
     case "keyboard-apex-pro-gen3":
       return "0.9 mm • Rapid Trigger";
     case "audio-arena-9":

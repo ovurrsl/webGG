@@ -1761,7 +1761,7 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
     expect(consoleErrors).toEqual([]);
   });
 
-  test("verifies ?preview=ui renders all 7 virtual devices and exercises Sonar, PrismSync, Aim Tools, Moments & 401-PID Catalog with 0 CSP errors", async ({
+  test("verifies ?preview=ui renders all 9 virtual devices and exercises Sonar, PrismSync, Aim Tools, Moments & 401-PID Catalog with 0 CSP errors", async ({
     page,
   }) => {
     const consoleErrors: string[] = [];
@@ -1777,7 +1777,7 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
     });
 
     await page.goto("/?preview=ui");
-    await expect(page.getByText(/7 mantıksal cihaz bağlı/i)).toBeVisible();
+    await expect(page.getByText(/9 mantıksal cihaz bağlı/i)).toBeVisible();
 
     await page.getByRole("button", { name: "Sonar", exact: true }).click();
     await page.getByRole("tab", { name: /^Oyun$/i }).click();
@@ -1800,6 +1800,68 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
       () => (window as unknown as { __GET_CSP_PV__?: () => string[] }).__GET_CSP_PV__?.() ?? [],
     );
     expect(cspPv).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test("renders twin Sensei Pro & Rival Pro 8K showcase cards in ?preview=ui and drives all 5 Liquid Glass 8K Studio tabs with zero CSP errors", async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") consoleErrors.push(msg.text());
+    });
+    await page.addInitScript(() => {
+      const cspList: string[] = [];
+      window.addEventListener("securitypolicyviolation", (e) => {
+        cspList.push(`${e.violatedDirective}:${e.blockedURI}`);
+      });
+      (window as unknown as { __GET_CSP_SR8K__?: () => string[] }).__GET_CSP_SR8K__ = () => cspList;
+    });
+
+    await page.goto("/?preview=ui");
+    await expect(page.getByTestId("webgg-preview-banner")).toBeVisible();
+    await expect(page.getByText(/9 mantıksal cihaz bağlı/i)).toBeVisible();
+    await expect(page.getByText(/^SENSEI PRO$/i).first()).toBeVisible();
+    await expect(page.getByText(/^RIVAL PRO$/i).first()).toBeVisible();
+
+    // Open Sensei Pro on 0x1880 UWB Base Station
+    await page.getByRole("button", { name: /Sensei Pro — Düzenle/i }).click();
+    await expect(page.getByTestId("sensei-rival-studio-mouse-sensei-pro")).toBeVisible();
+    await expect(page.getByText(/DFU & Bootloader Kilitli/i)).toBeVisible();
+    await expect(page.getByText(/Baz İstasyonu Yedek Pil: %100/i)).toBeVisible();
+
+    // Test 65K Overdrive CPI preset
+    await page.getByRole("button", { name: "65K", exact: true }).click();
+    await expect(page.getByText(/OVERDRIVE \(>42K CPI\)/i)).toBeVisible();
+
+    // Tab 2: 8K UWB & SuperSync
+    await page.getByRole("tab", { name: /8K UWB & SuperSync/i }).click();
+    await expect(page.getByText(/UWB 8K Telemetry/i)).toBeVisible();
+    await page
+      .getByRole("button", { name: /SuperSync Uygula/i })
+      .first()
+      .click();
+
+    // Tab 3: Buttons & 4-Key Chord
+    await page.getByRole("tab", { name: /Tuşlar & 4-Tuş Kısayol/i }).click();
+    await page.getByRole("button", { name: /4-Tuş Kısayolu Donanıma Yaz \(0x2A\)/i }).click();
+    await expect(
+      page.getByText(/Chord \(Left Ctrl \+ Left Shift \+ Key C\)/i).first(),
+    ).toBeVisible();
+
+    // Tab 4: Dual Battery, Power & Base LED
+    await page.getByRole("tab", { name: /Çift Pil, Güç & Baz LED/i }).click();
+    await expect(page.getByText(/Anında Değişime Hazır/i)).toBeVisible();
+
+    // Tab 5: 8K Pro Labs (Sensitivity Matcher, Smart Menu DPI, Tracking Canvas, 8K Polling Lab)
+    await page.getByRole("tab", { name: /8K Pro Araçlar/i }).click();
+    await expect(page.getByText(/0x09 Flash Yazımı: 0/i)).toBeVisible();
+    await page.getByRole("button", { name: /0x34 ile Uygula/i }).click();
+
+    const cspSr8k = await page.evaluate(
+      () => (window as unknown as { __GET_CSP_SR8K__?: () => string[] }).__GET_CSP_SR8K__?.() ?? [],
+    );
+    expect(cspSr8k).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
 });

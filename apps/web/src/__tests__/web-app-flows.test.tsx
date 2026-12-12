@@ -180,17 +180,19 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
     expect(res.violations).toEqual([]);
   });
 
-  it("mounts 7 virtual devices (3x2 showcase + Aerox 5 capsule + DualSense strip) only when ?preview=ui is requested (iPad/tablet preview)", async () => {
+  it("mounts 9 virtual devices (3x2 core + twin Sensei/Rival Pro 8K + Aerox 5 capsule + DualSense strip) only when ?preview=ui is requested", async () => {
     window.history.replaceState({}, "", "/?preview=ui");
     try {
-      render(<App webHidSupportedOverride={false} />);
+      const view = render(<App webHidSupportedOverride={false} />);
       expect(screen.getByTestId("webgg-preview-banner")).toBeTruthy();
       await waitFor(
         () => {
-          expect(screen.getByText(/7 mantıksal cihaz bağlı/i)).toBeTruthy();
+          expect(screen.getByText(/9 mantıksal cihaz bağlı/i)).toBeTruthy();
         },
         { timeout: 6000 },
       );
+      expect(screen.getAllByText(/^SENSEI PRO$/i).length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText(/^RIVAL PRO$/i).length).toBeGreaterThanOrEqual(1);
       expect(screen.getAllByText(/APEX PRO TKL WIRELESS/i).length).toBeGreaterThanOrEqual(1);
       expect(screen.getAllByText(/ARCTIS NOVA PRO WIRELESS/i).length).toBeGreaterThanOrEqual(1);
       expect(screen.getAllByText(/ARENA 9/i).length).toBeGreaterThanOrEqual(1);
@@ -199,10 +201,30 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
           name: /PlayStation DualSense Wireless Controller — Düzenle/i,
         }),
       ).toBeTruthy();
+
+      // Open Sensei Pro 8K Studio in ?preview=ui and verify 65K Overdrive + SuperSync + 4-Key Chord + axe-core
+      await act(async () => {
+        await useWebStore.getState().openFocus("mouse-sensei-pro");
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId("sensei-rival-studio-mouse-sensei-pro")).toBeTruthy();
+      });
+      expect(screen.getByText(/9K UWB OVERPOLLING/i)).toBeTruthy();
+      expect(screen.getByText(/Baz İstasyonu Yedek Pil: %100/i)).toBeTruthy();
+
+      fireEvent.click(screen.getByRole("button", { name: "65K" }));
+      await waitFor(() => {
+        expect(screen.getAllByText(/OVERDRIVE/i).length).toBeGreaterThan(0);
+      });
+
+      const res = await axe.run(view.container, {
+        rules: { "color-contrast": { enabled: false } },
+      });
+      expect(res.violations).toEqual([]);
     } finally {
       window.history.replaceState({}, "", "/");
     }
-  });
+  }, 15_000);
 
   it("navigates Bento -> Apex Pro ISO UK Focus Mode -> WASD 0.4mm RAM -> Undo -> Mouse Confirmation & Sleep Queue", async () => {
     const apexMock = new MockTransport({

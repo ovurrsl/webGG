@@ -25,6 +25,11 @@ import {
   runDualSenseUsbStatusTest,
   runNovaProStatusTest,
   runNovaProVolumeTest,
+  runSenseiRivalBatteryTest,
+  runSenseiRivalDpiAndPerfReadTest,
+  runSenseiRivalIdentityTest,
+  runSenseiRivalLiveRamDpiTest,
+  runSenseiRivalSensorAndPowerReadTest,
 } from "../lab/phase0-runners.js";
 import { useLabStore } from "../store/lab-store.js";
 
@@ -45,6 +50,7 @@ export function GuidedTestBench() {
   } | null>(null);
   const unlockId = useId();
   const aeroxWriteId = useId();
+  const senseiRivalWriteId = useId();
   const apexRamWriteId = useId();
   const apexFlashNoOpId = useId();
   const dsNvsWriteId = useId();
@@ -55,6 +61,7 @@ export function GuidedTestBench() {
   };
 
   const aerox3 = findTransport("mouse-aerox3-gen2");
+  const senseiRival = findTransport("mouse-sensei-pro") ?? findTransport("mouse-rival-pro");
   const apexGen3 = findTransport("keyboard-apex-pro-gen3");
   const aerox5 = findTransport("mouse-aerox5-wireless");
   const novaPro = findTransport("headset-nova-pro");
@@ -62,6 +69,8 @@ export function GuidedTestBench() {
 
   const canRunAerox3Write =
     aerox3 !== null && isWriteActionEnabled(flags, "aerox3ExperimentalWrites");
+  const canRunSenseiRivalWrite =
+    senseiRival !== null && isWriteActionEnabled(flags, "senseiRivalProWrites");
   const canRunApexRamWrite = apexGen3 !== null && isWriteActionEnabled(flags, "apexGen3RamWrites");
   const canRunApexFlashNoOp =
     apexGen3 !== null && isWriteActionEnabled(flags, "apexGen3FlashNoOpWrite");
@@ -166,6 +175,17 @@ export function GuidedTestBench() {
                   onChange={(e) => setFlag("aerox3ExperimentalWrites", e.target.checked)}
                 />
                 <label htmlFor={aeroxWriteId}>{translate(locale, "bench.flagAerox3Writes")}</label>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <input
+                  id={senseiRivalWriteId}
+                  type="checkbox"
+                  checked={flags.senseiRivalProWrites}
+                  onChange={(e) => setFlag("senseiRivalProWrites", e.target.checked)}
+                />
+                <label htmlFor={senseiRivalWriteId}>
+                  {translate(locale, "bench.flagSenseiRivalWrites")}
+                </label>
               </div>
               <div className="flex items-center gap-1.5">
                 <input
@@ -440,6 +460,54 @@ export function GuidedTestBench() {
               className="text-left text-xs rounded border border-red-500/40 bg-red-950/20 px-3 py-2 text-[var(--color-lab-danger)] disabled:opacity-40"
             >
               DS-07 Stick Center RAM Cal (0x82)
+            </button>
+          </div>
+        </div>
+
+        <div className="rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface-alt)] p-4 space-y-2.5">
+          <h3 className="text-sm font-semibold">{translate(locale, "bench.senseiRivalTitle")}</h3>
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              disabled={!senseiRival || busy}
+              onClick={() => void runAction(senseiRival, "SR-01", runSenseiRivalIdentityTest)}
+              className="text-left text-xs rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface)] px-3 py-2 disabled:opacity-40 hover:border-[var(--color-lab-accent)]"
+            >
+              {translate(locale, "bench.senseiRivalIdentity")}
+            </button>
+            <button
+              type="button"
+              disabled={!senseiRival || busy}
+              onClick={() => void runAction(senseiRival, "SR-02", runSenseiRivalBatteryTest)}
+              className="text-left text-xs rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface)] px-3 py-2 disabled:opacity-40 hover:border-[var(--color-lab-accent)]"
+            >
+              {translate(locale, "bench.senseiRivalBattery")}
+            </button>
+            <button
+              type="button"
+              disabled={!senseiRival || busy}
+              onClick={() => void runAction(senseiRival, "SR-03", runSenseiRivalDpiAndPerfReadTest)}
+              className="text-left text-xs rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface)] px-3 py-2 disabled:opacity-40 hover:border-[var(--color-lab-accent)]"
+            >
+              {translate(locale, "bench.senseiRivalDpiPerfRead")}
+            </button>
+            <button
+              type="button"
+              disabled={!senseiRival || busy}
+              onClick={() =>
+                void runAction(senseiRival, "SR-04", runSenseiRivalSensorAndPowerReadTest)
+              }
+              className="text-left text-xs rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface)] px-3 py-2 disabled:opacity-40 hover:border-[var(--color-lab-accent)]"
+            >
+              {translate(locale, "bench.senseiRivalSensorPowerRead")}
+            </button>
+            <button
+              type="button"
+              disabled={!canRunSenseiRivalWrite || busy}
+              onClick={() => void runAction(senseiRival, "SR-05", runSenseiRivalLiveRamDpiTest)}
+              className="text-left text-xs rounded border border-amber-500/40 bg-amber-950/20 px-3 py-2 text-[var(--color-lab-warn)] disabled:opacity-40"
+            >
+              {translate(locale, "bench.senseiRivalRamDpiWrite")}
             </button>
           </div>
         </div>

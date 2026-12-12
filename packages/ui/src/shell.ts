@@ -56,6 +56,11 @@ export {
   type QckPrismControlPanelProps,
 } from "./hardware/QckPrismControlPanel.js";
 export {
+  SenseiRivalProControlPanel,
+  type SenseiRivalProControlPanelProps,
+  type SenseiRivalStudioTabId,
+} from "./hardware/SenseiRivalProControlPanel.js";
+export {
   AngleProtractorWidget,
   type AngleProtractorWidgetProps,
   BottomActionCapsule,

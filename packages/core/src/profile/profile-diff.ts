@@ -30,6 +30,8 @@ const ALLOWED_FAMILIES = new Set<DeviceFamilyId>([
   "mouse-aerox3-gen2",
   "keyboard-apex-pro-gen3",
   "mouse-aerox5-wireless",
+  "mouse-sensei-pro",
+  "mouse-rival-pro",
   "headset-nova-pro",
   "audio-arena-9",
   "mousemat-qck-prism",
@@ -66,22 +68,35 @@ function assertIntInRange(value: unknown, min: number, max: number, label: strin
   return value;
 }
 
-function validateShadowPayload(rawShadow: unknown): WebGGShadowBackupData {
+function validateShadowPayload(
+  rawShadow: unknown,
+  deviceFamily: DeviceFamilyId,
+): WebGGShadowBackupData {
   if (!isRecord(rawShadow)) {
     throw new Error("Invalid shadow payload: expected object.");
   }
   if (typeof rawShadow.logicalId !== "string" || rawShadow.logicalId.length === 0) {
     throw new Error("Invalid shadow.logicalId.");
   }
-  if (!Array.isArray(rawShadow.dpiStages) || rawShadow.dpiStages.length !== 5) {
+  const isSenseiRival = deviceFamily === "mouse-sensei-pro" || deviceFamily === "mouse-rival-pro";
+  if (
+    !Array.isArray(rawShadow.dpiStages) ||
+    (isSenseiRival
+      ? rawShadow.dpiStages.length < 1 || rawShadow.dpiStages.length > 5
+      : rawShadow.dpiStages.length !== 5)
+  ) {
     throw new Error("Invalid shadow.dpiStages: expected 5 stages.");
   }
+  const minDpi = isSenseiRival ? 1 : 100;
+  const maxDpi = isSenseiRival ? 65000 : 26000;
+  const maxLod = isSenseiRival ? 17 : 2;
+  const maxWiredHz = isSenseiRival ? 8000 : 1000;
   const dpiStages = rawShadow.dpiStages.map((s, idx) => {
     if (!isRecord(s)) throw new Error(`Invalid shadow.dpiStages[${idx}].`);
     return {
-      x: assertIntInRange(s.x, 100, 26000, `dpiStages[${idx}].x`),
-      y: assertIntInRange(s.y, 100, 26000, `dpiStages[${idx}].y`),
-      lod: assertIntInRange(s.lod, 0, 2, `dpiStages[${idx}].lod`),
+      x: assertIntInRange(s.x, minDpi, maxDpi, `dpiStages[${idx}].x`),
+      y: assertIntInRange(s.y, minDpi, maxDpi, `dpiStages[${idx}].y`),
+      lod: assertIntInRange(s.lod, 0, maxLod, `dpiStages[${idx}].lod`),
     };
   });
   if (!Array.isArray(rawShadow.rgbZones)) {
@@ -98,7 +113,12 @@ function validateShadowPayload(rawShadow: unknown): WebGGShadowBackupData {
 
   return {
     logicalId: rawShadow.logicalId,
-    activeDpiIndex: assertIntInRange(rawShadow.activeDpiIndex, 0, 4, "activeDpiIndex"),
+    activeDpiIndex: assertIntInRange(
+      rawShadow.activeDpiIndex,
+      0,
+      Math.max(0, dpiStages.length - 1),
+      "activeDpiIndex",
+    ),
     dpiStages,
     pollingWirelessHz: assertIntInRange(
       rawShadow.pollingWirelessHz,
@@ -106,7 +126,7 @@ function validateShadowPayload(rawShadow: unknown): WebGGShadowBackupData {
       8000,
       "pollingWirelessHz",
     ),
-    pollingWiredHz: assertIntInRange(rawShadow.pollingWiredHz, 125, 1000, "pollingWiredHz"),
+    pollingWiredHz: assertIntInRange(rawShadow.pollingWiredHz, 125, maxWiredHz, "pollingWiredHz"),
     rgbZones,
   };
 }
@@ -143,7 +163,10 @@ function validateWebGGJsonBackupV1(raw: unknown): WebGGJsonBackupV1 {
             throw new Error("Invalid blobBase64 payload.");
           })()
       : undefined;
-  const shadow = raw.shadow !== undefined ? validateShadowPayload(raw.shadow) : undefined;
+  const shadow =
+    raw.shadow !== undefined
+      ? validateShadowPayload(raw.shadow, raw.deviceFamily as DeviceFamilyId)
+      : undefined;
 
   return {
     format: "webgg-backup-v1",

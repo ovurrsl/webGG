@@ -390,6 +390,24 @@ const TR_MESSAGES = {
   "catalog.readOnlyMetaBadge": "Salt-Okunur Katalog",
   "catalog.bootloaderBlockedBadge": "Bootloader Engelli (SafetyFirewall)",
   "catalog.totalDevicesCount": "{count} fiziksel cihaz",
+
+  "bench.flagSenseiRivalWrites": "Sensei/Rival Pro 8K Yazma Testleri",
+  "bench.senseiRivalTitle": "Sensei Pro & Rival Pro 8K (0x1880 / 0x1882 / 0x1884)",
+  "bench.senseiRivalIdentity": "SR-01: Model (C4), Renk (C3), Çift FW (90) & Seri No (B0)",
+  "bench.senseiRivalBattery": "SR-02: Bağlantı (BC) & Çift Fare+Dock Pil (92)",
+  "bench.senseiRivalDpiPerfRead": "SR-03: 65K DPI/LOD/LAD (B4) & 8K Performans (AD) Oku",
+  "bench.senseiRivalSensorPowerRead": "SR-04: MotionSync/LAN/Click/ScrollJump/LED/Uyku Oku",
+  "bench.senseiRivalRamDpiWrite": "SR-05: Canlı RAM 65K DPI/LOD Testi (0x34 · Flash Kayıtsız)",
+
+  "web.tabSrSensitivity": "65K CPI & LOD/LAD",
+  "web.tabSrPerformance": "8K UWB & SuperSync",
+  "web.tabSrButtons": "Tuşlar & 4-Tuş Kısayol",
+  "web.tabSrPower": "Çift Pil, Güç & Baz LED",
+  "web.tabSrProLabs": "8K Pro Araçlar",
+  "web.srOverdriveBadge": "OVERDRIVE (>42K CPI)",
+  "web.srOverpollingBadge": "9K UWB OVERPOLLING AKTİF",
+  "web.srSaveOnboard": "Cihaz Belleğine Kaydet (0x09)",
+  "web.srAntiBrickBadge": "DFU & Bootloader Kilitli (0x1881/0x1883)",
 } as const;
 
 export type MessageKey = keyof typeof TR_MESSAGES;
@@ -784,6 +802,24 @@ const EN_MESSAGES: Record<MessageKey, string> = {
   "catalog.readOnlyMetaBadge": "Read-Only Metadata",
   "catalog.bootloaderBlockedBadge": "Bootloader Blocked (SafetyFirewall)",
   "catalog.totalDevicesCount": "{count} physical devices",
+
+  "bench.flagSenseiRivalWrites": "Sensei/Rival Pro 8K Writes",
+  "bench.senseiRivalTitle": "Sensei Pro & Rival Pro 8K (0x1880 / 0x1882 / 0x1884)",
+  "bench.senseiRivalIdentity": "SR-01: Read Model (C4), Color (C3), Dual FW (90) & Serial (B0)",
+  "bench.senseiRivalBattery": "SR-02: Connection (BC) & Mouse+Dock Dual Battery (92)",
+  "bench.senseiRivalDpiPerfRead": "SR-03: Read 65K DPI/LOD/LAD (B4) & 8K Performance (AD)",
+  "bench.senseiRivalSensorPowerRead": "SR-04: Read MotionSync/LAN/Click/ScrollJump/LED/Sleep",
+  "bench.senseiRivalRamDpiWrite": "SR-05: Live RAM 65K DPI/LOD Test (0x34 · Zero Flash Wear)",
+
+  "web.tabSrSensitivity": "65K CPI & LOD/LAD",
+  "web.tabSrPerformance": "8K UWB & SuperSync",
+  "web.tabSrButtons": "Buttons & 4-Key Chord",
+  "web.tabSrPower": "Dual Battery, Power & Base LED",
+  "web.tabSrProLabs": "8K Pro Labs",
+  "web.srOverdriveBadge": "OVERDRIVE (>42K CPI)",
+  "web.srOverpollingBadge": "9K UWB OVERPOLLING ACTIVE",
+  "web.srSaveOnboard": "Commit to Onboard Flash (0x09)",
+  "web.srAntiBrickBadge": "DFU & Bootloader Blocked (0x1881/0x1883)",
 };
 
 export const MESSAGES: Readonly<Record<Locale, Readonly<Record<MessageKey, string>>>> = {

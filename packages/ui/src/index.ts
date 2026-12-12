@@ -98,6 +98,17 @@ export {
   type QckPrismControlPanelProps,
 } from "./hardware/QckPrismControlPanel.js";
 export {
+  SenseiRivalProControlPanel,
+  type SenseiRivalProControlPanelProps,
+  type SenseiRivalStudioTabId,
+} from "./hardware/SenseiRivalProControlPanel.js";
+export {
+  computeMatchedDpi,
+  SenseiRivalProLabsTab,
+  type SenseiRivalProLabsTabProps,
+  transformTrackingDelta,
+} from "./hardware/SenseiRivalProLabsTab.js";
+export {
   Wave3StudioPreviewPanel,
   type Wave3StudioPreviewPanelProps,
 } from "./hardware/Wave3StudioPreviewPanel.js";

@@ -7,6 +7,17 @@ import type {
   DpiStageRecord,
   MouseButtonSlotWriteInput,
   RgbColorRecord,
+  SenseiRivalAsyncEvent,
+  SenseiRivalDpiStage,
+  SenseiRivalDpiState,
+  SenseiRivalDualFirmware,
+  SenseiRivalHighEfficiencyConfig,
+  SenseiRivalLedIndicatorMode,
+  SenseiRivalModelIdentity,
+  SenseiRivalPerfProfile,
+  SenseiRivalPerfState,
+  SenseiRivalScrollJumpConfig,
+  SenseiRivalSuperSyncPreset,
   SleepCommandQueue,
   WebGGLocalStore,
 } from "@webgg/core";
@@ -51,6 +62,7 @@ export interface BatteryState {
   readonly isCharging: boolean;
   readonly rawStatus: number | null;
   readonly dockBatteryBars: number | null;
+  readonly chargerBatteryPercent?: number | null | undefined;
 }
 
 export type DpiStage = DpiStageRecord;
@@ -311,4 +323,57 @@ export interface ControllerDriverCapabilities {
     readonly commitPermanent: boolean;
     readonly onSampleDelayMs?: number;
   }): Promise<{ readonly statusCode: number; readonly nvsStatus: DualSenseNvsStatus }>;
+}
+
+export interface SenseiRivalProSnapshot {
+  readonly identity: SenseiRivalModelIdentity;
+  readonly firmware: SenseiRivalDualFirmware;
+  readonly endpointSerial: string;
+  readonly mouseSerial: string;
+  readonly connected: boolean;
+  readonly battery: BatteryState;
+  readonly dpi: SenseiRivalDpiState;
+  readonly perf: SenseiRivalPerfState;
+  readonly buttons: readonly Aerox3ButtonSlotBinding[];
+  readonly motionSyncEnabled: boolean;
+  readonly lanModeEnabled: boolean;
+  readonly maxPerformanceEnabled: boolean;
+  readonly clickResponseMs: number;
+  readonly scrollJump: SenseiRivalScrollJumpConfig;
+  readonly highEfficiency: SenseiRivalHighEfficiencyConfig;
+  readonly sleepMinutes: number;
+  readonly ledIndicatorMode: SenseiRivalLedIndicatorMode;
+}
+
+export interface SenseiRivalProDriverCapabilities {
+  readonly family: "mouse-sensei-pro" | "mouse-rival-pro";
+  readonly supportsChargerBattery: boolean;
+  readIdentity(): Promise<SenseiRivalModelIdentity>;
+  readDualFirmware(): Promise<SenseiRivalDualFirmware>;
+  readSerialNumbers(): Promise<{ readonly endpointSerial: string; readonly mouseSerial: string }>;
+  readConnectionStatus(): Promise<boolean>;
+  readBattery(): Promise<BatteryState>;
+  readFullSnapshot(): Promise<SenseiRivalProSnapshot>;
+  writeDpiAndLodStages(
+    stages: readonly SenseiRivalDpiStage[],
+    activeIndex: number,
+  ): Promise<DeviceShadowStateRecord>;
+  writePerformanceProfiles(
+    profiles: readonly SenseiRivalPerfProfile[],
+    activeIndex: number,
+  ): Promise<DeviceShadowStateRecord>;
+  applySuperSyncPreset(
+    presetId: SenseiRivalSuperSyncPreset["id"],
+  ): Promise<DeviceShadowStateRecord>;
+  writeButtonMap(slots: readonly MouseButtonSlotWriteInput[]): Promise<DeviceShadowStateRecord>;
+  writeMotionSync(enabled: boolean): Promise<DeviceShadowStateRecord>;
+  writeLanMode(enabled: boolean): Promise<DeviceShadowStateRecord>;
+  writeMaxPerformance(enabled: boolean): Promise<DeviceShadowStateRecord>;
+  writeClickResponseMs(ms: number): Promise<DeviceShadowStateRecord>;
+  writeScrollJump(cfg: SenseiRivalScrollJumpConfig): Promise<DeviceShadowStateRecord>;
+  writeHighEfficiency(cfg: SenseiRivalHighEfficiencyConfig): Promise<DeviceShadowStateRecord>;
+  writeSleepTimerMinutes(minutes: number): Promise<DeviceShadowStateRecord>;
+  writeLedIndicatorMode(mode: SenseiRivalLedIndicatorMode): Promise<DeviceShadowStateRecord>;
+  commitFlash(): Promise<void>;
+  subscribeAsyncEvents(listener: (ev: SenseiRivalAsyncEvent) => void): () => void;
 }

@@ -44,6 +44,34 @@ export class SafetyViolationError extends Error {
 }
 
 const AEROX3_GEN2_DENY = new Set([0x91, 0xd1]); // restore_factory_default
+const SENSEI_RIVAL_PRO_DENY = new Set([
+  0x01, // fw_reset (DFU)
+  0x02, // fw_erase (DFU)
+  0x03, // fw_write_block (DFU)
+  0x2c, // polling_rate_highest (DFU prep)
+  0x3d, // fallback_mode (DFU)
+  0x84, // fw_crc (DFU)
+  0xfd, // factory_reset
+]);
+const SENSEI_RIVAL_PRO_READ_OPCODES = new Set([
+  0x90, 0xb0, 0xc4, 0xc3, 0xbc, 0x92, 0xb4, 0xad, 0xaa, 0x98, 0x9a, 0x9b, 0xa5, 0x99, 0xa9, 0x96,
+  0x9c,
+]);
+const SENSEI_RIVAL_PRO_ALLOW = new Set([
+  ...SENSEI_RIVAL_PRO_READ_OPCODES,
+  0x34,
+  0x2d,
+  0x2a,
+  0x18,
+  0x1a,
+  0x1b,
+  0x25,
+  0x19,
+  0x29,
+  0x16,
+  0x1c,
+  0x09,
+]);
 const AEROX3_GEN2_WIRED_READ_OPCODES = new Set([0x90, 0x92, 0xad, 0xab, 0xaa, 0xa3, 0xa8, 0x95]);
 const AEROX3_GEN2_WIRELESS_READ_OPCODES = new Set([0xd0, 0xd2, 0xed, 0xeb, 0xea, 0xe3, 0xe8, 0xd5]);
 const AEROX3_GEN2_WIRED_ALLOW = new Set([
@@ -212,6 +240,16 @@ export class SafetyFirewall {
       case "mouse-aerox5-wireless":
         this.checkAerox5(match.mode, ctx.reportId, ctx.reportType, opcode, ctx.payload);
         return;
+      case "mouse-sensei-pro":
+      case "mouse-rival-pro":
+        this.checkSenseiRivalPro(
+          match.entry.family,
+          ctx.reportId,
+          ctx.reportType,
+          opcode,
+          ctx.payload,
+        );
+        return;
       case "keyboard-apex-pro-gen3":
         this.checkApexProGen3(match.mode, ctx.reportId, ctx.reportType, opcode, ctx.payload);
         return;
@@ -315,7 +353,7 @@ export class SafetyFirewall {
   }
 
   private assertValidMouseButtonMapPayload(
-    family: "mouse-aerox3-gen2" | "mouse-aerox5-wireless",
+    family: "mouse-aerox3-gen2" | "mouse-aerox5-wireless" | "mouse-sensei-pro" | "mouse-rival-pro",
     payload: Uint8Array,
     slotCount: number,
   ): void {
@@ -369,6 +407,209 @@ export class SafetyFirewall {
     }
     if (opcode === 0x2a || opcode === 0x6a) {
       this.assertValidMouseButtonMapPayload("mouse-aerox5-wireless", payload, 11);
+    }
+  }
+
+  private checkSenseiRivalPro(
+    family: "mouse-sensei-pro" | "mouse-rival-pro",
+    reportId: number,
+    reportType: ReportKind,
+    opcode: number,
+    payload: Uint8Array,
+  ): void {
+    if (reportId !== 0x00) {
+      throw new SafetyViolationError(
+        "INVALID_REPORT_ID",
+        `${family} requires ReportID 0x00, received ${hex(reportId)}.`,
+      );
+    }
+    if (reportType !== "output") {
+      throw new SafetyViolationError(
+        "INVALID_REPORT_TYPE",
+        `${family} commands must use output reports, received "${reportType}".`,
+      );
+    }
+    if (SENSEI_RIVAL_PRO_DENY.has(opcode)) {
+      throw new SafetyViolationError(
+        "FORBIDDEN_OPCODE",
+        `Blocked firmware/DFU or factory reset opcode ${hex(opcode)} on ${family}.`,
+      );
+    }
+    if (!SENSEI_RIVAL_PRO_ALLOW.has(opcode)) {
+      throw new SafetyViolationError(
+        "OPCODE_NOT_ALLOWLISTED",
+        `Opcode ${hex(opcode)} is not in ${family} allowlist.`,
+      );
+    }
+
+    if (opcode === 0xb0 && payload.byteLength >= 2) {
+      const target = payload[1] ?? 0;
+      if (target !== 0x00 && target !== 0x01) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `${family} serial read 0xB0 requires fsId 0 (endpoint) or 1 (mouse), received ${target}.`,
+        );
+      }
+    }
+
+    if (opcode === 0x34) {
+      if (payload.byteLength < 33) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `${family} DPI write 0x34 requires at least 33 bytes, received ${payload.byteLength}.`,
+        );
+      }
+      const count = payload[1] ?? 0;
+      const activeIdx = payload[2] ?? -1;
+      if (count < 1 || count > 5 || activeIdx < 0 || activeIdx >= count) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `${family} DPI write 0x34 requires count 1..5 and activeIdx 0..count-1 (got count=${count}, activeIdx=${activeIdx}).`,
+        );
+      }
+      const view = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
+      for (let i = 0; i < count; i++) {
+        const base = 3 + i * 6;
+        const x = view.getUint16(base, true);
+        const y = view.getUint16(base + 2, true);
+        const lodRaw = payload[base + 4] ?? 255;
+        const ladRaw = payload[base + 5] ?? 255;
+        if (x < 1 || x > 65000 || y < 1 || y > 65000 || lodRaw > 10 || ladRaw > 10) {
+          throw new SafetyViolationError(
+            "INVALID_PAYLOAD_BOUNDS",
+            `${family} DPI stage ${i} out of bounds (x=${x}, y=${y}, lodRaw=${lodRaw}, ladRaw=${ladRaw}; allowed 1..65000 DPI, 0..10 LOD/LAD).`,
+          );
+        }
+      }
+    }
+
+    if (opcode === 0x2d) {
+      if (payload.byteLength < 13) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `${family} performance write 0x2D requires at least 13 bytes, received ${payload.byteLength}.`,
+        );
+      }
+      const count = payload[1] ?? 0;
+      const activeIdx = payload[2] ?? -1;
+      if (count < 1 || count > 5 || activeIdx < 0 || activeIdx >= count) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `${family} performance write 0x2D requires count 1..5 and activeIdx 0..count-1 (got count=${count}, activeIdx=${activeIdx}).`,
+        );
+      }
+      for (let i = 0; i < count; i++) {
+        const base = 3 + i * 2;
+        const reportCode = payload[base] ?? 255;
+        const pollingCode = payload[base + 1] ?? 255;
+        if (reportCode > 6 || pollingCode > 6 || reportCode < pollingCode) {
+          throw new SafetyViolationError(
+            "INVALID_PAYLOAD_BOUNDS",
+            `${family} performance slot ${i} violates bounds or reportHz <= pollingHz (reportCode=${reportCode}, pollingCode=${pollingCode}).`,
+          );
+        }
+      }
+    }
+
+    if (opcode === 0x2a) {
+      this.assertValidMouseButtonMapPayload(family, payload, 8);
+    }
+
+    if (opcode === 0x18 || opcode === 0x1a || opcode === 0x1b) {
+      const flag = payload[1] ?? 255;
+      if (payload.byteLength < 2 || flag > 1) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `${family} boolean opcode ${hex(opcode)} requires 0..1, received ${flag}.`,
+        );
+      }
+    }
+
+    if (opcode === 0x25) {
+      const mode = payload[1] ?? 255;
+      if (payload.byteLength < 2 || mode > 2) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `${family} Base Station LED 0x25 requires mode 0..2, received ${mode}.`,
+        );
+      }
+    }
+
+    if (opcode === 0x19) {
+      const reserved = payload[1] ?? 255;
+      const battLimit = payload[2] ?? 0;
+      const rateCode = payload[3] ?? 0;
+      if (
+        payload.byteLength < 4 ||
+        reserved !== 0 ||
+        battLimit < 5 ||
+        battLimit > 20 ||
+        rateCode < 3 ||
+        rateCode > 7
+      ) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `${family} High Efficiency 0x19 out of bounds or DFU-prep zero rejected (reserved=${reserved}, batt=${battLimit} [5..20], rate=${rateCode} [3..7]).`,
+        );
+      }
+    }
+
+    if (opcode === 0x29) {
+      if (payload.byteLength < 5) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `${family} Sleep Timer 0x29 requires 5 bytes, received ${payload.byteLength}.`,
+        );
+      }
+      const ms = new DataView(payload.buffer, payload.byteOffset, payload.byteLength).getUint32(
+        1,
+        true,
+      );
+      if (ms < 60_000 || ms > 1_200_000) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `${family} Sleep Timer 0x29 requires 60000..1200000 ms, received ${ms}.`,
+        );
+      }
+    }
+
+    if (opcode === 0x16) {
+      if (payload.byteLength < 4) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `${family} Scroll Jump 0x16 requires 4 bytes, received ${payload.byteLength}.`,
+        );
+      }
+      const en = payload[1] ?? 255;
+      const ms = new DataView(payload.buffer, payload.byteOffset, payload.byteLength).getUint16(
+        2,
+        true,
+      );
+      if (en > 1 || ms < 100 || ms > 1500) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `${family} Scroll Jump 0x16 requires enabled 0..1 and timeout 100..1500 ms (got en=${en}, ms=${ms}).`,
+        );
+      }
+    }
+
+    if (opcode === 0x1c) {
+      if (payload.byteLength < 5) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `${family} Click Response 0x1C requires 5 bytes, received ${payload.byteLength}.`,
+        );
+      }
+      const ms = new DataView(payload.buffer, payload.byteOffset, payload.byteLength).getUint32(
+        1,
+        true,
+      );
+      if (ms > 20) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `${family} Click Response 0x1C requires 0..20 ms, received ${ms}.`,
+        );
+      }
     }
   }
 
