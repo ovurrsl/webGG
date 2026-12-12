@@ -474,15 +474,15 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
 
   return (
     <WebGGStage theme={store.theme} accent={store.accent}>
-      {previewMode && (
+      {previewMode && !webHidSupported && (
         <div className="px-4 pt-3">
           <Alert status="accent" role="status" data-testid="webgg-preview-banner">
             <Alert.Indicator />
             <Alert.Content>
               <Alert.Description className="text-xs">
                 {store.locale === "tr"
-                  ? "Arayüz Önizleme Modu (?preview=ui) — Sanal cihazlarla tüm ekranları iPad/tarayıcıda deneyebilirsiniz. iPadOS WebKit WebHID desteklemediğinden gerçek USB yazımı yapılmaz."
-                  : "UI Preview Mode (?preview=ui) — Explore all studios with virtual devices on tablet/browser. iPadOS WebKit lacks WebHID, so no physical USB writes occur."}
+                  ? "Bu tarayıcı WebHID desteklemiyor — Sanal cihazlarla arayüz önizleme modundasınız; gerçek USB yazımı yapılmaz."
+                  : "This browser does not support WebHID — Viewing virtual devices in UI preview mode; no physical USB writes occur."}
               </Alert.Description>
             </Alert.Content>
           </Alert>

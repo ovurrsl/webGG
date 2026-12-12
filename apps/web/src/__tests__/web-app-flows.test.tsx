@@ -185,6 +185,11 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
     try {
       const view = render(<App webHidSupportedOverride={false} />);
       expect(screen.getByTestId("webgg-preview-banner")).toBeTruthy();
+
+      // When WebHID IS supported, the unsupported-browser preview warning banner MUST NOT render
+      view.rerender(<App webHidSupportedOverride={true} />);
+      expect(screen.queryByTestId("webgg-preview-banner")).toBeNull();
+      view.rerender(<App webHidSupportedOverride={false} />);
       await waitFor(
         () => {
           expect(screen.getByText(/9 mantıksal cihaz bağlı/i)).toBeTruthy();

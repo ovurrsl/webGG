@@ -1881,7 +1881,7 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
     });
 
     await page.goto("/?preview=ui");
-    await expect(page.getByTestId("webgg-preview-banner")).toBeVisible();
+    await expect(page.getByTestId("webgg-preview-banner")).toHaveCount(0);
     await expect(page.getByText(/9 mantıksal cihaz bağlı/i)).toBeVisible();
     await expect(page.getByText(/^SENSEI PRO$/i).first()).toBeVisible();
     await expect(page.getByText(/^RIVAL PRO$/i).first()).toBeVisible();
