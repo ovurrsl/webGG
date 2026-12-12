@@ -148,10 +148,10 @@ export class NovaProDriver implements HeadsetDriverCapabilities {
         connectionState:
           powerByte === 0x08 || powerByte === 0x02 ? "connected" : "connected_sleeping",
         headsetBatteryBars,
-        headsetBatteryPercent: Math.min(
-          100,
-          Math.max(0, Math.round((headsetBatteryBars / 8) * 100)),
-        ),
+        headsetBatteryPercent:
+          headsetBatteryBars >= 0 && headsetBatteryBars <= 8
+            ? Math.round((headsetBatteryBars / 8) * 100)
+            : 0,
         dockBatteryBars,
         powerByte,
         micMuted,
