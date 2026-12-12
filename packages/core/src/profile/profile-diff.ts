@@ -273,9 +273,12 @@ export async function parseAndVerifyBackupJson(jsonText: string): Promise<Parsed
     if (!check.valid) {
       throw new Error(`Invalid Schema 19 profile inside JSON backup: ${check.reason}`);
     }
+    if (parsed.slot === undefined || parsed.slot < 1 || parsed.slot > 5) {
+      throw new Error("Schema 19 backup JSON must include a slot from 1 to 5.");
+    }
     return {
       kind: "schema19",
-      slot: parsed.slot ?? 2,
+      slot: parsed.slot,
       blob,
       profileName: check.profileName,
       sha256Hex: actualSha,
