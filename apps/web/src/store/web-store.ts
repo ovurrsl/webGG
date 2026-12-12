@@ -3234,21 +3234,10 @@ export const useWebStore = create<WebAppState>((set, get) => {
               const nowMs = Date.now();
               for (const snap of logicalManager.listLogicalDevices()) {
                 if (snap.activeMode === "wireless" || snap.activeMode === "baseStation") {
-                  // Protect 1000–4000 Hz wireless gaming mice from periodic 0xFFC0 radio interrupts:
-                  // skip 0xD2 polling if 0xFFC1 async push is active, while mouse is moving (<3s idle),
-                  // or more frequently than once per 60s.
+                  // Never send periodic 0xFFC0 battery polls to wireless mice while the page is open:
+                  // battery is read on initial connect, via 0xFFC1 async push, or on manual rescan.
                   if (snap.catalog?.category === "mouse") {
-                    if (asyncChannels.has(snap.catalog.family)) {
-                      continue;
-                    }
-                    if (nowMs - lastPointerMoveMs < MOUSE_IDLE_BEFORE_POLL_MS) {
-                      continue;
-                    }
-                    const prevPoll = lastMouseBatteryPollMs.get(snap.logicalId) ?? 0;
-                    if (nowMs - prevPoll < MOUSE_FALLBACK_POLL_INTERVAL_MS) {
-                      continue;
-                    }
-                    lastMouseBatteryPollMs.set(snap.logicalId, nowMs);
+                    continue;
                   }
                   await refreshBatteryAndConnection(snap.logicalId);
                 }
