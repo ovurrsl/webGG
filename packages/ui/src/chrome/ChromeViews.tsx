@@ -1408,6 +1408,12 @@ export function LockedModulePreviewCard({
   );
 }
 
+export interface WebGGNotificationItem {
+  readonly id: string;
+  readonly text: string;
+  readonly timeLabel: string;
+}
+
 interface CockpitShellProps {
   readonly locale: Locale;
   readonly theme: WebGGThemeMode;
@@ -1422,6 +1428,10 @@ interface CockpitShellProps {
   readonly onOpenDrawer: () => void;
   readonly onLocaleChange: (locale: Locale) => void;
   readonly onThemeChange: (theme: WebGGThemeMode) => void;
+  readonly notifications?: readonly WebGGNotificationItem[] | undefined;
+  readonly unreadNotificationCount?: number | undefined;
+  readonly onMarkNotificationsRead?: (() => void) | undefined;
+  readonly onClearNotifications?: (() => void) | undefined;
   readonly detailStatusStrip?: ReactNode | undefined;
   readonly headingLabel: string;
   readonly children: ReactNode;
@@ -1441,6 +1451,10 @@ function CockpitShell({
   onOpenDrawer,
   onLocaleChange,
   onThemeChange,
+  notifications = [],
+  unreadNotificationCount = 0,
+  onMarkNotificationsRead,
+  onClearNotifications,
   detailStatusStrip,
   headingLabel,
   children,
@@ -1526,14 +1540,65 @@ function CockpitShell({
   // Trailing Shape 2: Strictly Icon-Only Liquid Glass Pill (ZERO text labels mixed with icons!)
   const iconUtilityGroup = (
     <>
-      <button
-        type="button"
-        aria-label={locale === "tr" ? "Bildirimler" : "Notifications"}
-        onClick={() => onSelectNav("settings")}
-        className="h-8 w-8 rounded-full inline-flex items-center justify-center text-foreground/80 hover:text-foreground hover:bg-white/[0.08] bg-transparent border-0 transition-colors cursor-pointer"
+      <LiquidGlassPopoverMenu
+        placement="bottom end"
+        ariaLabel={locale === "tr" ? "Bildirimler" : "Notifications"}
+        className="w-[21rem] max-w-[calc(100vw-2rem)] p-2.5"
+        trigger={
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={locale === "tr" ? "Bildirimler" : "Notifications"}
+            onPress={() => onMarkNotificationsRead?.()}
+            className="relative h-8! w-8! min-h-8! min-w-8! p-0! rounded-full inline-flex items-center justify-center text-foreground/80 hover:text-foreground hover:bg-white/[0.08] bg-transparent border-0"
+          >
+            <Bell className="h-4 w-4" aria-hidden="true" />
+            {unreadNotificationCount > 0 && (
+              <span
+                aria-hidden="true"
+                className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#FF5200] ring-2 ring-[#0E121A]"
+              />
+            )}
+          </Button>
+        }
       >
-        <Bell className="h-4 w-4" aria-hidden="true" />
-      </button>
+        {(close) => (
+          <div data-testid="webgg-notifications-panel" className="space-y-2">
+            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/[0.08]">
+              <span className="text-[11px] font-bold uppercase tracking-[0.07em] text-foreground">
+                {locale === "tr" ? "Bildirimler" : "Notifications"}
+                {notifications.length > 0 ? ` (${notifications.length})` : ""}
+              </span>
+              {notifications.length > 0 && onClearNotifications && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClearNotifications();
+                    close();
+                  }}
+                  className="text-[11px] font-medium text-muted hover:text-foreground bg-transparent border-0 cursor-pointer"
+                >
+                  {locale === "tr" ? "Tümünü Temizle" : "Clear All"}
+                </button>
+              )}
+            </div>
+            {notifications.length === 0 ? (
+              <p className="py-4 text-center text-xs text-muted">
+                {locale === "tr" ? "Yeni bildirim yok." : "No notifications yet."}
+              </p>
+            ) : (
+              <ul className="max-h-64 overflow-y-auto divide-y divide-white/[0.06] list-none m-0 p-0">
+                {notifications.map((item) => (
+                  <li key={item.id} className="py-2 first:pt-0.5 last:pb-0.5 space-y-0.5">
+                    <p className="text-xs text-foreground leading-snug">{item.text}</p>
+                    <p className="text-[10px] font-mono text-muted">{item.timeLabel}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </LiquidGlassPopoverMenu>
       <span className="h-4 w-px bg-white/10" aria-hidden="true" />
       <button
         type="button"
@@ -2234,6 +2299,10 @@ export interface StudioSlotProps {
   readonly onUploadClipToGoogleDrive?:
     | ((blob: Blob, fileName: string) => Promise<void> | void)
     | undefined;
+  readonly notifications?: readonly WebGGNotificationItem[] | undefined;
+  readonly unreadNotificationCount?: number | undefined;
+  readonly onMarkNotificationsRead?: (() => void) | undefined;
+  readonly onClearNotifications?: (() => void) | undefined;
 }
 
 function deriveConnectedMice(devices: readonly BentoDeviceCardItem[]): AimConnectedMouse[] {
@@ -2486,6 +2555,10 @@ export function BentoOverviewGrid({
   onPullGoogleDriveSnapshot,
   onUploadGoogleDriveMediaFile,
   onUploadClipToGoogleDrive,
+  notifications,
+  unreadNotificationCount,
+  onMarkNotificationsRead,
+  onClearNotifications,
 }: {
   readonly locale: Locale;
   readonly theme: WebGGThemeMode;
@@ -2569,6 +2642,10 @@ export function BentoOverviewGrid({
       onOpenDrawer={onOpenDrawer}
       onLocaleChange={onLocaleChange}
       onThemeChange={onThemeChange}
+      notifications={notifications}
+      unreadNotificationCount={unreadNotificationCount}
+      onMarkNotificationsRead={onMarkNotificationsRead}
+      onClearNotifications={onClearNotifications}
       headingLabel={translate(locale, "web.brandTitle")}
     >
       {pendingSiblingPrompt && onAuthorizeSibling && onDismissSibling && (
@@ -3242,6 +3319,10 @@ export function DeviceFocusLayout({
   onPullGoogleDriveSnapshot,
   onUploadGoogleDriveMediaFile,
   onUploadClipToGoogleDrive,
+  notifications,
+  unreadNotificationCount,
+  onMarkNotificationsRead,
+  onClearNotifications,
   children,
 }: {
   readonly locale: Locale;
@@ -3363,6 +3444,10 @@ export function DeviceFocusLayout({
       onOpenDrawer={onOpenDrawer}
       onLocaleChange={onLocaleChange}
       onThemeChange={onThemeChange}
+      notifications={notifications}
+      unreadNotificationCount={unreadNotificationCount}
+      onMarkNotificationsRead={onMarkNotificationsRead}
+      onClearNotifications={onClearNotifications}
       detailStatusStrip={detailStatusStrip}
       headingLabel={device.displayName}
       onSelectNav={

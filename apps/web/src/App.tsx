@@ -39,6 +39,36 @@ export interface AppProps {
 export function App({ webHidSupportedOverride }: AppProps = {}) {
   const store = useWebStore();
   const [activeNav, setActiveNav] = useState<CockpitNavSection>("overview");
+  const [notifications, setNotifications] = useState<
+    readonly { readonly id: string; readonly text: string; readonly timeLabel: string }[]
+  >([]);
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+
+  useEffect(() => {
+    const msg = store.statusMessage.trim();
+    if (!msg) return;
+    const now = new Date();
+    const timeLabel = now.toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+    setNotifications((prev) => [
+      { id: `${now.getTime()}-${Math.random().toString(36).slice(2, 6)}`, text: msg, timeLabel },
+      ...prev.slice(0, 24),
+    ]);
+    setUnreadNotificationCount((c) => c + 1);
+  }, [store.statusMessage]);
+
+  const handleMarkNotificationsRead = () => {
+    setUnreadNotificationCount(0);
+  };
+
+  const handleClearNotifications = () => {
+    setNotifications([]);
+    setUnreadNotificationCount(0);
+    store.clearStatusMessage();
+  };
   const webHidSupported = webHidSupportedOverride ?? isWebHidSupported();
   const overlayConfig = getDualSenseOverlayConfig();
 
@@ -454,24 +484,9 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
 
   return (
     <WebGGStage theme={store.theme} accent={store.accent}>
-      {store.statusMessage && (
-        <div className="px-4 pt-3">
-          <Alert status="accent" role="status" aria-live="polite" data-testid="webgg-status-banner">
-            <Alert.Indicator />
-            <Alert.Content>
-              <Alert.Description className="text-xs">{store.statusMessage}</Alert.Description>
-            </Alert.Content>
-            <Button
-              size="sm"
-              variant="tertiary"
-              aria-label={store.locale === "tr" ? "Bildirimi Kapat" : "Dismiss Status"}
-              onPress={store.clearStatusMessage}
-            >
-              ✕
-            </Button>
-          </Alert>
-        </div>
-      )}
+      <div className="sr-only" role="status" aria-live="polite">
+        {store.statusMessage}
+      </div>
       {store.devices.length === 0 ? (
         <OnboardingHero
           locale={store.locale}
@@ -562,6 +577,10 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
           onUploadClipToGoogleDrive={(blob, fileName) =>
             void store.uploadMediaToGoogleDrive(blob, fileName, "Moments")
           }
+          notifications={notifications}
+          unreadNotificationCount={unreadNotificationCount}
+          onMarkNotificationsRead={handleMarkNotificationsRead}
+          onClearNotifications={handleClearNotifications}
         >
           <AuditDiffUndoDrawer
             locale={store.locale}
@@ -651,6 +670,10 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
             onUploadClipToGoogleDrive={(blob, fileName) =>
               void store.uploadMediaToGoogleDrive(blob, fileName, "Moments")
             }
+            notifications={notifications}
+            unreadNotificationCount={unreadNotificationCount}
+            onMarkNotificationsRead={handleMarkNotificationsRead}
+            onClearNotifications={handleClearNotifications}
           />
           <AuditDiffUndoDrawer
             locale={store.locale}

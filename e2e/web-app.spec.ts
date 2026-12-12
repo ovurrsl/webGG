@@ -1763,7 +1763,15 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
     await page.getByRole("button", { name: /Bildirimler & Pil/i }).click();
     await expect(page.getByText(/PİL SAĞLIĞI GEÇMİŞİ/i)).toBeVisible();
     await page.getByRole("button", { name: /Anlık Örnek Kaydet/i }).click();
-    await expect(page.getByText(/pil sağlık örneği kaydedildi/i)).toBeVisible();
+    await page.getByRole("button", { name: /^Bildirimler$/i }).click();
+    await expect(
+      page.getByTestId("webgg-notifications-panel").getByText(/pil sağlık örneği kaydedildi/i),
+    ).toBeVisible();
+    await page
+      .getByTestId("webgg-notifications-panel")
+      .getByRole("button", { name: /Tümünü Temizle/i })
+      .click();
+    await expect(page.getByTestId("webgg-notifications-panel")).toBeHidden();
     await page.getByRole("button", { name: /Profil Yedeği/i }).click();
     await expect(page.getByText(/BYOS YEREL KLASÖR SENKRONİZASYONU/i)).toBeVisible();
     await page.getByRole("button", { name: /Cihaz Kataloğu/i }).click();
@@ -1861,7 +1869,15 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
     await page.getByRole("button", { name: /Bildirimler & Pil/i }).click();
     await expect(page.getByText(/PİL SAĞLIĞI GEÇMİŞİ/i)).toBeVisible();
     await page.getByRole("button", { name: /Anlık Örnek Kaydet/i }).click();
-    await expect(page.getByText(/pil sağlık örneği kaydedildi/i)).toBeVisible();
+    await page.getByRole("button", { name: /^Bildirimler$/i }).click();
+    await expect(
+      page.getByTestId("webgg-notifications-panel").getByText(/pil sağlık örneği kaydedildi/i),
+    ).toBeVisible();
+    await page
+      .getByTestId("webgg-notifications-panel")
+      .getByRole("button", { name: /Tümünü Temizle/i })
+      .click();
+    await expect(page.getByTestId("webgg-notifications-panel")).toBeHidden();
     await page.getByRole("button", { name: /Profil Yedeği/i }).click();
     await expect(page.getByText(/BYOS YEREL KLASÖR SENKRONİZASYONU/i)).toBeVisible();
     await page.getByRole("button", { name: /Cihaz Kataloğu/i }).click();

@@ -1314,9 +1314,13 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
       { r: 34, g: 211, b: 238 },
     ]);
 
-    // 3. Status banner visible and dismissible
-    expect(screen.getByTestId("webgg-status-banner")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Bildirimi Kapat/i }));
+    // 3. Status notification routed to Bell Notifications Panel (no top strip) and clearable
+    expect(screen.queryByTestId("webgg-status-banner")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Bildirimler$/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId("webgg-notifications-panel")).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Tümünü Temizle/i }));
     expect(useWebStore.getState().statusMessage).toBe("");
 
     // 4. Apex direct Per-Key RGB write (even when streamingActive === false), multi-key bind, and real undo values
