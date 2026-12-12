@@ -182,14 +182,15 @@ export class ApexProGen3Driver implements KeyboardDriverCapabilities {
     const expectedId = this.ctx.transport.getSummary().input?.reportId;
     return (frame) => {
       if (expectedId !== undefined && frame.reportId !== expectedId) return false;
-      if (this.isWireless() && isApexWirelessSleepNackFrame(frame, expectedId)) return true;
+      if (this.isWireless() && isApexWirelessSleepNackFrame({ ...frame, timestampMs: 0 }, expectedId))
+        return true;
       return frame.data[0] === expectedOpcode;
     };
   }
 
   private throwIfSleeping(frame: { readonly reportId: number; readonly data: Uint8Array }): void {
     const expectedId = this.ctx.transport.getSummary().input?.reportId;
-    if (this.isWireless() && isApexWirelessSleepNackFrame(frame, expectedId)) {
+    if (this.isWireless() && isApexWirelessSleepNackFrame({ ...frame, timestampMs: 0 }, expectedId)) {
       throw new DeviceSleepError(this.family, "Apex Pro Gen 3 is sleeping.");
     }
   }
@@ -259,7 +260,8 @@ export class ApexProGen3Driver implements KeyboardDriverCapabilities {
       timeoutMs: 3000,
       matcher: (frame) => {
         if (expectedId !== undefined && frame.reportId !== expectedId) return false;
-        if (this.isWireless() && isApexWirelessSleepNackFrame(frame, expectedId)) return true;
+        if (this.isWireless() && isApexWirelessSleepNackFrame({ ...frame, timestampMs: 0 }, expectedId))
+        return true;
         return frame.data[0] === op;
       },
     });
