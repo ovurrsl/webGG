@@ -40,3 +40,9 @@ All agents operating in the `webGG` monorepo MUST follow these architectural, UI
 - **Feature Branches Only:** Push every update on a new descriptive branch (`feat/...`, `fix/...`, `chore/...`); never push directly to `main`.
 - **Local Verification & Builds Only:** Run all builds (`pnpm --filter @webgg/web build`), typechecks, Biome checks, unit/E2E/visual tests, and secret scans locally on this machine before pushing.
 - **Zero GitHub Actions Build Minutes:** Do not add auto-triggered `.github/workflows` CI jobs (`on: push` / `on: pull_request`) that consume GitHub Actions build minutes.
+
+## 7. Interactive Questioning Standard (`/grill-me` Style)
+
+- **Always Use `ask_question` (Never Plain-Text Question Lists):** Whenever user input, a design decision, scope clarification, or live verification answer is needed, NEVER append plain-text questions or bulleted question lists inside prose replies. Always invoke the `ask_question` tool instead.
+- **One Question at a Time with a Recommendation:** Ask **one question per turn**, walk down decision branches sequentially, and always place the recommended choice first prefixed with `(Recommended)`.
+- **Research Codebase First:** Never ask the user anything that can be answered directly by inspecting the workspace, git history, or runtime environment.
