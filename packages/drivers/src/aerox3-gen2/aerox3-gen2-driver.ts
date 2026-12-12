@@ -138,7 +138,8 @@ export class Aerox3Gen2Driver implements MouseDriverCapabilities {
         if (wireless && isWirelessSleepNackFrame(frame, expectedId)) return true;
         const b0 = frame.data[0] ?? 0;
         const b1 = frame.data[1] ?? 0;
-        return b0 === cmd || (b0 <= 0x0f && (b1 <= 100 || b1 === 0xff));
+        const unechoedLevel = b1 > 100 && (b1 & 0x7f) <= 100 ? b1 & 0x7f : b1;
+        return b0 === cmd || (b0 <= 0x0f && (unechoedLevel <= 100 || b1 === 0xff));
       },
     });
 
