@@ -74,6 +74,7 @@ export class Arena9Driver implements SpeakerDriverCapabilities {
       let surroundUpmix = false;
       let oledBrightness = DEFAULT_ARENA9_STATUS.oledBrightness;
       let oledDimTimeout = DEFAULT_ARENA9_STATUS.oledDimTimeout;
+      let successfulReads = 0;
 
       try {
         const fwReply = await session.sendAndAwait({
@@ -83,6 +84,7 @@ export class Arena9Driver implements SpeakerDriverCapabilities {
           timeoutMs: 250,
         });
         firmware = parseArena9Firmware(fwReply.data);
+        successfulReads++;
       } catch {
         // Optional readback fallback for partial mocks
       }
@@ -118,6 +120,7 @@ export class Arena9Driver implements SpeakerDriverCapabilities {
         if (eqReply.data.length >= 25) {
           surroundUpmix = (eqReply.data[24] ?? 0) !== 0;
         }
+        successfulReads++;
       } catch {
         // Optional readback fallback for partial mocks
       }
@@ -133,8 +136,13 @@ export class Arena9Driver implements SpeakerDriverCapabilities {
           oledDimTimeout = clampByteRange(uxReply.data[1] ?? 1, 0, 10);
           oledBrightness = clampByteRange(uxReply.data[2] ?? 5, 1, 10);
         }
+        successfulReads++;
       } catch {
         // Optional readback fallback for partial mocks
+      }
+
+      if (successfulReads === 0) {
+        throw new Error("Arena 9 status read failed.");
       }
 
       return {
