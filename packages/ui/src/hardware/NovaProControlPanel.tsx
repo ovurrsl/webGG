@@ -401,7 +401,7 @@ export function NovaProControlPanel({
                 family="headset-nova-pro"
                 category="headset"
                 displayName="Arctis Nova Pro Wireless"
-                sizeClass="h-72 w-72 sm:h-96 sm:w-96 webgg-hero-prod relative z-10"
+                sizeClass="h-80 w-80 sm:h-[430px] sm:w-[430px] webgg-hero-prod relative z-10"
                 variant="floating"
               />
             </div>

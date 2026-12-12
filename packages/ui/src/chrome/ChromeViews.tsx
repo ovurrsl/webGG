@@ -5,7 +5,6 @@ import {
   type DeviceFamilyId,
   type DeviceVendorId,
   type Locale,
-  PLANNED_MULTI_VENDOR_DEVICES,
   type Schema19VisualDiff,
   type TimelineUndoEntry,
   translate,
@@ -15,16 +14,11 @@ import type { StreamingPolicyMode } from "@webgg/effects";
 import {
   ArrowLeft,
   ArrowLeftRight,
-  AudioWaveform,
   Crosshair,
-  Film,
-  Gamepad2,
   LayoutGrid,
-  Lock,
   Plus,
   Settings,
   ShieldCheck,
-  SlidersHorizontal,
   Usb,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -32,9 +26,7 @@ import { DualSenseGyroAimArena } from "../hardware/DualSenseGyroAimArena.js";
 import { DualSensePreviewPanel } from "../hardware/DualSensePreviewPanel.js";
 import {
   CompatGlassPill,
-  DeviceCategoryIcon,
   DeviceProductImage,
-  deviceCategoryLabel,
   GlassBandHeader,
   RamDirtyBanner,
   resolveDeviceCategory,
@@ -900,31 +892,9 @@ function CockpitShell({
       icon: <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />,
     },
     {
-      id: "devices",
-      label: locale === "tr" ? "Stüdyolar" : "Studios",
-      icon: <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />,
-    },
-    {
-      id: "sonar",
-      label: "Sonar",
-      icon: <AudioWaveform className="h-3.5 w-3.5" aria-hidden="true" />,
-      locked: true,
-    },
-    {
       id: "aimTools",
       label: "Aim Tools",
       icon: <Crosshair className="h-3.5 w-3.5" aria-hidden="true" />,
-    },
-    {
-      id: "moments",
-      label: "Moments",
-      icon: <Film className="h-3.5 w-3.5" aria-hidden="true" />,
-      locked: true,
-    },
-    {
-      id: "controllerPreview",
-      label: "DualSense",
-      icon: <Gamepad2 className="h-3.5 w-3.5" aria-hidden="true" />,
     },
     {
       id: "settings",
@@ -950,9 +920,29 @@ function CockpitShell({
                 <span className="text-base font-bold tracking-tight leading-none">webGG</span>
               </button>
               <span className="text-muted text-xs">/</span>
-              <span className="text-xs sm:text-sm font-medium text-foreground truncate">
-                {breadcrumb}
-              </span>
+              {activeNav === "devices" && focusedLogicalId && devices.length > 1 ? (
+                <select
+                  aria-label={locale === "tr" ? "Cihaz Değiştir" : "Switch Device"}
+                  value={focusedLogicalId}
+                  onChange={(e) => onSelectDevice(e.target.value)}
+                  className="bg-surface-secondary/75 border border-border rounded-lg px-2 py-0.5 text-xs sm:text-sm font-semibold text-foreground cursor-pointer focus:outline-none focus:ring-1 focus:ring-accent"
+                >
+                  {devices.map((d) => (
+                    <option
+                      key={d.logicalId}
+                      value={d.logicalId}
+                      className="bg-[#0e1322] text-white"
+                    >
+                      {d.displayName}
+                      {d.batteryPercent !== null ? ` (%${d.batteryPercent})` : ""}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="text-xs sm:text-sm font-medium text-foreground truncate">
+                  {breadcrumb}
+                </span>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -970,56 +960,24 @@ function CockpitShell({
               className="flex flex-wrap items-center justify-center gap-0.5 sm:gap-1"
             >
               {navTabs.map((tab) => {
-                const isActive = activeNav === tab.id;
+                const isActive =
+                  activeNav === tab.id || (tab.id === "overview" && activeNav === "devices");
                 return (
                   <button
                     key={tab.id}
                     type="button"
                     data-active={isActive ? "true" : "false"}
                     aria-current={isActive ? "page" : undefined}
-                    onClick={() => {
-                      if (tab.id === "devices" && !focusedLogicalId && devices[0]) {
-                        onSelectDevice(devices[0].logicalId);
-                      } else {
-                        onSelectNav(tab.id);
-                      }
-                    }}
+                    onClick={() => onSelectNav(tab.id)}
                     className="webgg-top-tab"
                   >
                     {tab.icon}
                     <span>{tab.label}</span>
-                    {tab.locked && (
-                      <Lock className="h-3 w-3 text-muted opacity-70" aria-hidden="true" />
-                    )}
                   </button>
                 );
               })}
             </nav>
           </div>
-
-          {activeNav === "devices" && focusedLogicalId && devices.length > 1 && (
-            <div className="border-t border-separator py-1 flex flex-wrap items-center justify-center gap-1">
-              {devices.map((d) => {
-                const selected = focusedLogicalId === d.logicalId;
-                const cat = resolveDeviceCategory(d.family, d.category);
-                return (
-                  <Button
-                    key={d.logicalId}
-                    size="sm"
-                    variant={selected ? "primary" : "ghost"}
-                    className="h-6 px-2 text-[11px]"
-                    onPress={() => onSelectDevice(d.logicalId)}
-                  >
-                    <DeviceCategoryIcon category={cat} className="h-3 w-3 shrink-0" />
-                    <span className="truncate max-w-[140px]">{d.displayName}</span>
-                    {d.batteryPercent !== null && (
-                      <span className="font-mono text-[10px] opacity-80">%{d.batteryPercent}</span>
-                    )}
-                  </Button>
-                );
-              })}
-            </div>
-          )}
         </header>
       </div>
 
@@ -1208,28 +1166,15 @@ export function BentoOverviewGrid({
                       dev.batteryPercent < 15 &&
                       !dev.isCharging;
                     const category = resolveDeviceCategory(dev.family, dev.category);
-                    const catLabel = deviceCategoryLabel(locale, category);
                     return (
                       <article key={dev.logicalId} className="webgg-ov-card gap-2">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0 space-y-0.5">
-                            <h3
-                              lang="en"
-                              className="text-[13px] font-bold uppercase tracking-wide leading-tight truncate"
-                            >
-                              {dev.displayName}
-                            </h3>
-                            <p className="text-[10px] text-muted flex items-center gap-1.5">
-                              <DeviceCategoryIcon
-                                category={category}
-                                className="h-3 w-3 shrink-0"
-                              />
-                              <span>{catLabel}</span>
-                              {dev.firmware && (
-                                <span className="font-mono tabular-nums">· FW {dev.firmware}</span>
-                              )}
-                            </p>
-                          </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <h3
+                            lang="en"
+                            className="text-[13px] font-bold uppercase tracking-wide leading-tight truncate"
+                          >
+                            {dev.displayName}
+                          </h3>
 
                           <div className="shrink-0">
                             {novaHeadsetOff ? (
@@ -1263,17 +1208,22 @@ export function BentoOverviewGrid({
                             category={category}
                             imagePath={dev.imagePath}
                             displayName={dev.displayName}
-                            sizeClass="h-36 w-full"
+                            sizeClass={
+                              category === "keyboard" || category === "mousepad"
+                                ? "h-44 w-full scale-110"
+                                : "h-44 w-full"
+                            }
                             variant="floating"
                           />
                         </div>
 
-                        <div className="space-y-2">
-                          {(dev.dirtyRam ||
-                            dev.sleeping ||
-                            (dev.requiresFirstWriteConfirm && !dev.firstWriteConfirmed) ||
-                            dev.requiresFirstWriteConfirm === false ||
-                            dev.isWave3ReadOnly) && (
+                        <div className="space-y-1.5">
+                          {dev.requiresFirstWriteConfirm === false && (
+                            <span className="sr-only">
+                              {translate(locale, "web.hardwareReadBadge")}
+                            </span>
+                          )}
+                          {(dev.dirtyRam || dev.sleeping || dev.isWave3ReadOnly) && (
                             <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
                               {dev.dirtyRam && <StatusPill tone="warn">RAM Unsaved</StatusPill>}
                               {dev.sleeping && (
@@ -1282,14 +1232,6 @@ export function BentoOverviewGrid({
                                     count: dev.queuedCount,
                                   })}
                                 </StatusPill>
-                              )}
-                              {dev.requiresFirstWriteConfirm && !dev.firstWriteConfirmed && (
-                                <span>{translate(locale, "web.localShadowBadge")}</span>
-                              )}
-                              {dev.requiresFirstWriteConfirm === false && (
-                                <span className="text-success">
-                                  {translate(locale, "web.hardwareReadBadge")}
-                                </span>
                               )}
                               {dev.isWave3ReadOnly && (
                                 <StatusPill tone="warn">
@@ -1359,156 +1301,63 @@ export function BentoOverviewGrid({
                       </article>
                     );
                   })}
-
-                  {PLANNED_MULTI_VENDOR_DEVICES.map((item) => (
-                    <article key={item.id} className="webgg-ov-card gap-2 opacity-90">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0 space-y-0.5">
-                          <h3
-                            lang="en"
-                            className="text-[13px] font-bold uppercase tracking-wide leading-tight truncate"
-                          >
-                            {item.displayName}
-                          </h3>
-                          <p className="text-[10px] text-muted flex items-center gap-1.5">
-                            <Gamepad2 className="h-3 w-3 shrink-0" aria-hidden="true" />
-                            <span>{locale === "tr" ? "Kontrolcü" : "Controller"}</span>
-                          </p>
-                        </div>
-                        <StatusPill tone="local">{locale === "tr" ? "Yakında" : "Soon"}</StatusPill>
-                      </div>
-
-                      <div className="webgg-ov-media">
-                        <svg
-                          viewBox="0 0 200 140"
-                          className="h-32 w-40 opacity-60"
-                          aria-hidden="true"
-                        >
-                          <path
-                            d="M58 40c-22 0-34 18-38 44-4 26 6 44 22 44 12 0 18-10 30-18h56c12 8 18 18 30 18 16 0 26-18 22-44-4-26-16-44-38-44-8 0-12 4-18 8H76c-6-4-10-8-18-8z"
-                            fill="currentColor"
-                            fillOpacity="0.06"
-                            stroke="currentColor"
-                            strokeOpacity="0.45"
-                            strokeWidth="2"
-                          />
-                          <circle
-                            cx="70"
-                            cy="76"
-                            r="12"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeOpacity="0.4"
-                            strokeWidth="2"
-                          />
-                          <circle
-                            cx="130"
-                            cy="76"
-                            r="12"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeOpacity="0.4"
-                            strokeWidth="2"
-                          />
-                          <path
-                            d="M152 56h.01M162 66h.01M142 66h.01M152 76h.01"
-                            stroke="currentColor"
-                            strokeOpacity="0.55"
-                            strokeWidth="7"
-                            strokeLinecap="round"
-                          />
-                        </svg>
-                      </div>
-
-                      {onSelectNav && (
-                        <div className="flex justify-end pt-2 border-t border-separator">
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            className="font-medium px-3.5"
-                            aria-label={`${item.displayName} — ${
-                              locale === "tr" ? "Önizle" : "Preview"
-                            }`}
-                            onPress={() => onSelectNav("controllerPreview")}
-                          >
-                            {locale === "tr" ? "Önizle" : "Preview"}
-                          </Button>
-                        </div>
-                      )}
-                    </article>
-                  ))}
                 </div>
               )}
             </div>
 
             <div className="webgg-floating-dock">
-              <div className="webgg-liquid-chrome px-3.5 py-2 flex flex-wrap items-center justify-between gap-3 text-xs w-full">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="inline-flex items-center gap-1.5 text-muted">
-                    <ShieldCheck className="h-3.5 w-3.5 text-success shrink-0" aria-hidden="true" />
-                    <span className="font-medium text-foreground">
-                      {locale === "tr" ? "Güvenlik Durumu:" : "Security:"}
-                    </span>
-                    <span>
-                      {locale === "tr"
-                        ? "Firmware salt okunur · Anti-Brick Aktif"
-                        : "Firmware Read-Only · Anti-Brick Active"}
-                    </span>
-                  </span>
-                  <span className="hidden lg:inline text-border">|</span>
-                  <Button size="sm" variant="secondary" onPress={onScanGranted}>
-                    {translate(locale, "web.scanGranted")}
-                  </Button>
-                  <Button size="sm" variant="primary" onPress={onConnectPrimary}>
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                    {translate(locale, "web.connectPrimary")}
-                  </Button>
-                  {onSelectNav && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="text-accent font-medium"
-                      onPress={() => onSelectNav("controllerPreview")}
-                    >
-                      <Gamepad2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      {locale === "tr" ? "Kontrolcü Ekranlarını Önizle" : "Preview Controller UI"}
-                    </Button>
-                  )}
-                </div>
+              <div className="webgg-liquid-chrome px-4 py-2 flex flex-wrap items-center justify-center gap-3 text-xs">
+                <span className="text-muted">
+                  {locale === "tr" ? "Cihazını görmüyor musun?" : "Don't see your device?"}
+                </span>
+                <Button size="sm" variant="primary" onPress={onConnectPrimary}>
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  {translate(locale, "web.connectPrimary")}
+                </Button>
+                <Button size="sm" variant="secondary" onPress={onScanGranted}>
+                  {translate(locale, "web.scanGranted")}
+                </Button>
 
                 {onApplyScenePreset && (
-                  <section
-                    className="flex flex-wrap items-center gap-2"
-                    aria-label={locale === "tr" ? "Canlı Profil Şeridi" : "Live Profile Strip"}
-                  >
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider uppercase text-muted">
-                      <span className="h-2 w-2 rounded-full bg-success" aria-hidden="true" />
-                      <span>{locale === "tr" ? "CANLI PROFİL" : "LIVE PROFILE"}</span>
-                    </span>
-                    {(
-                      [
-                        { id: "fps", cls: "webgg-cover-fps", labelTr: "FPS Arena" },
-                        { id: "productivity", cls: "webgg-cover-work", labelTr: "Çalışma Masası" },
-                        { id: "silent", cls: "webgg-cover-silent", labelTr: "Gece Modu" },
-                      ] as const
-                    ).map((tile) => {
-                      const selected = activeScenePreset === tile.id;
-                      return (
-                        <button
-                          key={tile.id}
-                          type="button"
-                          aria-label={`${locale === "tr" ? "Hızlı Sahne" : "Quick Scene"}: ${tile.labelTr}`}
-                          aria-pressed={selected}
-                          onClick={() => onApplyScenePreset(tile.id)}
-                          className={`h-7 px-2.5 rounded-lg border cursor-pointer text-[11px] font-medium text-white ${tile.cls} ${
-                            selected ? "ring-2 ring-success border-white" : "border-white/25"
-                          }`}
-                        >
-                          {tile.labelTr}
-                        </button>
-                      );
-                    })}
-                  </section>
+                  <>
+                    <span className="hidden md:inline text-border">|</span>
+                    <section
+                      className="flex flex-wrap items-center gap-1.5"
+                      aria-label={locale === "tr" ? "Canlı Profil Şeridi" : "Live Profile Strip"}
+                    >
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider uppercase text-muted">
+                        <span className="h-2 w-2 rounded-full bg-success" aria-hidden="true" />
+                        <span>{locale === "tr" ? "CANLI PROFİL" : "LIVE PROFILE"}</span>
+                      </span>
+                      {(
+                        [
+                          { id: "fps", cls: "webgg-cover-fps", labelTr: "FPS Arena" },
+                          {
+                            id: "productivity",
+                            cls: "webgg-cover-work",
+                            labelTr: "Çalışma Masası",
+                          },
+                          { id: "silent", cls: "webgg-cover-silent", labelTr: "Gece Modu" },
+                        ] as const
+                      ).map((tile) => {
+                        const selected = activeScenePreset === tile.id;
+                        return (
+                          <button
+                            key={tile.id}
+                            type="button"
+                            aria-label={`${locale === "tr" ? "Hızlı Sahne" : "Quick Scene"}: ${tile.labelTr}`}
+                            aria-pressed={selected}
+                            onClick={() => onApplyScenePreset(tile.id)}
+                            className={`h-7 px-2.5 rounded-lg border cursor-pointer text-[11px] font-medium text-white ${tile.cls} ${
+                              selected ? "ring-2 ring-success border-white" : "border-white/25"
+                            }`}
+                          >
+                            {tile.labelTr}
+                          </button>
+                        );
+                      })}
+                    </section>
+                  </>
                 )}
               </div>
             </div>

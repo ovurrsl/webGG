@@ -1,19 +1,6 @@
 import type { Locale } from "@webgg/core";
 import type { StreamingPolicyMode } from "@webgg/effects";
-import {
-  AudioWaveform,
-  BatteryWarning,
-  Bell,
-  Film,
-  Gamepad2,
-  Info,
-  Keyboard,
-  Lock,
-  ShieldCheck,
-  Sliders,
-  SlidersHorizontal,
-  User,
-} from "lucide-react";
+import { BatteryWarning, Info, ShieldCheck, Sliders, SlidersHorizontal } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import {
   DeviceProductImage,
@@ -181,43 +168,6 @@ export function SettingsWorkspace({
     },
   ];
 
-  const desktopItems: readonly {
-    readonly id: SettingsSectionId;
-    readonly label: string;
-    readonly icon: ReactNode;
-  }[] = [
-    {
-      id: "account",
-      label: locale === "tr" ? "Hesabım" : "My Account",
-      icon: <User className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />,
-    },
-    {
-      id: "notifications",
-      label: locale === "tr" ? "Bildirimler" : "Notifications",
-      icon: <Bell className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />,
-    },
-    {
-      id: "gameDetection",
-      label: locale === "tr" ? "Oyun Algılama" : "Game Detection",
-      icon: <Gamepad2 className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />,
-    },
-    {
-      id: "quickset",
-      label: "QuickSet",
-      icon: <Keyboard className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />,
-    },
-    {
-      id: "sonar",
-      label: "Sonar",
-      icon: <AudioWaveform className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />,
-    },
-    {
-      id: "moments",
-      label: "Moments",
-      icon: <Film className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />,
-    },
-  ];
-
   return (
     <section
       aria-label={locale === "tr" ? "Uygulama Ayarları" : "Application Settings"}
@@ -237,25 +187,11 @@ export function SettingsWorkspace({
               key={item.id}
               size="sm"
               variant={section === item.id ? "primary" : "ghost"}
-              className="h-7 px-2 text-[11px] font-medium"
+              className="h-7 px-3 text-xs font-medium"
               onPress={() => setSection(item.id)}
             >
               {item.icon}
               <span>{item.label}</span>
-            </Button>
-          ))}
-          <span className="hidden xl:inline text-border px-0.5">|</span>
-          {desktopItems.map((item) => (
-            <Button
-              key={item.id}
-              size="sm"
-              variant={section === item.id ? "secondary" : "ghost"}
-              className="h-7 px-1.5 text-[11px] font-medium opacity-80"
-              onPress={() => setSection(item.id)}
-            >
-              {item.icon}
-              <span>{item.label}</span>
-              <Lock className="h-2.5 w-2.5 text-muted shrink-0" aria-hidden="true" />
             </Button>
           ))}
         </nav>
@@ -978,20 +914,20 @@ export function SettingsWorkspace({
           <div className="webgg-hero-core" aria-hidden="true" />
           <div className="webgg-hero-ring" aria-hidden="true" />
           <SpatialLeaderOverlay variant="keyboard" />
-          <div className="relative z-10 flex flex-col items-center justify-center gap-3 w-full">
+          <div className="relative z-10 flex flex-col items-center justify-center gap-2 w-full">
             <div className="flex items-end justify-center gap-4">
               <DeviceProductImage
                 family="headset-nova-pro"
                 category="headset"
                 displayName="Arctis Nova Pro Wireless"
-                sizeClass="h-40 w-40"
+                sizeClass="h-52 w-52"
                 variant="floating"
               />
               <DeviceProductImage
                 family="mouse-aerox5-wireless"
                 category="mouse"
                 displayName="Aerox 5 Wireless"
-                sizeClass="h-36 w-36"
+                sizeClass="h-48 w-48"
                 variant="floating"
               />
             </div>
@@ -999,7 +935,7 @@ export function SettingsWorkspace({
               family="keyboard-apex-pro-gen3"
               category="keyboard"
               displayName="Apex Pro TKL Wireless Gen 3"
-              sizeClass="h-44 w-full max-w-[380px]"
+              sizeClass="h-56 w-full max-w-[460px]"
               variant="floating"
             />
           </div>

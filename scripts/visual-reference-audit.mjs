@@ -310,15 +310,9 @@ async function main() {
     .first()
     .click();
 
-  // Open Stüdyolar tab
-  await page.getByRole("button", { name: /^Stüdyolar$/i }).click();
+  // 3. Aerox 5 Wireless Settings (opened directly from Donanım card)
+  await page.getByRole("button", { name: /Aerox 5 Wireless — Düzenle/i }).click();
   await page.waitForTimeout(300);
-
-  // 3. Aerox 5 Wireless Settings
-  await page
-    .locator("header button", { hasText: /Aerox 5/i })
-    .first()
-    .click();
   await captureAndVerifyView({
     page,
     stitchPage,
@@ -352,11 +346,25 @@ async function main() {
     results,
   });
 
+  // Helper to switch device via compact Row-1 breadcrumb select
+  const selectDeviceByText = async (pattern) => {
+    const sel = page.getByRole("combobox", { name: /Cihaz Değiştir|Switch Device/i });
+    const opts = await sel.locator("option").all();
+    for (const opt of opts) {
+      const txt = (await opt.textContent()) ?? "";
+      if (pattern.test(txt)) {
+        const val = await opt.getAttribute("value");
+        if (val) {
+          await sel.selectOption(val);
+          return;
+        }
+      }
+    }
+    throw new Error(`Device option matching ${pattern} not found`);
+  };
+
   // 5. Apex Pro TKL Wireless Gen 3
-  await page
-    .locator("header button", { hasText: /Apex Pro TKL/i })
-    .first()
-    .click();
+  await selectDeviceByText(/Apex Pro TKL/i);
   await captureAndVerifyView({
     page,
     stitchPage,
@@ -372,10 +380,7 @@ async function main() {
   });
 
   // 6. Arctis Nova Pro Wireless
-  await page
-    .locator("header button", { hasText: /Arctis Nova Pro/i })
-    .first()
-    .click();
+  await selectDeviceByText(/Arctis Nova Pro/i);
   await captureAndVerifyView({
     page,
     stitchPage,
@@ -391,10 +396,7 @@ async function main() {
   });
 
   // 7. Arena 9
-  await page
-    .locator("header button", { hasText: /Arena 9/i })
-    .first()
-    .click();
+  await selectDeviceByText(/Arena 9/i);
   await captureAndVerifyView({
     page,
     stitchPage,
@@ -410,10 +412,7 @@ async function main() {
   });
 
   // 8. QcK Prism Cloth XL
-  await page
-    .locator("header button", { hasText: /QcK Prism/i })
-    .first()
-    .click();
+  await selectDeviceByText(/QcK Prism/i);
   await captureAndVerifyView({
     page,
     stitchPage,
