@@ -158,6 +158,23 @@ export class WebAudioSonarEngine {
     this.panner.connect(this.analyser);
     this.analyser.connect(ctx.destination);
 
+    // Upgrade to dedicated audio-render-thread AudioWorklet DSP when available (strict 'self' CSP)
+    if (ctx.audioWorklet && typeof AudioWorkletNode !== "undefined") {
+      const analyserNode = this.analyser;
+      void ctx.audioWorklet
+        .addModule("/worklets/sonar-dsp-processor.js")
+        .then(() => {
+          if (this.ctx !== ctx || !analyserNode) return;
+          const workletNode = new AudioWorkletNode(ctx, "sonar-dsp-processor");
+          analyserNode.disconnect();
+          analyserNode.connect(workletNode);
+          workletNode.connect(ctx.destination);
+        })
+        .catch(() => {
+          // Keep direct analyser -> destination fallback
+        });
+    }
+
     if (sourceStream) {
       this.sourceNode = ctx.createMediaStreamSource(sourceStream);
       this.sourceNode.connect(this.lowShelf);
