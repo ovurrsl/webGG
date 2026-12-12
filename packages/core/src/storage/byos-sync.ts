@@ -150,6 +150,51 @@ export async function createWorkspaceSyncSnapshot(
   };
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function assertDeviceShadowRecord(value: unknown, index: number): DeviceShadowStateRecord {
+  if (!isRecord(value)) {
+    throw new Error(`BYOS device shadow at index ${index} must be an object.`);
+  }
+  if (typeof value.logicalId !== "string" || value.logicalId.length === 0) {
+    throw new Error(`BYOS device shadow at index ${index} is missing logicalId.`);
+  }
+  if (typeof value.deviceFamily !== "string" || value.deviceFamily.length === 0) {
+    throw new Error(`BYOS device shadow at index ${index} is missing deviceFamily.`);
+  }
+  if (!Array.isArray(value.dpiStages) || !Array.isArray(value.rgbZones)) {
+    throw new Error(`BYOS device shadow at index ${index} has an invalid stage or zone list.`);
+  }
+  if (typeof value.updatedAtUtc !== "string") {
+    throw new Error(`BYOS device shadow at index ${index} is missing updatedAtUtc.`);
+  }
+  return value as unknown as DeviceShadowStateRecord;
+}
+
+function assertBatterySampleRecord(value: unknown, index: number): BatteryHealthSampleRecord {
+  if (!isRecord(value)) {
+    throw new Error(`BYOS battery sample at index ${index} must be an object.`);
+  }
+  if (typeof value.logicalId !== "string" || value.logicalId.length === 0) {
+    throw new Error(`BYOS battery sample at index ${index} is missing logicalId.`);
+  }
+  if (typeof value.timestampUtc !== "string" || value.timestampUtc.length === 0) {
+    throw new Error(`BYOS battery sample at index ${index} is missing timestampUtc.`);
+  }
+  if (typeof value.batteryPercent !== "number" || !Number.isFinite(value.batteryPercent)) {
+    throw new Error(`BYOS battery sample at index ${index} has an invalid batteryPercent.`);
+  }
+  if (typeof value.isCharging !== "boolean") {
+    throw new Error(`BYOS battery sample at index ${index} has an invalid charging flag.`);
+  }
+  if (value.mode !== "wired" && value.mode !== "wireless") {
+    throw new Error(`BYOS battery sample at index ${index} has an invalid mode.`);
+  }
+  return value as unknown as BatteryHealthSampleRecord;
+}
+
 export async function parseAndVerifyWorkspaceSyncSnapshot(
   rawJson: string,
 ): Promise<WorkspaceSyncParsedResult> {
@@ -178,11 +223,15 @@ export async function parseAndVerifyWorkspaceSyncSnapshot(
     throw new Error("BYOS sync snapshot failed SHA-256 integrity verification.");
   }
 
-  const rawShadows = Array.isArray(obj.payload.deviceShadows) ? obj.payload.deviceShadows : [];
+  const rawShadows = Array.isArray(obj.payload.deviceShadows)
+    ? obj.payload.deviceShadows.map((item, index) => assertDeviceShadowRecord(item, index))
+    : [];
   const rawLoadouts = Array.isArray(obj.payload.quicksetLoadouts)
     ? obj.payload.quicksetLoadouts.map((item) => validateQuickSetLoadoutRecord(item))
     : [];
-  const rawBattery = Array.isArray(obj.payload.batteryHistory) ? obj.payload.batteryHistory : [];
+  const rawBattery = Array.isArray(obj.payload.batteryHistory)
+    ? obj.payload.batteryHistory.map((item, index) => assertBatterySampleRecord(item, index))
+    : [];
   const rawBackups = Array.isArray(obj.payload.profileBackups) ? obj.payload.profileBackups : [];
 
   const decodedBackups: ProfileBackupRecord[] = [];

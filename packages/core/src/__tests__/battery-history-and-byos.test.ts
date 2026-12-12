@@ -215,6 +215,23 @@ describe("Wave 3: IndexedDB v4 Battery Health History & BYOS Local Directory Syn
       /SHA-256 integrity verification/i,
     );
 
+    const malformedPayload = {
+      ...snapshot.payload,
+      deviceShadows: [{ logicalId: "mouse-aerox3-gen2" }],
+    };
+    const malformedHash = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(JSON.stringify(malformedPayload)),
+    );
+    const malformedHex = Array.from(new Uint8Array(malformedHash), (byte) =>
+      byte.toString(16).padStart(2, "0"),
+    ).join("");
+    await expect(
+      parseAndVerifyWorkspaceSyncSnapshot(
+        JSON.stringify({ ...snapshot, sha256Hex: malformedHex, payload: malformedPayload }),
+      ),
+    ).rejects.toThrow(/device shadow/i);
+
     await store.close();
   });
 });
