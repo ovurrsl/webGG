@@ -547,8 +547,9 @@ function buildDeviceCards(): BentoDeviceCardItem[] {
     const batteryPercent = rt.novaStatus
       ? rt.novaStatus.headsetBatteryPercent
       : (rt.battery?.percent ?? null);
-    const pid = snap.activeTransport.getSummary().productId;
-    const sibling = resolveSiblingModePid(pid);
+    const summary = snap.activeTransport.getSummary();
+    const pid = summary.productId;
+    const sibling = resolveSiblingModePid(pid, summary.productName);
     const ungrantedSiblingMode =
       sibling && !snap.availableModes.includes(sibling.siblingMode) ? sibling.siblingMode : null;
     const isUniversalReadOnly = snap.catalog === null;
@@ -1466,7 +1467,13 @@ export const useWebStore = create<WebAppState>((set, get) => {
     productId: number,
     triggerReason: PendingSiblingPrompt["triggerReason"],
   ): Promise<void> => {
-    const sibling = resolveSiblingModePid(productId);
+    const attached = logicalManager
+      .listLogicalDevices()
+      .find((item) => item.activeTransport.getSummary().productId === productId);
+    const sibling = resolveSiblingModePid(
+      productId,
+      attached?.activeTransport.getSummary().productName,
+    );
     if (!sibling) return;
     const existingSnap = logicalManager.getLogicalDevice(sibling.entry.family);
     if (existingSnap?.availableModes.includes(sibling.siblingMode)) {
@@ -3346,7 +3353,8 @@ export const useWebStore = create<WebAppState>((set, get) => {
     authorizeSiblingForLogicalDevice: async (logicalId) => {
       const snap = logicalManager.getLogicalDevice(logicalId);
       if (!snap) return;
-      const sibling = resolveSiblingModePid(snap.activeTransport.getSummary().productId);
+      const siblingSummary = snap.activeTransport.getSummary();
+      const sibling = resolveSiblingModePid(siblingSummary.productId, siblingSummary.productName);
       if (!sibling) return;
       const hidDevices = await requestSteelSeriesDevice("control", sibling.siblingPid);
       for (const hid of hidDevices) {
