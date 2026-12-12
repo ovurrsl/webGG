@@ -566,7 +566,10 @@ export const DUALSENSE_CAPTURED_INPUT_0X01_PAYLOAD = new Uint8Array([
   0x16, 0x17, 0x6b, 0xfd, 0x11, 0x08, 0x00, 0x14, 0x13, 0xf6, 0x26, 0x75, 0xd9, 0xb1, 0xa4,
 ]);
 
-function stampMockEdgeProfileCrc(parts: [Uint8Array, Uint8Array, Uint8Array], empty: boolean): void {
+function stampMockEdgeProfileCrc(
+  parts: [Uint8Array, Uint8Array, Uint8Array],
+  empty: boolean,
+): void {
   const table = new Uint32Array(256);
   for (let i = 0; i < 256; i++) {
     let c = i;

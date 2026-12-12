@@ -15,6 +15,7 @@ import {
   encodeSenseiRivalScrollJumpWrite,
   encodeSenseiRivalSerialRead,
   encodeSenseiRivalSleepTimerWrite,
+  isWirelessSleepNackFrame,
   type MouseButtonSlotWriteInput,
   parseSenseiRivalAsyncEvent,
   parseSenseiRivalBatteryReply,
@@ -32,7 +33,6 @@ import {
   parseSenseiRivalScrollJumpReply,
   parseSenseiRivalSerialReply,
   parseSenseiRivalSleepTimerReply,
-  isWirelessSleepNackFrame,
   resolveSenseiRivalIdentity,
   SENSEI_RIVAL_SUPERSYNC_PRESETS,
   type SenseiRivalAsyncEvent,
@@ -126,20 +126,22 @@ export class SenseiRivalProDriver implements SenseiRivalProDriverCapabilities {
   ): Promise<void> {
     const opcode = payload[0] ?? 0;
     const expectedId = this.ctx.transport.getSummary().input?.reportId ?? 0x00;
-    await this.ctx.gate.sendAndAwait({
-      reportType: "output",
-      payload,
-      expectedOpcode: opcode,
-      timeoutMs: 2000,
-      matcher: (incoming) =>
-        incoming.reportId === expectedId &&
-        ((incoming.data[0] ?? 0) === opcode ||
-          (!this.isWired() && isWirelessSleepNackFrame(incoming, expectedId))),
-    }).then((frame) => {
-      if (!this.isWired() && isWirelessSleepNackFrame(frame, expectedId)) {
-        throw new DeviceSleepError(this.family, "Sensei/Rival Pro is sleeping.");
-      }
-    });
+    await this.ctx.gate
+      .sendAndAwait({
+        reportType: "output",
+        payload,
+        expectedOpcode: opcode,
+        timeoutMs: 2000,
+        matcher: (incoming) =>
+          incoming.reportId === expectedId &&
+          ((incoming.data[0] ?? 0) === opcode ||
+            (!this.isWired() && isWirelessSleepNackFrame(incoming, expectedId))),
+      })
+      .then((frame) => {
+        if (!this.isWired() && isWirelessSleepNackFrame(frame, expectedId)) {
+          throw new DeviceSleepError(this.family, "Sensei/Rival Pro is sleeping.");
+        }
+      });
     if (options?.settleMs && options.settleMs > 0) {
       await sleep(options.settleMs);
     }

@@ -13,7 +13,6 @@ import {
 } from "@webgg/core";
 import {
   type BatteryState,
-  DeviceSleepError,
   type DpiStage,
   type DriverContext,
   type MouseDriverCapabilities,
