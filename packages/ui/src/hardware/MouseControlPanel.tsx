@@ -244,6 +244,9 @@ export function MouseControlPanel({
   );
   const [bluetoothOn, setBluetoothOn] = useState(false);
   const [livePreview, setLivePreview] = useState(true);
+  const [mouseUndoStack, setMouseUndoStack] = useState<readonly (() => void)[]>([]);
+  const pushMouseUndo = (revert: () => void) =>
+    setMouseUndoStack((prev) => [...prev.slice(-19), revert]);
   const [cameraView, setCameraView] = useState<"left" | "top">("left");
   const [showButtonBadges, setShowButtonBadges] = useState(true);
 
@@ -297,13 +300,50 @@ export function MouseControlPanel({
   const effectiveDim = dimSeconds ?? localDim;
   const effectiveHighEff = highEfficiencyMode ?? localHighEff;
 
-  const runWithGate = (action: () => Promise<void> | void) => {
+  const runWithGate = (action: () => Promise<void> | void, undoRevert?: () => void) => {
     if (requiresFirstWriteConfirm && !firstWriteConfirmed) {
-      setPendingAction(() => action);
+      setPendingAction(() => () => {
+        if (undoRevert) pushMouseUndo(undoRevert);
+        return action();
+      });
       setConfirmOpen(true);
       return;
     }
+    if (undoRevert) pushMouseUndo(undoRevert);
     void action();
+  };
+
+  const writeDpiStagesWithUndo = (
+    nextStages: Parameters<typeof onWriteDpiStages>[0],
+    nextActiveIdx: number,
+  ) => {
+    const prevStages = dpiStages.map((s) => ({ ...s }));
+    const prevActiveIdx = activeDpiIndex;
+    runWithGate(
+      () => onWriteDpiStages(nextStages, nextActiveIdx),
+      () => void onWriteDpiStages(prevStages, prevActiveIdx),
+    );
+  };
+
+  const writePollingRateWithUndo = (nextWirelessHz: number, nextWiredHz: number) => {
+    const prevWl = pollingWirelessHz;
+    const prevWired = pollingWiredHz;
+    runWithGate(
+      () => onWritePollingRate(nextWirelessHz, nextWiredHz),
+      () => void onWritePollingRate(prevWl, prevWired),
+    );
+  };
+
+  const writeRgbZonesWithUndo = (nextZones: Parameters<typeof onWriteRgbZones>[0]) => {
+    const prevZones: readonly [RgbColor, RgbColor, RgbColor] = [
+      { ...rgbZones[0] },
+      { ...rgbZones[1] },
+      { ...rgbZones[2] },
+    ];
+    runWithGate(
+      () => onWriteRgbZones(nextZones),
+      () => void onWriteRgbZones(prevZones),
+    );
   };
 
   const tabs: readonly StudioTabItem<MouseStudioTabId>[] = isAerox5
@@ -668,7 +708,7 @@ export function MouseControlPanel({
                             { x: nextVal, y: nextVal, lod: last?.lod ?? 0 },
                           ];
                           const nextActive = dpiStages.length === 0 ? 0 : activeDpiIndex;
-                          runWithGate(() => onWriteDpiStages(nextStages, nextActive));
+                          writeDpiStagesWithUndo(nextStages, nextActive);
                         }}
                       >
                         + {translate(locale, "web.addDpiStage")}
@@ -688,7 +728,7 @@ export function MouseControlPanel({
                           <button
                             type="button"
                             data-active={active ? "true" : "false"}
-                            onClick={() => runWithGate(() => onWriteDpiStages(dpiStages, idx))}
+                            onClick={() => writeDpiStagesWithUndo(dpiStages, idx)}
                             className={`w-full rounded-lg border px-1 py-1.5 flex flex-col items-center justify-center font-mono tabular-nums transition-colors cursor-pointer ${
                               active
                                 ? "border-[#FF5200] bg-[#FF5200] text-white shadow-sm"
@@ -715,7 +755,7 @@ export function MouseControlPanel({
                                   activeDpiIndex > idx
                                     ? activeDpiIndex - 1
                                     : Math.min(activeDpiIndex, nextStages.length - 1);
-                                runWithGate(() => onWriteDpiStages(nextStages, nextActive));
+                                writeDpiStagesWithUndo(nextStages, nextActive);
                               }}
                             >
                               -
@@ -747,7 +787,7 @@ export function MouseControlPanel({
                                 ? { ...s, x: val, y: !allowVariableStages || linkXy ? val : s.y }
                                 : s,
                             );
-                            runWithGate(() => onWriteDpiStages(updated, activeDpiIndex));
+                            writeDpiStagesWithUndo(updated, activeDpiIndex);
                           }}
                         />
                       </div>
@@ -770,7 +810,7 @@ export function MouseControlPanel({
                               ? { ...s, x: val, y: !allowVariableStages || linkXy ? val : s.y }
                               : s,
                           );
-                          runWithGate(() => onWriteDpiStages(updated, activeDpiIndex));
+                          writeDpiStagesWithUndo(updated, activeDpiIndex);
                         }}
                       />
                     </div>
@@ -803,7 +843,7 @@ export function MouseControlPanel({
                                 const updated = dpiStages.map((s, sIdx) =>
                                   sIdx === 0 ? { ...s, x: val } : s,
                                 );
-                                runWithGate(() => onWriteDpiStages(updated, activeDpiIndex));
+                                writeDpiStagesWithUndo(updated, activeDpiIndex);
                               }}
                             />
                             <Input
@@ -823,7 +863,7 @@ export function MouseControlPanel({
                                 const updated = dpiStages.map((s, sIdx) =>
                                   sIdx === 0 ? { ...s, y: valY } : s,
                                 );
-                                runWithGate(() => onWriteDpiStages(updated, activeDpiIndex));
+                                writeDpiStagesWithUndo(updated, activeDpiIndex);
                               }}
                             />
                           </div>
@@ -864,7 +904,7 @@ export function MouseControlPanel({
                                   checked={selected}
                                   onChange={() => {
                                     const updated = dpiStages.map((s) => ({ ...s, lod: opt.id }));
-                                    runWithGate(() => onWriteDpiStages(updated, activeDpiIndex));
+                                    writeDpiStagesWithUndo(updated, activeDpiIndex);
                                   }}
                                   className="sr-only"
                                 />
@@ -917,7 +957,7 @@ export function MouseControlPanel({
                               (supportedWiredRatesHz.indexOf(pollingWiredHz) + 1) %
                               Math.max(1, supportedWiredRatesHz.length);
                             const nextWired = supportedWiredRatesHz[nextIdx] ?? 1000;
-                            runWithGate(() => onWritePollingRate(pollingWirelessHz, nextWired));
+                            writePollingRateWithUndo(pollingWirelessHz, nextWired);
                           }}
                           className="h-8 px-2 rounded-lg border border-white/12 bg-white/[0.04] hover:bg-white/[0.08] text-[11px] font-mono font-semibold text-foreground cursor-pointer"
                         >
@@ -932,7 +972,7 @@ export function MouseControlPanel({
                               (supportedWirelessRatesHz.indexOf(pollingWirelessHz) + 1) %
                               Math.max(1, supportedWirelessRatesHz.length);
                             const nextWl = supportedWirelessRatesHz[nextIdx] ?? 4000;
-                            runWithGate(() => onWritePollingRate(nextWl, pollingWiredHz));
+                            writePollingRateWithUndo(nextWl, pollingWiredHz);
                           }}
                           className="h-8 px-2 rounded-lg border border-[#6C63FF]/60 bg-[#6C63FF]/15 hover:bg-[#6C63FF]/25 text-[11px] font-mono font-semibold text-foreground cursor-pointer"
                         >
@@ -980,9 +1020,7 @@ export function MouseControlPanel({
                       </span>
                       <button
                         type="button"
-                        onClick={() =>
-                          runWithGate(() => onWriteDpiStages(DEFAULT_AEROX3_STAGES.slice(0, 4), 1))
-                        }
+                        onClick={() => writeDpiStagesWithUndo(DEFAULT_AEROX3_STAGES.slice(0, 4), 1)}
                         className="px-2 py-1 rounded-md border border-[#FF5200]/45 bg-[#FF5200]/10 hover:bg-[#FF5200]/20 text-[10px] font-bold tracking-wider text-[#FF5200] inline-flex items-center gap-1 cursor-pointer"
                       >
                         <RotateCcw className="h-3 w-3" aria-hidden="true" />
@@ -1049,7 +1087,7 @@ export function MouseControlPanel({
                             supportedWirelessRatesHz.reduce((best, cur) =>
                               Math.abs(cur - hz) < Math.abs(best - hz) ? cur : best,
                             ) ?? 1000;
-                          runWithGate(() => onWritePollingRate(nearest, pollingWiredHz));
+                          writePollingRateWithUndo(nearest, pollingWiredHz);
                         }}
                       />
                     </Card>
@@ -1308,7 +1346,7 @@ export function MouseControlPanel({
           streamingActive={effectiveStreamingActive}
           streamingPaused={effectivePaused}
           onOpenPrismStudio={onOpenPrismStudio}
-          onWriteRgbZones={(zones) => runWithGate(() => onWriteRgbZones(zones))}
+          onWriteRgbZones={(zones) => writeRgbZonesWithUndo(zones)}
           onWriteRainbowEffect={() =>
             runWithGate(() => {
               setLocalRainbow((prev) => !prev);
@@ -1373,8 +1411,20 @@ export function MouseControlPanel({
           }
           livePreviewActive={livePreview}
           onToggleLivePreview={setLivePreview}
-          onUndo={onUndo ?? (() => setActiveProfilePill("default"))}
-          undoDisabled={onUndo ? !canUndo : false}
+          onUndo={() => {
+            if (mouseUndoStack.length > 0) {
+              const revert = mouseUndoStack[mouseUndoStack.length - 1];
+              setMouseUndoStack((prev) => prev.slice(0, -1));
+              revert?.();
+              return;
+            }
+            if (onUndo && canUndo) {
+              onUndo();
+              return;
+            }
+            setActiveProfilePill("default");
+          }}
+          undoDisabled={onUndo ? !(canUndo || mouseUndoStack.length > 0) : false}
           undoLabel={locale === "tr" ? "Geri Al" : "Undo"}
           primaryLabel={locale === "tr" ? "Kaydet" : "Save"}
           onPrimaryAction={() => runWithGate(onCommitFlash)}

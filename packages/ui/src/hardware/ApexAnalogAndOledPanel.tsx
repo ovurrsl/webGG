@@ -422,6 +422,9 @@ export function ApexAnalogAndOledPanel({
     "logo",
   );
   const [livePreview, setLivePreview] = useState(true);
+  const [localUndoStack, setLocalUndoStack] = useState<readonly (() => void)[]>([]);
+  const pushLocalUndo = (revert: () => void) =>
+    setLocalUndoStack((prev) => [...prev.slice(-19), revert]);
 
   const [localDualMap, setLocalDualMap] = useState<
     Record<
@@ -1709,7 +1712,11 @@ export function ApexAnalogAndOledPanel({
                     step={5}
                     value={kbSleepMin}
                     displayValue={`${kbSleepMin} dk`}
-                    onChange={setKbSleepMin}
+                    onChange={(next) => {
+                      const prev = kbSleepMin;
+                      if (next !== prev) pushLocalUndo(() => setKbSleepMin(prev));
+                      setKbSleepMin(next);
+                    }}
                   />
 
                   <div className="space-y-1">
@@ -1786,6 +1793,7 @@ export function ApexAnalogAndOledPanel({
                 streamingPaused={effectivePaused}
                 defaultExpanded={false}
                 onOledChange={onOledChange}
+                onRecordUndo={pushLocalUndo}
                 onSendTemporaryOled={onSendTemporaryOled}
                 onRestoreOled={onRestoreOled}
                 onChangeStreamingPolicy={(p) => {
@@ -1894,8 +1902,20 @@ export function ApexAnalogAndOledPanel({
           }
           livePreviewActive={livePreview}
           onToggleLivePreview={setLivePreview}
-          onUndo={onUndo ?? (() => onChangeSlot(activeSlot))}
-          undoDisabled={onUndo ? !canUndo : false}
+          onUndo={() => {
+            if (localUndoStack.length > 0) {
+              const revert = localUndoStack[localUndoStack.length - 1];
+              setLocalUndoStack((prev) => prev.slice(0, -1));
+              revert?.();
+              return;
+            }
+            if (onUndo) {
+              onUndo();
+              return;
+            }
+            onChangeSlot(activeSlot);
+          }}
+          undoDisabled={onUndo ? !(canUndo || localUndoStack.length > 0) : false}
           undoLabel={locale === "tr" ? "Geri Al" : "Undo"}
           primaryLabel={locale === "tr" ? "Kaydet" : "Save"}
           onPrimaryAction={() => onCommitFlash?.()}

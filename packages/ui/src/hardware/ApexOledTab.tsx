@@ -31,6 +31,7 @@ export function ApexOledTab({
   onRestoreOled,
   onChangeStreamingPolicy,
   onToggleStreaming,
+  onRecordUndo,
 }: {
   readonly locale: Locale;
   readonly oledBitmap640: Uint8Array;
@@ -46,6 +47,7 @@ export function ApexOledTab({
   readonly onRestoreOled?: (() => void) | undefined;
   readonly onChangeStreamingPolicy: (policy: StreamingPolicyMode) => void;
   readonly onToggleStreaming: (active: boolean) => void;
+  readonly onRecordUndo?: ((revert: () => void) => void) | undefined;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [oledText, setOledText] = useState("WEBGG");
@@ -168,7 +170,13 @@ export function ApexOledTab({
           step={5}
           value={oledBrightnessPct}
           displayValue={`%${oledBrightnessPct}`}
-          onChange={setOledBrightnessPct}
+          onChange={(next) => {
+            const prev = oledBrightnessPct;
+            if (next !== prev) {
+              onRecordUndo?.(() => setOledBrightnessPct(prev));
+            }
+            setOledBrightnessPct(next);
+          }}
         />
 
         <div className="flex items-center justify-between gap-2">
