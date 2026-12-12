@@ -1744,6 +1744,9 @@ export const useWebStore = create<WebAppState>((set, get) => {
             (logicalManager.getLogicalDevice(logicalId)?.activeTransport.getSummary().productId ??
               activePid) === DUALSENSE_EDGE_PRODUCT_ID;
           dualSensePollingTracker.ingest(sampleTs, telemetry.crcValid, telemetry.transportMode);
+          if (telemetry.crcValid === false) {
+            return;
+          }
           const nextButtonStats = dualSenseButtonTracker.ingest(telemetry, sampleTs, curEdge);
           const nextTouchSnapshot = dualSenseTouchTracker.ingest(telemetry, sampleTs);
 
