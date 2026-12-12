@@ -53,7 +53,7 @@ export interface WorkspaceSyncParsedResult {
 }
 
 export interface ISyncProvider {
-  readonly kind: "local-directory";
+  readonly kind: "local-directory" | "google-drive";
   readonly label: string;
   isSupported(): boolean;
   isConnected(): boolean;

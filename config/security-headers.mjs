@@ -6,10 +6,12 @@
  */
 export function buildSecurityHeaders({ isDev = false } = {}) {
   const scriptSrc = isDev
-    ? "'self' 'unsafe-inline' 'wasm-unsafe-eval'"
-    : "'self' 'wasm-unsafe-eval'";
+    ? "'self' 'unsafe-inline' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client"
+    : "'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client";
   const styleSrc = "'self' 'unsafe-inline'";
-  const connectSrc = isDev ? "'self' ws: wss:" : "'self'";
+  const connectSrc = isDev
+    ? "'self' ws: wss: https://accounts.google.com https://www.googleapis.com"
+    : "'self' https://accounts.google.com https://www.googleapis.com";
 
   const csp = [
     "default-src 'self'",
@@ -19,6 +21,7 @@ export function buildSecurityHeaders({ isDev = false } = {}) {
     "media-src 'self' blob: data:",
     "font-src 'self'",
     `connect-src ${connectSrc}`,
+    "frame-src https://accounts.google.com",
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",

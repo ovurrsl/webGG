@@ -17,6 +17,10 @@ import {
   exportShadowBackupJson,
   fitBiquadPresetTo10BandDac,
   type GgUniversalPidEntry,
+  type GoogleDriveMediaFileRecord,
+  type GoogleDriveMediaFolder,
+  GoogleDriveSyncProvider,
+  type GoogleDriveUploadResult,
   isBuiltInQuickSetLoadoutId,
   isSenseiRivalProFamily,
   LocalDirectorySyncProvider,
@@ -33,6 +37,7 @@ import {
   parseQuickSetLoadoutsJson,
   type QuickSetLoadoutRecord,
   type RgbColorRecord,
+  readStoredGoogleDriveClientId,
   requestPersistentStorage,
   resolveDeviceByPid,
   resolveSenseiRivalIdentity,
@@ -50,6 +55,7 @@ import {
   type SenseiRivalScrollJumpConfig,
   type SenseiRivalSuperSyncPreset,
   SleepCommandQueue,
+  saveStoredGoogleDriveClientId,
   exportQuickSetLoadoutsJson as serializeQuickSetLoadoutsJson,
   type TimelineUndoEntry,
   TimelineUndoManager,
@@ -298,6 +304,16 @@ let dualSensePrismSyncInFlight = false;
 let rumbleStopTimer: ReturnType<typeof setTimeout> | null = null;
 let localStore = new WebGGLocalStore();
 const byosSyncProvider = new LocalDirectorySyncProvider();
+const ENV_GOOGLE_DRIVE_CLIENT_ID =
+  (
+    import.meta as unknown as {
+      readonly env?: Readonly<Record<string, string | undefined>>;
+    }
+  ).env?.VITE_GOOGLE_DRIVE_CLIENT_ID?.trim() ?? "";
+const initialGoogleDriveClientId = readStoredGoogleDriveClientId() || ENV_GOOGLE_DRIVE_CLIENT_ID;
+const googleDriveSyncProvider = new GoogleDriveSyncProvider({
+  clientId: initialGoogleDriveClientId,
+});
 let hotplugUnsubscribe: (() => void) | null = null;
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
 let heartbeatInFlight = false;
@@ -691,6 +707,10 @@ export interface WebAppState {
   readonly batteryHistory: readonly BatteryHealthSampleRecord[];
   readonly byosDirectoryName: string | null;
   readonly byosLastSyncedAt: string | null;
+  readonly googleDriveClientId: string;
+  readonly googleDriveConnected: boolean;
+  readonly googleDriveLastSyncedAt: string | null;
+  readonly googleDriveMediaFiles: readonly GoogleDriveMediaFileRecord[];
   readonly pendingSiblingPrompt: PendingSiblingPrompt | null;
   readonly statusMessage: string;
   clearStatusMessage(): void;
@@ -699,6 +719,17 @@ export interface WebAppState {
   connectByosDirectory(): Promise<void>;
   pushByosSnapshot(): Promise<void>;
   pullByosSnapshot(): Promise<void>;
+  setGoogleDriveClientId(clientId: string): void;
+  connectGoogleDrive(): Promise<void>;
+  disconnectGoogleDrive(): void;
+  pushGoogleDriveSnapshot(): Promise<void>;
+  pullGoogleDriveSnapshot(): Promise<void>;
+  uploadMediaToGoogleDrive(
+    blob: Blob,
+    fileName: string,
+    folder: GoogleDriveMediaFolder,
+  ): Promise<GoogleDriveUploadResult | null>;
+  refreshGoogleDriveMedia(folder?: GoogleDriveMediaFolder): Promise<void>;
 
   setLocale(locale: Locale): void;
   setTheme(theme: WebGGThemeMode): void;
@@ -2332,6 +2363,10 @@ export const useWebStore = create<WebAppState>((set, get) => {
     batteryHistory: [],
     byosDirectoryName: byosSyncProvider.getDirectoryName(),
     byosLastSyncedAt: byosSyncProvider.getLastSyncedAt(),
+    googleDriveClientId: initialGoogleDriveClientId,
+    googleDriveConnected: googleDriveSyncProvider.isConnected(),
+    googleDriveLastSyncedAt: googleDriveSyncProvider.getLastSyncedAt(),
+    googleDriveMediaFiles: [],
     pendingSiblingPrompt: null,
     statusMessage: "",
     clearStatusMessage: () => set({ statusMessage: "" }),
@@ -5266,6 +5301,193 @@ export const useWebStore = create<WebAppState>((set, get) => {
       }
     },
 
+    setGoogleDriveClientId: (clientId) => {
+      const trimmed = clientId.trim();
+      saveStoredGoogleDriveClientId(trimmed);
+      googleDriveSyncProvider.setClientId(trimmed || ENV_GOOGLE_DRIVE_CLIENT_ID);
+      set({
+        googleDriveClientId: trimmed,
+        googleDriveConnected: googleDriveSyncProvider.isConnected(),
+      });
+    },
+
+    connectGoogleDrive: async () => {
+      try {
+        const effectiveClientId = get().googleDriveClientId.trim() || ENV_GOOGLE_DRIVE_CLIENT_ID;
+        googleDriveSyncProvider.setClientId(effectiveClientId);
+        await googleDriveSyncProvider.connect("consent");
+        const moments = await googleDriveSyncProvider.listMediaFiles("Moments").catch(() => []);
+        await localStore.appendAuditEntry({
+          category: "byos_sync",
+          severity: "info",
+          summary: "Connected Google Drive Hybrid BYOS (drive.appdata + drive.file)",
+        });
+        set({
+          googleDriveConnected: true,
+          googleDriveMediaFiles: moments,
+          statusMessage:
+            get().locale === "tr"
+              ? "Google Drive bağlandı: Profiller gizli drive.appdata, Moments/görseller webGG/ klasöründe senkronize edilir."
+              : "Connected to Google Drive: Profiles sync in hidden drive.appdata; Moments/media sync in webGG/.",
+        });
+      } catch (err) {
+        set({
+          googleDriveConnected: googleDriveSyncProvider.isConnected(),
+          statusMessage: formatActionError(err, get().locale),
+        });
+      }
+    },
+
+    disconnectGoogleDrive: () => {
+      googleDriveSyncProvider.disconnect();
+      set({
+        googleDriveConnected: false,
+        googleDriveMediaFiles: [],
+        statusMessage:
+          get().locale === "tr"
+            ? "Google Drive oturumu kapatıldı."
+            : "Disconnected from Google Drive.",
+      });
+    },
+
+    pushGoogleDriveSnapshot: async () => {
+      try {
+        const [deviceShadows, quicksetLoadouts, batteryHistory, profileBackups] = await Promise.all(
+          [
+            localStore.listDeviceShadows(),
+            localStore.listQuickSetLoadouts(),
+            localStore.listBatterySamples(undefined, 500),
+            localStore.listProfileBackups(),
+          ],
+        );
+        const snapshot = await createWorkspaceSyncSnapshot({
+          deviceShadows,
+          quicksetLoadouts,
+          batteryHistory,
+          profileBackups,
+        });
+        const syncedAt = await googleDriveSyncProvider.pushSnapshot(snapshot);
+        await localStore.appendAuditEntry({
+          category: "byos_sync",
+          severity: "info",
+          summary: `Pushed profile snapshot (${snapshot.sha256Hex.slice(0, 12)}...) to Google Drive appDataFolder`,
+        });
+        set({
+          googleDriveLastSyncedAt: syncedAt,
+          statusMessage:
+            get().locale === "tr"
+              ? "Profiller ve donanım yedekleri Google Drive gizli appDataFolder alanına (SHA-256) kaydedildi."
+              : "Pushed SHA-256 verified profiles and backups to Google Drive hidden appDataFolder.",
+        });
+      } catch (err) {
+        set({
+          googleDriveConnected: googleDriveSyncProvider.isConnected(),
+          statusMessage: formatActionError(err, get().locale),
+        });
+      }
+    },
+
+    pullGoogleDriveSnapshot: async () => {
+      try {
+        const rawSnapshot = await googleDriveSyncProvider.pullSnapshot();
+        if (!rawSnapshot) {
+          set({
+            statusMessage:
+              get().locale === "tr"
+                ? "Google Drive appDataFolder içinde henüz webgg-workspace-sync.json yedeği bulunamadı."
+                : "No webgg-workspace-sync.json backup found in Google Drive appDataFolder yet.",
+          });
+          return;
+        }
+        const verified = await parseAndVerifyWorkspaceSyncSnapshot(JSON.stringify(rawSnapshot));
+        for (const shadow of verified.deviceShadows) {
+          await localStore.saveDeviceShadow(shadow);
+        }
+        for (const loadout of verified.quicksetLoadouts) {
+          if (!isBuiltInQuickSetLoadoutId(loadout.id)) {
+            await localStore.putQuickSetLoadout(loadout);
+          }
+        }
+        for (const backup of verified.profileBackups) {
+          await localStore.importVerifiedProfileBackup(backup);
+        }
+        for (const sample of verified.batteryHistory) {
+          await localStore.appendBatterySample({
+            logicalId: sample.logicalId,
+            displayName: sample.displayName,
+            batteryPercent: sample.batteryPercent,
+            isCharging: sample.isCharging,
+            dockBatteryPercent: sample.dockBatteryPercent,
+            mode: sample.mode,
+            timestampUtc: sample.timestampUtc,
+          });
+        }
+        const [loadedLoadouts, loadedBattery] = await Promise.all([
+          localStore.listQuickSetLoadouts(),
+          localStore.listBatterySamples(undefined, 180),
+        ]);
+        await localStore.appendAuditEntry({
+          category: "byos_sync",
+          severity: "info",
+          summary: `Pulled profile snapshot (${verified.sha256Hex.slice(0, 12)}...) from Google Drive appDataFolder`,
+        });
+        set({
+          customLoadouts: loadedLoadouts.filter((item) => !item.builtIn),
+          batteryHistory: loadedBattery,
+          googleDriveLastSyncedAt: verified.exportedAtUtc,
+          statusMessage:
+            get().locale === "tr"
+              ? `Google Drive appDataFolder'dan ${verified.deviceShadows.length} profil ve ${verified.quicksetLoadouts.length} QuickSet geri yüklendi.`
+              : `Restored ${verified.deviceShadows.length} profiles and ${verified.quicksetLoadouts.length} QuickSets from Google Drive appDataFolder.`,
+        });
+      } catch (err) {
+        set({
+          googleDriveConnected: googleDriveSyncProvider.isConnected(),
+          statusMessage: formatActionError(err, get().locale),
+        });
+      }
+    },
+
+    uploadMediaToGoogleDrive: async (blob, fileName, folder) => {
+      try {
+        const res = await googleDriveSyncProvider.uploadMediaBlob({
+          blob,
+          fileName,
+          folder,
+        });
+        const files = await googleDriveSyncProvider.listMediaFiles(folder).catch(() => []);
+        await localStore.appendAuditEntry({
+          category: "byos_sync",
+          severity: "info",
+          summary: `Uploaded ${res.name} to Google Drive webGG/${folder} (drive.file)`,
+        });
+        set({
+          googleDriveLastSyncedAt: res.uploadedAtUtc,
+          googleDriveMediaFiles: files,
+          statusMessage:
+            get().locale === "tr"
+              ? `Google Drive (webGG/${folder}) içine yüklendi: ${res.name}`
+              : `Uploaded to Google Drive (webGG/${folder}): ${res.name}`,
+        });
+        return res;
+      } catch (err) {
+        set({
+          googleDriveConnected: googleDriveSyncProvider.isConnected(),
+          statusMessage: formatActionError(err, get().locale),
+        });
+        return null;
+      }
+    },
+
+    refreshGoogleDriveMedia: async (folder = "Moments") => {
+      try {
+        const files = await googleDriveSyncProvider.listMediaFiles(folder);
+        set({ googleDriveMediaFiles: files });
+      } catch (err) {
+        set({ statusMessage: formatActionError(err, get().locale) });
+      }
+    },
+
     resetForTests: async (dbName) => {
       stopAllStreamSchedulers();
       prismPushInFlight = false;
@@ -5371,6 +5593,9 @@ export const useWebStore = create<WebAppState>((set, get) => {
         batteryHistory: [],
         byosDirectoryName: null,
         byosLastSyncedAt: null,
+        googleDriveConnected: false,
+        googleDriveLastSyncedAt: null,
+        googleDriveMediaFiles: [],
         streamingPolicy: "smartBattery",
         streamingActive: false,
         streamingPaused: false,

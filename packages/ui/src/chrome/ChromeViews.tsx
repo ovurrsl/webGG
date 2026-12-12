@@ -2175,11 +2175,28 @@ export interface StudioSlotProps {
   readonly batteryHistory?: readonly BatteryHealthSampleRecord[] | undefined;
   readonly byosDirectoryName?: string | null | undefined;
   readonly byosLastSyncedAt?: string | null | undefined;
+  readonly googleDriveClientId?: string | undefined;
+  readonly googleDriveConnected?: boolean | undefined;
+  readonly googleDriveLastSyncedAt?: string | null | undefined;
+  readonly googleDriveMediaFiles?:
+    | readonly import("@webgg/core").GoogleDriveMediaFileRecord[]
+    | undefined;
   readonly onRecordBatterySnapshot?: (() => Promise<void> | void) | undefined;
   readonly onClearBatteryHistory?: (() => Promise<void> | void) | undefined;
   readonly onConnectByosDirectory?: (() => Promise<void> | void) | undefined;
   readonly onPushByosSnapshot?: (() => Promise<void> | void) | undefined;
   readonly onPullByosSnapshot?: (() => Promise<void> | void) | undefined;
+  readonly onSetGoogleDriveClientId?: ((clientId: string) => void) | undefined;
+  readonly onConnectGoogleDrive?: (() => Promise<void> | void) | undefined;
+  readonly onDisconnectGoogleDrive?: (() => void) | undefined;
+  readonly onPushGoogleDriveSnapshot?: (() => Promise<void> | void) | undefined;
+  readonly onPullGoogleDriveSnapshot?: (() => Promise<void> | void) | undefined;
+  readonly onUploadGoogleDriveMediaFile?:
+    | ((file: File, folder: "Moments" | "Media") => Promise<void> | void)
+    | undefined;
+  readonly onUploadClipToGoogleDrive?:
+    | ((blob: Blob, fileName: string) => Promise<void> | void)
+    | undefined;
 }
 
 function deriveConnectedMice(devices: readonly BentoDeviceCardItem[]): AimConnectedMouse[] {
@@ -2301,7 +2318,12 @@ function StudioNavModuleView({
     if (studioProps.customMomentsStudio) return <>{studioProps.customMomentsStudio}</>;
     return (
       <Suspense fallback={<StudioLoadingFallback locale={locale} />}>
-        <LazyMomentsStudioView locale={locale} onBackToDevices={onBackToDevices} />
+        <LazyMomentsStudioView
+          locale={locale}
+          onBackToDevices={onBackToDevices}
+          googleDriveConnected={studioProps.googleDriveConnected}
+          onUploadClipToGoogleDrive={studioProps.onUploadClipToGoogleDrive}
+        />
       </Suspense>
     );
   }
@@ -2411,11 +2433,22 @@ export function BentoOverviewGrid({
   batteryHistory,
   byosDirectoryName,
   byosLastSyncedAt,
+  googleDriveClientId,
+  googleDriveConnected,
+  googleDriveLastSyncedAt,
+  googleDriveMediaFiles,
   onRecordBatterySnapshot,
   onClearBatteryHistory,
   onConnectByosDirectory,
   onPushByosSnapshot,
   onPullByosSnapshot,
+  onSetGoogleDriveClientId,
+  onConnectGoogleDrive,
+  onDisconnectGoogleDrive,
+  onPushGoogleDriveSnapshot,
+  onPullGoogleDriveSnapshot,
+  onUploadGoogleDriveMediaFile,
+  onUploadClipToGoogleDrive,
 }: {
   readonly locale: Locale;
   readonly theme: WebGGThemeMode;
@@ -2528,11 +2561,21 @@ export function BentoOverviewGrid({
           batteryHistory={batteryHistory}
           byosDirectoryName={byosDirectoryName}
           byosLastSyncedAt={byosLastSyncedAt}
+          googleDriveClientId={googleDriveClientId}
+          googleDriveConnected={googleDriveConnected}
+          googleDriveLastSyncedAt={googleDriveLastSyncedAt}
+          googleDriveMediaFiles={googleDriveMediaFiles}
           onRecordBatterySnapshot={onRecordBatterySnapshot}
           onClearBatteryHistory={onClearBatteryHistory}
           onConnectByosDirectory={onConnectByosDirectory}
           onPushByosSnapshot={onPushByosSnapshot}
           onPullByosSnapshot={onPullByosSnapshot}
+          onSetGoogleDriveClientId={onSetGoogleDriveClientId}
+          onConnectGoogleDrive={onConnectGoogleDrive}
+          onDisconnectGoogleDrive={onDisconnectGoogleDrive}
+          onPushGoogleDriveSnapshot={onPushGoogleDriveSnapshot}
+          onPullGoogleDriveSnapshot={onPullGoogleDriveSnapshot}
+          onUploadGoogleDriveMediaFile={onUploadGoogleDriveMediaFile}
           onLocaleChange={onLocaleChange}
           onThemeChange={onThemeChange}
           onAccentChange={onAccentChange}
@@ -2582,6 +2625,8 @@ export function BentoOverviewGrid({
             onTogglePrismStreaming,
             aimConnectedMice,
             onApplyDpiToMouse,
+            googleDriveConnected,
+            onUploadClipToGoogleDrive,
           }}
         />
       ) : (
@@ -3144,11 +3189,22 @@ export function DeviceFocusLayout({
   batteryHistory,
   byosDirectoryName,
   byosLastSyncedAt,
+  googleDriveClientId,
+  googleDriveConnected,
+  googleDriveLastSyncedAt,
+  googleDriveMediaFiles,
   onRecordBatterySnapshot,
   onClearBatteryHistory,
   onConnectByosDirectory,
   onPushByosSnapshot,
   onPullByosSnapshot,
+  onSetGoogleDriveClientId,
+  onConnectGoogleDrive,
+  onDisconnectGoogleDrive,
+  onPushGoogleDriveSnapshot,
+  onPullGoogleDriveSnapshot,
+  onUploadGoogleDriveMediaFile,
+  onUploadClipToGoogleDrive,
   children,
 }: {
   readonly locale: Locale;
@@ -3299,11 +3355,21 @@ export function DeviceFocusLayout({
           batteryHistory={batteryHistory}
           byosDirectoryName={byosDirectoryName}
           byosLastSyncedAt={byosLastSyncedAt}
+          googleDriveClientId={googleDriveClientId}
+          googleDriveConnected={googleDriveConnected}
+          googleDriveLastSyncedAt={googleDriveLastSyncedAt}
+          googleDriveMediaFiles={googleDriveMediaFiles}
           onRecordBatterySnapshot={onRecordBatterySnapshot}
           onClearBatteryHistory={onClearBatteryHistory}
           onConnectByosDirectory={onConnectByosDirectory}
           onPushByosSnapshot={onPushByosSnapshot}
           onPullByosSnapshot={onPullByosSnapshot}
+          onSetGoogleDriveClientId={onSetGoogleDriveClientId}
+          onConnectGoogleDrive={onConnectGoogleDrive}
+          onDisconnectGoogleDrive={onDisconnectGoogleDrive}
+          onPushGoogleDriveSnapshot={onPushGoogleDriveSnapshot}
+          onPullGoogleDriveSnapshot={onPullGoogleDriveSnapshot}
+          onUploadGoogleDriveMediaFile={onUploadGoogleDriveMediaFile}
           onLocaleChange={onLocaleChange}
           onThemeChange={onThemeChange}
           onAccentChange={onAccentChange}
@@ -3351,6 +3417,8 @@ export function DeviceFocusLayout({
             onTogglePrismStreaming,
             aimConnectedMice,
             onApplyDpiToMouse,
+            googleDriveConnected,
+            onUploadClipToGoogleDrive,
           }}
         />
       ) : (

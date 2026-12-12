@@ -1,6 +1,8 @@
 import {
   type BatteryHealthSampleRecord,
+  type GoogleDriveMediaFileRecord,
   isLocalDirectorySyncSupported,
+  isValidGoogleOAuthClientId,
   type Locale,
   summarizeBatteryHealth,
   translate,
@@ -9,9 +11,13 @@ import type { StreamingPolicyMode } from "@webgg/effects";
 import {
   Activity,
   BatteryCharging,
+  Cloud,
+  CloudDownload,
+  CloudUpload,
   Copy,
   Cpu,
   Download,
+  ExternalLink,
   FolderSync,
   Keyboard,
   Play,
@@ -22,9 +28,10 @@ import {
   Sliders,
   SlidersHorizontal,
   Trash2,
+  Unlink,
   Upload,
 } from "lucide-react";
-import { lazy, type ReactNode, Suspense, useState } from "react";
+import { lazy, type ReactNode, Suspense, useId, useState } from "react";
 import {
   BottomActionCapsule,
   DeviceProductImage,
@@ -36,7 +43,7 @@ import {
   type WebGGAccent,
   type WebGGThemeMode,
 } from "../primitives/Primitives.js";
-import { Button } from "../primitives/ui-kit.js";
+import { Button, Input, Label } from "../primitives/ui-kit.js";
 import type { ScenePresetId } from "./ChromeViews.js";
 
 const LazyUniversalDeviceExplorerCard = lazy(() =>
@@ -67,11 +74,23 @@ export interface SettingsWorkspaceProps {
   readonly batteryHistory?: readonly BatteryHealthSampleRecord[] | undefined;
   readonly byosDirectoryName?: string | null | undefined;
   readonly byosLastSyncedAt?: string | null | undefined;
+  readonly googleDriveClientId?: string | undefined;
+  readonly googleDriveConnected?: boolean | undefined;
+  readonly googleDriveLastSyncedAt?: string | null | undefined;
+  readonly googleDriveMediaFiles?: readonly GoogleDriveMediaFileRecord[] | undefined;
   readonly onRecordBatterySnapshot?: (() => Promise<void> | void) | undefined;
   readonly onClearBatteryHistory?: (() => Promise<void> | void) | undefined;
   readonly onConnectByosDirectory?: (() => Promise<void> | void) | undefined;
   readonly onPushByosSnapshot?: (() => Promise<void> | void) | undefined;
   readonly onPullByosSnapshot?: (() => Promise<void> | void) | undefined;
+  readonly onSetGoogleDriveClientId?: ((clientId: string) => void) | undefined;
+  readonly onConnectGoogleDrive?: (() => Promise<void> | void) | undefined;
+  readonly onDisconnectGoogleDrive?: (() => void) | undefined;
+  readonly onPushGoogleDriveSnapshot?: (() => Promise<void> | void) | undefined;
+  readonly onPullGoogleDriveSnapshot?: (() => Promise<void> | void) | undefined;
+  readonly onUploadGoogleDriveMediaFile?:
+    | ((file: File, folder: "Moments" | "Media") => Promise<void> | void)
+    | undefined;
   readonly onLocaleChange: (locale: Locale) => void;
   readonly onThemeChange: (theme: WebGGThemeMode) => void;
   readonly onAccentChange: (accent: WebGGAccent) => void;
@@ -160,11 +179,21 @@ export function SettingsWorkspace({
   batteryHistory = [],
   byosDirectoryName = null,
   byosLastSyncedAt = null,
+  googleDriveClientId = "",
+  googleDriveConnected = false,
+  googleDriveLastSyncedAt = null,
+  googleDriveMediaFiles = [],
   onRecordBatterySnapshot,
   onClearBatteryHistory,
   onConnectByosDirectory,
   onPushByosSnapshot,
   onPullByosSnapshot,
+  onSetGoogleDriveClientId,
+  onConnectGoogleDrive,
+  onDisconnectGoogleDrive,
+  onPushGoogleDriveSnapshot,
+  onPullGoogleDriveSnapshot,
+  onUploadGoogleDriveMediaFile,
   onLocaleChange,
   onThemeChange,
   onAccentChange: _onAccentChange,
@@ -205,6 +234,10 @@ export function SettingsWorkspace({
   const [shortcuts, setShortcuts] = useState<readonly ShortcutItem[]>(DEFAULT_SHORTCUTS);
   const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
   const [selectedBatteryDeviceId, setSelectedBatteryDeviceId] = useState<string>("all");
+  const gdriveClientInputId = useId();
+  const [driveClientDraft, setDriveClientDraft] = useState(googleDriveClientId);
+  const effectiveDriveClientId = driveClientDraft.trim() || googleDriveClientId.trim();
+  const driveClientIdValid = isValidGoogleOAuthClientId(effectiveDriveClientId);
 
   const byosSupported = isLocalDirectorySyncSupported();
   const batteryDeviceIds = Array.from(new Set(batteryHistory.map((s) => s.logicalId)));
@@ -1101,6 +1134,192 @@ export function SettingsWorkspace({
                 : "This browser does not expose File System Access API (showDirectoryPicker); use the JSON Export / Import buttons above."}
             </p>
           )}
+
+          {/* Hybrid Google Drive BYOS Sync (drive.appdata for profiles + drive.file for Moments/Media) */}
+          <div className="pt-3 border-t border-white/[0.08] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Cloud className="h-4 w-4 text-[#22D3EE]" aria-hidden="true" />
+                <h4 className="text-[11px] font-bold tracking-[0.06em] text-foreground">
+                  {locale === "tr"
+                    ? "GOOGLE DRIVE HİBRİT SENKRONİZASYON (SUNUCUSUZ · BYOS)"
+                    : "GOOGLE DRIVE HYBRID SYNC (ZERO SERVER · BYOS)"}
+                </h4>
+              </div>
+              <span
+                className={`text-[11px] font-mono ${googleDriveConnected ? "text-emerald-300" : "text-muted"}`}
+              >
+                {googleDriveConnected
+                  ? locale === "tr"
+                    ? "Bağlı · appDataFolder + webGG/"
+                    : "Connected · appDataFolder + webGG/"
+                  : locale === "tr"
+                    ? "Bağlı Değil"
+                    : "Not Connected"}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+              <div className="rounded-xl border border-white/[0.08] bg-white/[0.025] px-3 py-2">
+                <p className="font-semibold text-foreground">
+                  {locale === "tr"
+                    ? "Profiller & Yedekler → drive.appdata"
+                    : "Profiles & Backups → drive.appdata"}
+                </p>
+                <p className="text-muted mt-0.5">
+                  {locale === "tr"
+                    ? "Cihaz ayarları, QuickSet ve 12 KB yedekler gizli appDataFolder içinde SHA-256 korumalı saklanır."
+                    : "Device shadows, QuickSet loadouts, and 12 KB backups stay tamper-proof in hidden appDataFolder."}
+                </p>
+              </div>
+              <div className="rounded-xl border border-white/[0.08] bg-white/[0.025] px-3 py-2">
+                <p className="font-semibold text-foreground">
+                  {locale === "tr"
+                    ? "Moments & Görseller → drive.file (webGG/)"
+                    : "Moments & Media → drive.file (webGG/)"}
+                </p>
+                <p className="text-muted mt-0.5">
+                  {locale === "tr"
+                    ? "Moments .webm klipleri ve görseller görünür webGG/Moments ile webGG/Media klasörlerine yüklenir."
+                    : "Moments .webm clips and images upload to visible webGG/Moments and webGG/Media folders."}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label
+                htmlFor={gdriveClientInputId}
+                className="text-[11px] font-semibold text-foreground"
+              >
+                {locale === "tr"
+                  ? "Google OAuth Web Client ID (*.apps.googleusercontent.com)"
+                  : "Google OAuth Web Client ID (*.apps.googleusercontent.com)"}
+              </Label>
+              <div className="flex flex-wrap items-center gap-2">
+                <Input
+                  id={gdriveClientInputId}
+                  type="text"
+                  variant="secondary"
+                  className="flex-1 min-w-[240px] h-8 text-xs font-mono"
+                  placeholder="1234567890-xxxx.apps.googleusercontent.com"
+                  value={driveClientDraft}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setDriveClientDraft(nextVal);
+                    onSetGoogleDriveClientId?.(nextVal);
+                  }}
+                />
+                {!googleDriveConnected ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    isDisabled={!driveClientIdValid || !onConnectGoogleDrive}
+                    onPress={() => void onConnectGoogleDrive?.()}
+                  >
+                    <Cloud className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>
+                      {locale === "tr" ? "Google Drive ile Bağlan" : "Connect Google Drive"}
+                    </span>
+                  </Button>
+                ) : (
+                  <Button size="sm" variant="secondary" onPress={() => onDisconnectGoogleDrive?.()}>
+                    <Unlink className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{locale === "tr" ? "Bağlantıyı Kes" : "Disconnect"}</span>
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {onPushGoogleDriveSnapshot && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  isDisabled={!googleDriveConnected}
+                  onPress={() => void onPushGoogleDriveSnapshot()}
+                >
+                  <CloudUpload className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>
+                    {locale === "tr"
+                      ? "Profilleri Drive'a Yedekle (appdata)"
+                      : "Backup Profiles to Drive (appdata)"}
+                  </span>
+                </Button>
+              )}
+              {onPullGoogleDriveSnapshot && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  isDisabled={!googleDriveConnected}
+                  onPress={() => void onPullGoogleDriveSnapshot()}
+                >
+                  <CloudDownload className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>
+                    {locale === "tr"
+                      ? "Profilleri Drive'dan Geri Yükle"
+                      : "Restore Profiles from Drive"}
+                  </span>
+                </Button>
+              )}
+              {onUploadGoogleDriveMediaFile && googleDriveConnected && (
+                <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 text-xs font-medium text-foreground hover:bg-white/[0.12] transition">
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>
+                    {locale === "tr" ? "Görsel Yükle (webGG/Media)" : "Upload Image (webGG/Media)"}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*,video/webm"
+                    className="sr-only"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) {
+                        void onUploadGoogleDriveMediaFile(file, "Media");
+                      }
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+              )}
+              {googleDriveLastSyncedAt && (
+                <span className="text-[11px] font-mono text-emerald-300">
+                  {locale === "tr" ? "Drive Eşitleme:" : "Drive Sync:"}{" "}
+                  {new Date(googleDriveLastSyncedAt).toLocaleTimeString()}
+                </span>
+              )}
+            </div>
+
+            {googleDriveMediaFiles.length > 0 && (
+              <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-2.5 space-y-1">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted">
+                  {locale === "tr"
+                    ? `Google Drive webGG/ Kayıtları (${googleDriveMediaFiles.length})`
+                    : `Google Drive webGG/ Files (${googleDriveMediaFiles.length})`}
+                </p>
+                <ul className="space-y-1 text-[11px]">
+                  {googleDriveMediaFiles.slice(0, 5).map((item) => (
+                    <li
+                      key={item.id}
+                      className="flex items-center justify-between gap-2 text-foreground/90"
+                    >
+                      <span className="truncate font-mono">{item.name}</span>
+                      {item.webViewLink && (
+                        <a
+                          href={item.webViewLink}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-[#22D3EE] hover:underline shrink-0"
+                        >
+                          <span>{locale === "tr" ? "Aç" : "Open"}</span>
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        </a>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
         </section>
       )}
 

@@ -12,6 +12,7 @@ import {
 } from "@webgg/media-ai";
 import {
   ArrowLeft,
+  CloudUpload,
   Cpu,
   Download,
   Film,
@@ -47,6 +48,10 @@ export interface MomentsSavedClip {
 export interface MomentsStudioViewProps {
   readonly locale: Locale;
   readonly onBackToDevices?: (() => void) | undefined;
+  readonly googleDriveConnected?: boolean | undefined;
+  readonly onUploadClipToGoogleDrive?:
+    | ((blob: Blob, fileName: string) => Promise<void> | void)
+    | undefined;
 }
 
 const REPLAY_WINDOW_OPTIONS = [15, 30, 60] as const;
@@ -277,7 +282,12 @@ function formatSec(sec: number): string {
   return `${safe.toFixed(1)}s`;
 }
 
-export function MomentsStudioView({ locale, onBackToDevices }: MomentsStudioViewProps) {
+export function MomentsStudioView({
+  locale,
+  onBackToDevices,
+  googleDriveConnected = false,
+  onUploadClipToGoogleDrive,
+}: MomentsStudioViewProps) {
   const trimStartId = useId();
   const trimEndId = useId();
 
@@ -999,6 +1009,33 @@ export function MomentsStudioView({ locale, onBackToDevices }: MomentsStudioView
                     </span>
                   </Button>
                 </div>
+
+                {onUploadClipToGoogleDrive && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      isDisabled={!googleDriveConnected || trimming}
+                      onPress={() =>
+                        void onUploadClipToGoogleDrive(
+                          selectedClip.blob,
+                          `webgg-moment-${selectedClip.id}.webm`,
+                        )
+                      }
+                    >
+                      <CloudUpload className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>
+                        {googleDriveConnected
+                          ? locale === "tr"
+                            ? "Google Drive'a Yükle (webGG/Moments)"
+                            : "Upload to Google Drive (webGG/Moments)"
+                          : locale === "tr"
+                            ? "Google Drive'a Yükle (Ayarlar'dan Bağlan)"
+                            : "Upload to Google Drive (Connect in Settings)"}
+                      </span>
+                    </Button>
+                  </div>
+                )}
 
                 {exportNotice && (
                   <Alert status="success">

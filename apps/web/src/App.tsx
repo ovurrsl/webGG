@@ -542,11 +542,26 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
           batteryHistory={store.batteryHistory}
           byosDirectoryName={store.byosDirectoryName}
           byosLastSyncedAt={store.byosLastSyncedAt}
+          googleDriveClientId={store.googleDriveClientId}
+          googleDriveConnected={store.googleDriveConnected}
+          googleDriveLastSyncedAt={store.googleDriveLastSyncedAt}
+          googleDriveMediaFiles={store.googleDriveMediaFiles}
           onRecordBatterySnapshot={() => void store.recordBatterySnapshotNow()}
           onClearBatteryHistory={() => void store.clearBatteryHistory()}
           onConnectByosDirectory={() => void store.connectByosDirectory()}
           onPushByosSnapshot={() => void store.pushByosSnapshot()}
           onPullByosSnapshot={() => void store.pullByosSnapshot()}
+          onSetGoogleDriveClientId={store.setGoogleDriveClientId}
+          onConnectGoogleDrive={() => void store.connectGoogleDrive()}
+          onDisconnectGoogleDrive={store.disconnectGoogleDrive}
+          onPushGoogleDriveSnapshot={() => void store.pushGoogleDriveSnapshot()}
+          onPullGoogleDriveSnapshot={() => void store.pullGoogleDriveSnapshot()}
+          onUploadGoogleDriveMediaFile={(file, folder) =>
+            void store.uploadMediaToGoogleDrive(file, file.name, folder)
+          }
+          onUploadClipToGoogleDrive={(blob, fileName) =>
+            void store.uploadMediaToGoogleDrive(blob, fileName, "Moments")
+          }
         >
           <AuditDiffUndoDrawer
             locale={store.locale}
@@ -616,11 +631,26 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
             batteryHistory={store.batteryHistory}
             byosDirectoryName={store.byosDirectoryName}
             byosLastSyncedAt={store.byosLastSyncedAt}
+            googleDriveClientId={store.googleDriveClientId}
+            googleDriveConnected={store.googleDriveConnected}
+            googleDriveLastSyncedAt={store.googleDriveLastSyncedAt}
+            googleDriveMediaFiles={store.googleDriveMediaFiles}
             onRecordBatterySnapshot={() => void store.recordBatterySnapshotNow()}
             onClearBatteryHistory={() => void store.clearBatteryHistory()}
             onConnectByosDirectory={() => void store.connectByosDirectory()}
             onPushByosSnapshot={() => void store.pushByosSnapshot()}
             onPullByosSnapshot={() => void store.pullByosSnapshot()}
+            onSetGoogleDriveClientId={store.setGoogleDriveClientId}
+            onConnectGoogleDrive={() => void store.connectGoogleDrive()}
+            onDisconnectGoogleDrive={store.disconnectGoogleDrive}
+            onPushGoogleDriveSnapshot={() => void store.pushGoogleDriveSnapshot()}
+            onPullGoogleDriveSnapshot={() => void store.pullGoogleDriveSnapshot()}
+            onUploadGoogleDriveMediaFile={(file, folder) =>
+              void store.uploadMediaToGoogleDrive(file, file.name, folder)
+            }
+            onUploadClipToGoogleDrive={(blob, fileName) =>
+              void store.uploadMediaToGoogleDrive(blob, fileName, "Moments")
+            }
           />
           <AuditDiffUndoDrawer
             locale={store.locale}

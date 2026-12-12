@@ -1,7 +1,7 @@
 # 06 — BYOS (Kendi Depolamanı Getir) ve Tarayıcı Depolama Araştırma Raporu
 
 **Tarih:** 2026-12-09 *(Güncelleme: 2026-12-12)*  
-**Durum:** Seçenek 3 (`LocalDirectorySyncProvider` — Chrome File System Access API, sıfır OAuth, SHA-256 doğrulamalı) `packages/core/src/storage/byos-sync.ts` ve `Settings -> Profil Yedeği (.JSON)` içinde **UYGULANDI**; Google Drive OAuth (`drive.file`/`drive.appdata`) opsiyonel gelecek genişlemesi olarak korunur.
+**Durum:** Hem Seçenek 3 (`LocalDirectorySyncProvider` — Chrome File System Access API, sıfır OAuth, SHA-256 doğrulamalı) hem de **Hibrit Google Drive BYOS (`GoogleDriveSyncProvider`: profiller gizli `drive.appdata` `appDataFolder`, Moments `.webm` klipleri & görseller görünür `drive.file` `webGG/Moments` + `webGG/Media` resumable upload)** `packages/core/src/storage/google-drive-sync.ts`, `Settings -> Profil Yedeği (.JSON)` ve `Moments` içinde **UYGULANDI**.
 
 ---
 

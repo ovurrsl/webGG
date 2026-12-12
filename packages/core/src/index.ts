@@ -235,6 +235,28 @@ export {
   type WorkspaceSyncInput,
   type WorkspaceSyncParsedResult,
 } from "./storage/byos-sync.js";
+export {
+  GOOGLE_DRIVE_API_BASE,
+  GOOGLE_DRIVE_APPDATA_SCOPE,
+  GOOGLE_DRIVE_CLIENT_ID_STORAGE_KEY,
+  GOOGLE_DRIVE_FILE_SCOPE,
+  GOOGLE_DRIVE_GIS_SCRIPT_URL,
+  GOOGLE_DRIVE_HYBRID_SCOPES,
+  GOOGLE_DRIVE_ROOT_FOLDER_NAME,
+  GOOGLE_DRIVE_UPLOAD_BASE,
+  type GoogleDriveMediaFileRecord,
+  type GoogleDriveMediaFolder,
+  GoogleDriveSyncProvider,
+  type GoogleDriveSyncProviderOptions,
+  type GoogleDriveUploadMediaInput,
+  type GoogleDriveUploadResult,
+  type GoogleOAuthTokenRequester,
+  type GoogleOAuthTokenResult,
+  isValidGoogleOAuthClientId,
+  loadGoogleIdentityServicesScript,
+  readStoredGoogleDriveClientId,
+  saveStoredGoogleDriveClientId,
+} from "./storage/google-drive-sync.js";
 export type { SaveDeviceShadowInput } from "./storage/local-store.js";
 export {
   type AppendAuditInput,
