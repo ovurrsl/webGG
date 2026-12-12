@@ -149,8 +149,8 @@ export function validateQuickSetLoadoutRecord(
 
   const mouseDpi = validateNullableIntInRange(
     raw.mouseDpi,
-    100,
-    26000,
+    1,
+    65000,
     `${contextLabel}.mouseDpi (DPI)`,
   );
   const mousePollingHz = validateNullableIntInRange(

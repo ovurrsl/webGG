@@ -154,7 +154,7 @@ describe("QuickSet Loadouts, IndexedDB v2 -> v3 Migration & Bilingual i18n", () 
     await expect(
       store.putQuickSetLoadout({
         ...customCs2,
-        mouseDpi: 30000,
+        mouseDpi: 65001,
       }),
     ).rejects.toThrow(/dpi/i);
 
@@ -210,13 +210,13 @@ describe("QuickSet Loadouts, IndexedDB v2 -> v3 Migration & Bilingual i18n", () 
       ),
     ).toThrow(/actuation/i);
 
-    // Out-of-range DPI (< 100 or > 26000)
+    // Out-of-range DPI (< 1 or > 65000)
     expect(() =>
       parseQuickSetLoadoutsJson(
         JSON.stringify({
           format: "webgg-quickset-v1",
           exportedAtUtc: "2026-04-19T11:00:00.000Z",
-          loadouts: [{ ...validOne, mouseDpi: 99 }],
+          loadouts: [{ ...validOne, mouseDpi: 0 }],
         }),
       ),
     ).toThrow(/dpi/i);
@@ -226,7 +226,7 @@ describe("QuickSet Loadouts, IndexedDB v2 -> v3 Migration & Bilingual i18n", () 
         JSON.stringify({
           format: "webgg-quickset-v1",
           exportedAtUtc: "2026-04-19T11:00:00.000Z",
-          loadouts: [{ ...validOne, mouseDpi: 26001 }],
+          loadouts: [{ ...validOne, mouseDpi: 65001 }],
         }),
       ),
     ).toThrow(/dpi/i);
