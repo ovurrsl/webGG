@@ -71,6 +71,8 @@ export class PacketDemuxer {
       if (waiterRef) {
         clearTimeout(waiterRef.timer);
         this.waiters.delete(waiterRef);
+        waiterRef.reject(new Error("HID reply wait cancelled."));
+        waiterRef = null;
       }
     };
 
