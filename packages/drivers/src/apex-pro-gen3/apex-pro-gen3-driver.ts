@@ -150,7 +150,9 @@ export class ApexProGen3Driver implements KeyboardDriverCapabilities {
           payload: req,
           expectedOpcode: 0x83,
           timeoutMs: 5000,
+          matcher: this.sleepAwareMatcher(0x83),
         });
+        this.throwIfSleeping(ack);
         if (ack.data[1] !== 0x00) {
           throw new Error(
             `Slot ${slot} block ${block} read failed (status 0x${(ack.data[1] ?? 0).toString(16)}).`,
@@ -173,6 +175,25 @@ export class ApexProGen3Driver implements KeyboardDriverCapabilities {
     });
   }
 
+  private sleepAwareMatcher(expectedOpcode: number): (frame: {
+    readonly reportId: number;
+    readonly data: Uint8Array;
+  }) => boolean {
+    const expectedId = this.ctx.transport.getSummary().input?.reportId;
+    return (frame) => {
+      if (expectedId !== undefined && frame.reportId !== expectedId) return false;
+      if (this.isWireless() && isApexWirelessSleepNackFrame(frame, expectedId)) return true;
+      return frame.data[0] === expectedOpcode;
+    };
+  }
+
+  private throwIfSleeping(frame: { readonly reportId: number; readonly data: Uint8Array }): void {
+    const expectedId = this.ctx.transport.getSummary().input?.reportId;
+    if (this.isWireless() && isApexWirelessSleepNackFrame(frame, expectedId)) {
+      throw new DeviceSleepError(this.family, "Apex Pro Gen 3 is sleeping.");
+    }
+  }
+
   async readSlotProfile(slot: number): Promise<DecodedSchema19Profile> {
     const raw = await this.readSlotRaw(slot);
     return decodeSchema19Profile(raw);
@@ -192,7 +213,9 @@ export class ApexProGen3Driver implements KeyboardDriverCapabilities {
         payload: new Uint8Array([selectOp, zeroIdx]),
         expectedOpcode: selectOp,
         timeoutMs: 3000,
+        matcher: this.sleepAwareMatcher(selectOp),
       });
+      this.throwIfSleeping(a1);
       if (a1.data[1] !== 0x00) {
         throw new Error(`Slot ${slot} activation failed.`);
       }
@@ -201,7 +224,9 @@ export class ApexProGen3Driver implements KeyboardDriverCapabilities {
         payload: new Uint8Array([persistOp, 0x00]),
         expectedOpcode: persistOp,
         timeoutMs: 3000,
+        matcher: this.sleepAwareMatcher(persistOp),
       });
+      this.throwIfSleeping(a2);
       if (a2.data[1] !== 0x00) {
         throw new Error(`Slot ${slot} persist step failed.`);
       }
@@ -511,7 +536,9 @@ export class ApexProGen3Driver implements KeyboardDriverCapabilities {
           payload: new Uint8Array([target.eraseOp, target.ns, target.fileId]),
           expectedOpcode: target.eraseOp,
           timeoutMs: 5000,
+          matcher: this.sleepAwareMatcher(target.eraseOp),
         });
+        this.throwIfSleeping(eraseAck);
         if (eraseAck.data[1] !== 0x00) {
           throw new Error(`Erase stopped on ns=${target.ns}. Backup ID: ${backup.id}`);
         }
@@ -532,7 +559,9 @@ export class ApexProGen3Driver implements KeyboardDriverCapabilities {
             payload: frame,
             expectedOpcode: target.writeOp,
             timeoutMs: 5000,
+            matcher: this.sleepAwareMatcher(target.writeOp),
           });
+          this.throwIfSleeping(writeAck);
           if (writeAck.data[1] !== 0x00) {
             throw new Error(
               `Block ${block} write stopped (ns=${target.ns}). Backup ID: ${backup.id}`,
@@ -545,7 +574,9 @@ export class ApexProGen3Driver implements KeyboardDriverCapabilities {
           payload: new Uint8Array([validateOp, slotZeroIdx]),
           expectedOpcode: validateOp,
           timeoutMs: 5000,
+          matcher: this.sleepAwareMatcher(validateOp),
         });
+        this.throwIfSleeping(valAck);
         if (valAck.data[1] !== 0x00) {
           throw new Error(`Slot validate failed (ns=${target.ns}). Backup ID: ${backup.id}`);
         }
