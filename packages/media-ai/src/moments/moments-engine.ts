@@ -117,3 +117,41 @@ export function detectHybridFrameHighlight(
     score: Math.max(lumaDeltaScore, clampedAudio),
   };
 }
+
+const KNOWN_WINDOW_GAME_MATCHERS: readonly { readonly name: string; readonly pattern: RegExp }[] = [
+  { name: "Counter-Strike 2", pattern: /counter[- ]?strike\s*2|\bcs2\b/i },
+  { name: "VALORANT", pattern: /\bvalorant\b/i },
+  { name: "Apex Legends", pattern: /apex\s*legends/i },
+  { name: "League of Legends", pattern: /league\s*of\s*legends|\blol\b/i },
+  { name: "Fortnite", pattern: /\bfortnite\b/i },
+  { name: "Overwatch 2", pattern: /overwatch/i },
+  { name: "Dota 2", pattern: /dota\s*2/i },
+  { name: "Call of Duty", pattern: /call\s*of\s*duty|warzone|modern\s*warfare|black\s*ops/i },
+  { name: "Rainbow Six Siege", pattern: /rainbow\s*six|siege/i },
+  { name: "PUBG: BATTLEGROUNDS", pattern: /\bpubg\b|battlegrounds/i },
+  { name: "Diablo IV", pattern: /diablo\s*(iv|4)/i },
+  { name: "Minecraft", pattern: /\bminecraft\b/i },
+  { name: "Rocket League", pattern: /rocket\s*league/i },
+  { name: "Escape from Tarkov", pattern: /tarkov/i },
+  { name: "Cyberpunk 2077", pattern: /cyberpunk\s*2077/i },
+  { name: "Battlefield", pattern: /\bbattlefield\b/i },
+  { name: "Destiny 2", pattern: /destiny\s*2/i },
+  { name: "Deadlock", pattern: /\bdeadlock\b/i },
+  { name: "Marvel Rivals", pattern: /marvel\s*rivals/i },
+  { name: "THE FINALS", pattern: /the\s*finals/i },
+];
+
+/**
+ * Pure-browser semi-automatic game recognition from a shared getDisplayMedia() videoTrack.label.
+ */
+export function detectGameFromWindowTitle(trackLabel: string | null | undefined): string | null {
+  if (!trackLabel || typeof trackLabel !== "string") return null;
+  const trimmed = trackLabel.trim();
+  if (!trimmed) return null;
+  for (const matcher of KNOWN_WINDOW_GAME_MATCHERS) {
+    if (matcher.pattern.test(trimmed)) {
+      return matcher.name;
+    }
+  }
+  return null;
+}

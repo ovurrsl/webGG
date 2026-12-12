@@ -2,10 +2,13 @@ import { type Locale, translate } from "@webgg/core";
 import {
   DEFAULT_MOMENTS_MODEL_URL,
   DEFAULT_ONNX_WASM_PATH,
+  detectGameFromWindowTitle,
   detectHybridFrameHighlight,
   type MomentsHighlightClass,
+  probeWebNnNpu,
   RollingReplayBuffer,
   runMomentsHighlightCrnn,
+  type WebNnNpuProbeResult,
 } from "@webgg/media-ai";
 import {
   ArrowLeft,
@@ -293,14 +296,40 @@ export function MomentsStudioView({ locale, onBackToDevices }: MomentsStudioView
   const [capturing, setCapturing] = useState(false);
   const [micEnabled, setMicEnabled] = useState(false);
   const [captureSourceLabel, setCaptureSourceLabel] = useState<string | null>(null);
+  const [detectedGameTitle, setDetectedGameTitle] = useState<string | null>(null);
   const [captureError, setCaptureError] = useState<string | null>(null);
   const [replaySeconds, setReplaySeconds] = useState<number>(30);
   const [bufferedSec, setBufferedSec] = useState(0);
+  const [npuProbe, setNpuProbe] = useState<WebNnNpuProbeResult>({
+    available: false,
+    reason: "no_webnn_api",
+    detail: "Checking WebNN NPU...",
+  });
   const [onnxStatus, setOnnxStatus] = useState<string>(
     locale === "tr"
-      ? `ONNX CRNN hazır (${DEFAULT_MOMENTS_MODEL_URL})`
-      : `ONNX CRNN staged (${DEFAULT_MOMENTS_MODEL_URL})`,
+      ? "NPU çekirdeği kontrol ediliyor (WebNN deviceType: 'npu')..."
+      : "Probing hardware NPU (WebNN deviceType: 'npu')...",
   );
+
+  useEffect(() => {
+    let alive = true;
+    void probeWebNnNpu().then((res) => {
+      if (!alive) return;
+      setNpuProbe(res);
+      setOnnxStatus(
+        res.available
+          ? locale === "tr"
+            ? `WebNN Donanım NPU Hazır (${DEFAULT_MOMENTS_MODEL_URL})`
+            : `WebNN Hardware NPU Ready (${DEFAULT_MOMENTS_MODEL_URL})`
+          : locale === "tr"
+            ? "AI Oto-Klip (ONNX CRNN): NPU Gerekli — Bu cihazda CPU yükü oluşturmamak için kapalı; hafif HUD/Ses algılayıcı aktif."
+            : "AI Auto-Clip (ONNX CRNN): NPU Required — Disabled to avoid CPU load; lightweight HUD/Audio detector active.",
+      );
+    });
+    return () => {
+      alive = false;
+    };
+  }, [locale]);
 
   const [markers, setMarkers] = useState<MomentsHighlightMarker[]>([]);
   const [savedClips, setSavedClips] = useState<MomentsSavedClip[]>([]);
@@ -377,31 +406,34 @@ export function MomentsStudioView({ locale, onBackToDevices }: MomentsStudioView
         }
       }
 
-      try {
-        const onnxRes = await runMomentsHighlightCrnn(features, {
-          modelUrlOrBuffer: DEFAULT_MOMENTS_MODEL_URL,
-          wasmPath: DEFAULT_ONNX_WASM_PATH,
-        });
-        setOnnxStatus(
-          `ONNX CRNN (${formatMarkerCategory(locale, onnxRes.predictedClass)} · ${Math.round(onnxRes.confidence * 100)}%)`,
-        );
-        if (onnxRes.predictedClass !== "ambient" && onnxRes.confidence >= 0.45) {
-          const marker: MomentsHighlightMarker = {
-            id: `mk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            timeSec: Number(elapsedSec.toFixed(1)),
-            category: onnxRes.predictedClass,
-            confidence: onnxRes.confidence,
-            source: "onnx_crnn",
-          };
-          setMarkers((prev) => [...prev.slice(-24), marker]);
-          return;
+      if (npuProbe.available) {
+        try {
+          const onnxRes = await runMomentsHighlightCrnn(features, {
+            modelUrlOrBuffer: DEFAULT_MOMENTS_MODEL_URL,
+            wasmPath: DEFAULT_ONNX_WASM_PATH,
+            requireNpu: true,
+          });
+          setOnnxStatus(
+            `WebNN NPU CRNN (${formatMarkerCategory(locale, onnxRes.predictedClass)} · ${Math.round(onnxRes.confidence * 100)}%)`,
+          );
+          if (onnxRes.predictedClass !== "ambient" && onnxRes.confidence >= 0.45) {
+            const marker: MomentsHighlightMarker = {
+              id: `mk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              timeSec: Number(elapsedSec.toFixed(1)),
+              category: onnxRes.predictedClass,
+              confidence: onnxRes.confidence,
+              source: "onnx_crnn",
+            };
+            setMarkers((prev) => [...prev.slice(-24), marker]);
+            return;
+          }
+        } catch {
+          setOnnxStatus(
+            locale === "tr"
+              ? "WebNN NPU CRNN kullanılamadı — Hafif HUD/Ses Algılayıcı aktif"
+              : "WebNN NPU CRNN unavailable — Lightweight HUD/Audio detector active",
+          );
         }
-      } catch {
-        setOnnxStatus(
-          locale === "tr"
-            ? "Hybrid ROI+Ses Analizörü Aktif (ONNX çevrimdışı yedek)"
-            : "Hybrid ROI+Audio Detector Active (ONNX offline fallback)",
-        );
       }
 
       if (hybrid.triggered) {
@@ -415,7 +447,7 @@ export function MomentsStudioView({ locale, onBackToDevices }: MomentsStudioView
         setMarkers((prev) => [...prev.slice(-24), marker]);
       }
     },
-    [locale],
+    [locale, npuProbe.available],
   );
 
   // Sample live video/audio frames for ONNX + hybrid detection while capturing
@@ -530,8 +562,18 @@ export function MomentsStudioView({ locale, onBackToDevices }: MomentsStudioView
         track.addEventListener("ended", () => stopLiveCapture());
       }
 
+      const primaryVideoTrack = displayStream.getVideoTracks()[0];
+      const recognizedGame = detectGameFromWindowTitle(primaryVideoTrack?.label);
+      setDetectedGameTitle(recognizedGame);
+
       setCaptureSourceLabel(
-        locale === "tr" ? "Canlı Ekran Yakalama (getDisplayMedia)" : "Live Screen Capture",
+        recognizedGame
+          ? locale === "tr"
+            ? `Oyun Penceresi Algılandı: ${recognizedGame}`
+            : `Detected Game Window: ${recognizedGame}`
+          : locale === "tr"
+            ? "Canlı Ekran Yakalama (getDisplayMedia)"
+            : "Live Screen Capture",
       );
       setCapturing(true);
     } catch (err: unknown) {
@@ -705,6 +747,11 @@ export function MomentsStudioView({ locale, onBackToDevices }: MomentsStudioView
                 <StatusPill tone={capturing || bufferedSec > 0 ? "ok" : "neutral"}>
                   {bufferedSec}s {locale === "tr" ? "tamponda" : "buffered"}
                 </StatusPill>
+                {detectedGameTitle && (
+                  <StatusPill tone="ok">
+                    {locale === "tr" ? `Oyun: ${detectedGameTitle}` : `Game: ${detectedGameTitle}`}
+                  </StatusPill>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2">

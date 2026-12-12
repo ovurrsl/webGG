@@ -5,6 +5,7 @@ import {
   SCHEMA19_BODY_START,
   SCHEMA19_PROFILE_SIZE,
 } from "../packages/core/src/profile/crc32-ieee.ts";
+import { injectFullSuiteE2eMocks } from "../scripts/e2e-full-suite-mocks.mjs";
 
 function buildValidSchema19Bytes(name: string): number[] {
   const blob = new Uint8Array(SCHEMA19_PROFILE_SIZE);
@@ -42,9 +43,10 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
       });
     });
 
-    await page.goto("/");
+    await page.goto("/?preview=ui");
     await expect(page.getByText(/WebHID Desteklemiyor/i)).toBeVisible();
     await expect(page.getByRole("button", { name: /Demo/i })).toHaveCount(0);
+    await expect(page.getByTestId("webgg-preview-banner")).toHaveCount(0);
 
     const caughtCsp = await page.evaluate(
       () => (window as unknown as { __CSP_ERRS__?: string[] }).__CSP_ERRS__ ?? [],
@@ -1293,6 +1295,7 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
     page.on("console", (msg) => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
     });
+    await injectFullSuiteE2eMocks(page);
     await page.addInitScript(() => {
       const cspList: string[] = [];
       window.addEventListener("securitypolicyviolation", (e) => {
@@ -1301,7 +1304,7 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
       (window as unknown as { __GET_CSP_DS__?: () => string[] }).__GET_CSP_DS__ = () => cspList;
     });
 
-    await page.goto("/?preview=ui");
+    await page.goto("/");
     await expect(page.getByText("PlayStation DualSense Wireless Controller").first()).toBeVisible();
 
     // Open DualSense Focus Mode via its Bento card button or Dock controller icon
@@ -1351,8 +1354,8 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
     await page.keyboard.press("Escape");
     await expect(page.locator('html[data-theme="light"]')).toHaveAttribute("data-theme", "light");
 
-    // Verify standalone OBS Overlay view (?overlay=dualsense&preview=ui&bg=transparent)
-    await page.goto("/?overlay=dualsense&preview=ui&bg=transparent");
+    // Verify standalone OBS Overlay view (?overlay=dualsense&bg=transparent)
+    await page.goto("/?overlay=dualsense&bg=transparent");
     await expect(page.getByTestId("dualsense-obs-overlay")).toBeVisible();
     const bodyBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     expect(bodyBg).toBe("rgba(0, 0, 0, 0)");
@@ -1626,8 +1629,9 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
     await page.getByRole("button", { name: /Sentetik FFT Test Sinyali/i }).click();
     await page.getByRole("button", { name: /Tek Kare Gönder \(RAM\)/i }).click();
 
-    // 3. Sonar top tab -> Oyun (831 EQ -> push to Nova Pro 0x06 0x33) + Mikrofon (ClearCast ONNX WASM)
+    // 3. Sonar top tab -> Virtual Audio Bus + Oyun (831 EQ -> push to Nova Pro 0x06 0x33) + Mikrofon (strict WebNN NPU gate)
     await page.getByRole("button", { name: "Sonar", exact: true }).click();
+    await expect(page.getByTestId("sonar-virtual-audio-bus")).toBeVisible();
     await page.getByRole("tab", { name: /^Oyun$/i }).click();
     await expect(page.getByText(/GG Fabrika EQ Kataloğu \(831\)/i)).toBeVisible();
     const sonarSearch = page.getByRole("searchbox", { name: /831 oyun ve ses ön ayarında ara/i });
@@ -1657,8 +1661,12 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
       );
 
     await page.getByRole("tab", { name: /^Mikrofon$/i }).click();
-    await page.getByRole("button", { name: /ClearCast AI Etkinleştir/i }).click();
-    await expect(page.getByText(/ClearCast ONNX Aktif/i)).toBeVisible({ timeout: 15_000 });
+    await expect(
+      page.getByRole("button", { name: /ClearCast AI \(NPU Gerekli\)/i }),
+    ).toBeDisabled();
+    await expect(page.getByText(/Donanım NPU çekirdeği bulunamadı/i)).toBeVisible({
+      timeout: 10_000,
+    });
 
     // 4. Aim Tools via anchored Liquid Glass Profile Popover -> 66-game converter -> 1-click DPI push -> Aim Arena + 4000 Hz + DualSense Arena
     await page
@@ -1783,13 +1791,14 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
     expect(consoleErrors).toEqual([]);
   });
 
-  test("verifies ?preview=ui renders all 9 virtual devices and exercises Sonar, PrismSync, Aim Tools, Moments & 401-PID Catalog with 0 CSP errors", async ({
+  test("renders all 9 hardware devices via test-only __WEBGG_E2E_MOCKS__ and exercises Sonar, PrismSync, Aim Tools, Moments & 401-PID Catalog with 0 CSP errors", async ({
     page,
   }) => {
     const consoleErrors: string[] = [];
     page.on("console", (msg) => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
     });
+    await injectFullSuiteE2eMocks(page);
     await page.addInitScript(() => {
       const cspList: string[] = [];
       window.addEventListener("securitypolicyviolation", (e) => {
@@ -1798,7 +1807,7 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
       (window as unknown as { __GET_CSP_PV__?: () => string[] }).__GET_CSP_PV__ = () => cspList;
     });
 
-    await page.goto("/?preview=ui");
+    await page.goto("/");
     await expect(page.getByText(/9 mantıksal cihaz bağlı/i)).toBeVisible();
 
     // WWDC25 Liquid Glass v3.0 live Chromium checks: 3-shape trailing toolbar, morphing search, matte 28px home cards
@@ -1865,13 +1874,14 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
     expect(consoleErrors).toEqual([]);
   });
 
-  test("renders twin Sensei Pro & Rival Pro 8K showcase cards in ?preview=ui and drives all 5 Liquid Glass 8K Studio tabs with zero CSP errors", async ({
+  test("renders twin Sensei Pro & Rival Pro 8K showcase cards via test-only __WEBGG_E2E_MOCKS__ and drives all 5 Liquid Glass 8K Studio tabs with zero CSP errors", async ({
     page,
   }) => {
     const consoleErrors: string[] = [];
     page.on("console", (msg) => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
     });
+    await injectFullSuiteE2eMocks(page);
     await page.addInitScript(() => {
       const cspList: string[] = [];
       window.addEventListener("securitypolicyviolation", (e) => {
@@ -1880,7 +1890,7 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
       (window as unknown as { __GET_CSP_SR8K__?: () => string[] }).__GET_CSP_SR8K__ = () => cspList;
     });
 
-    await page.goto("/?preview=ui");
+    await page.goto("/");
     await expect(page.getByTestId("webgg-preview-banner")).toHaveCount(0);
     await expect(page.getByText(/9 mantıksal cihaz bağlı/i)).toBeVisible();
     await expect(page.getByText(/^SENSEI PRO$/i).first()).toBeVisible();

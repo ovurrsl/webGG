@@ -4,8 +4,12 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_ONNX_WASM_PATH,
+  detectGameFromWindowTitle,
   detectHybridFrameHighlight,
+  NpuUnavailableError,
+  probeWebNnNpu,
   RollingReplayBuffer,
+  resetWebNnNpuProbeForTests,
   runClearCastDenoiserFrame,
   runMomentsHighlightCrnn,
   WebAudioSonarEngine,
@@ -36,7 +40,27 @@ describe("@webgg/media-ai ONNX ClearCast Denoiser & Moments CRNN", () => {
     expect(DEFAULT_ONNX_WASM_PATH).toBe("/onnx/");
   });
 
-  it("runs real onnxruntime-web WASM inference on clearcast-denoiser.onnx", async () => {
+  it("strictly rejects ClearCast & Moments AI inference when hardware NPU (WebNN deviceType: npu) is absent", async () => {
+    resetWebNnNpuProbeForTests();
+    const probe = await probeWebNnNpu(true);
+    expect(probe.available).toBe(false);
+
+    const modelBuffer = new Uint8Array(readFileSync(CLEARCAST_MODEL_PATH));
+    await expect(
+      runClearCastDenoiserFrame(new Float32Array(64), { modelUrlOrBuffer: modelBuffer }),
+    ).rejects.toBeInstanceOf(NpuUnavailableError);
+
+    const momentsBuffer = new Uint8Array(readFileSync(MOMENTS_MODEL_PATH));
+    await expect(
+      runMomentsHighlightCrnn(new Float32Array(12 * 16), { modelUrlOrBuffer: momentsBuffer }),
+    ).rejects.toBeInstanceOf(NpuUnavailableError);
+
+    expect(detectGameFromWindowTitle("window:Counter-Strike 2")).toBe("Counter-Strike 2");
+    expect(detectGameFromWindowTitle("VALORANT  ")).toBe("VALORANT");
+    expect(detectGameFromWindowTitle("Chrome — Docs")).toBeNull();
+  });
+
+  it("runs real onnxruntime-web WASM inference on clearcast-denoiser.onnx when explicit test fallback is enabled", async () => {
     const modelBuffer = new Uint8Array(readFileSync(CLEARCAST_MODEL_PATH));
 
     // Speech-formant spectrum (energy in bins 6..28)
@@ -53,9 +77,11 @@ describe("@webgg/media-ai ONNX ClearCast Denoiser & Moments CRNN", () => {
 
     const speechResult = await runClearCastDenoiserFrame(speechSpectrum, {
       modelUrlOrBuffer: modelBuffer,
+      allowTestWasmFallback: true,
     });
     const humResult = await runClearCastDenoiserFrame(humSpectrum, {
       modelUrlOrBuffer: modelBuffer,
+      allowTestWasmFallback: true,
     });
 
     expect(speechResult.backend).toBe("wasm");
@@ -88,6 +114,7 @@ describe("@webgg/media-ai ONNX ClearCast Denoiser & Moments CRNN", () => {
 
     const result = await runMomentsHighlightCrnn(combatBurst, {
       modelUrlOrBuffer: modelBuffer,
+      allowTestWasmFallback: true,
     });
 
     expect(result.probabilities).toHaveLength(4);
@@ -140,7 +167,7 @@ describe("@webgg/media-ai ONNX ClearCast Denoiser & Moments CRNN", () => {
     expect(engine.isRunning()).toBe(false);
   });
 
-  it("defaults runClearCastDenoiserFrame to wasm even when navigator.gpu is exposed", async () => {
+  it("rejects runClearCastDenoiserFrame with NpuUnavailableError even when navigator.gpu is exposed without WebNN NPU", async () => {
     const modelBuffer = new Uint8Array(readFileSync(CLEARCAST_MODEL_PATH));
     const origNavDescriptor = Object.getOwnPropertyDescriptor(globalThis, "navigator");
     const requestAdapter = vi.fn(async () => ({ name: "mock-gpu-adapter" }));
@@ -150,10 +177,11 @@ describe("@webgg/media-ai ONNX ClearCast Denoiser & Moments CRNN", () => {
     });
 
     try {
-      const res = await runClearCastDenoiserFrame(new Float32Array(64).fill(0.5), {
-        modelUrlOrBuffer: modelBuffer,
-      });
-      expect(res.backend).toBe("wasm");
+      await expect(
+        runClearCastDenoiserFrame(new Float32Array(64).fill(0.5), {
+          modelUrlOrBuffer: modelBuffer,
+        }),
+      ).rejects.toBeInstanceOf(NpuUnavailableError);
       expect(requestAdapter).not.toHaveBeenCalled();
     } finally {
       if (origNavDescriptor) {

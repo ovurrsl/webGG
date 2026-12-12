@@ -23,11 +23,6 @@ import {
   type MockTransport,
 } from "@webgg/transport";
 
-export function isUiPreviewModeRequested(): boolean {
-  if (typeof window === "undefined") return false;
-  return new URLSearchParams(window.location.search).get("preview") === "ui";
-}
-
 export function getDualSenseOverlayConfig(): {
   readonly enabled: boolean;
   readonly background: "transparent" | "chroma" | "dark";

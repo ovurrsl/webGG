@@ -1158,9 +1158,7 @@ export function DualSenseControlPanel({
             <button
               type="button"
               onClick={() => {
-                const isPreview =
-                  new URLSearchParams(window.location.search).get("preview") === "ui";
-                const url = `${window.location.origin}/?overlay=dualsense&bg=transparent${isPreview ? "&preview=ui" : ""}`;
+                const url = `${window.location.origin}/?overlay=dualsense&bg=transparent`;
                 void navigator.clipboard?.writeText(url).catch(() => undefined);
                 setOverlayCopied(true);
                 setTimeout(() => setOverlayCopied(false), 2000);

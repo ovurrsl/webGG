@@ -901,37 +901,6 @@
     opacity: 0.9;
   }
 
-  .alert[data-testid="webgg-preview-banner"] {
-    position: static;
-    margin: 0.25rem auto 0.5rem;
-    width: fit-content;
-    max-width: min(720px, calc(100vw - 2rem));
-    padding: 0.25rem 0.75rem;
-    min-height: 0;
-    border-radius: 9999px;
-    font-size: 0.6875rem;
-    line-height: 1.3;
-    background: rgba(14, 18, 26, 0.82);
-    color: #cbd5e1;
-    border: 1px solid rgba(255, 255, 255, 0.13);
-    overflow: visible;
-    white-space: normal;
-  }
-
-  [data-theme="light"] .alert[data-testid="webgg-preview-banner"],
-  .light .alert[data-testid="webgg-preview-banner"] {
-    background: rgba(255, 255, 255, 0.88);
-    color: #334155;
-    border: 1px solid rgba(15, 23, 42, 0.14);
-  }
-
-  .alert[data-testid="webgg-preview-banner"] .alert__description {
-    font-size: 0.6875rem;
-    line-height: 1.3;
-    color: inherit;
-    opacity: 1;
-  }
-
   .label {
     color: var(--foreground);
   }

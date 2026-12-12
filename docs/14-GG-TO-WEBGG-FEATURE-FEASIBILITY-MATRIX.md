@@ -27,19 +27,19 @@
 
 | GG Subsystem | Desktop GG Mechanism | `webGG` Browser Adaptation | Package / UI Location |
 | :--- | :--- | :--- | :--- |
-| **Sonar Live Audio DSP & ClearCast AI** | `Sonar.APO.dll` + `DnnProcessor.dll` (`onnxruntime`) | `WebAudioSonarEngine` (10-band `BiquadFilterNode`, bass/treble/clarity, `DynamicsCompressorNode`, HRTF pan, `setSinkId`, 5s A/B mic bench) + lazy `onnxruntime-web` WASM `clearcast-denoiser.onnx` | `packages/media-ai/src/audio/webaudio-sonar-engine.ts`, `packages/media-ai/src/onnx/ort-session.ts`, `Sonar` tab |
+| **Sonar Live Audio DSP & ClearCast AI (NPU-Only)** | `Sonar.APO.dll` + `DnnProcessor.dll` (`onnxruntime`) | Pure-browser **Sonar Virtual Audio Bus**: `WebAudioSonarEngine` (`getDisplayMedia` system/tab audio capture -> 10-band `BiquadFilterNode`, bass/treble/clarity, `DynamicsCompressorNode`, HRTF pan, `setSinkId` output routing, 5s A/B mic bench) + **strict WebNN hardware NPU-only** `clearcast-denoiser.onnx` (`deviceType: "npu"`, zero CPU/GPU fallback when NPU is absent) | `packages/media-ai/src/audio/webaudio-sonar-engine.ts`, `packages/media-ai/src/onnx/ort-session.ts`, `Sonar` tab |
 | **PrismSync V2 Multi-Device & Reactive RGB** | `SteelSeriesPrism.exe` (`27` presets) + `107` templates + `dxgi-lib` + `audio-sample-lib` | 2D Virtual Desk Canvas (`DeviceDeskPlacement`), `12` spatial templates, `getDisplayMedia` `32x18` Ambilight, `WebAudio AnalyserNode` FFT (`StreamingPolicyMode` & `ChannelGate` guarded) | `packages/effects/src/rgb/prism-spatial.ts`, `packages/ui/src/studios/PrismSyncStudioView.tsx`, `PrismSync` tab |
 | **Advanced OLED Studio (`128x40` & `128x64`)** | `unifont_all-15.1.04.hex.gz` + `screen-editor` GIF/text | GNU Unifont `15.1.04` (`SIL OFL v1.1`) Turkish/Unicode `8x16`/`16x16` renderer (`ğüşiöçĞÜŞİÖÇ`), pure-TS GIF87a/89a LZW + Floyd-Steinberg dither player, Pomodoro/WPM/Spectrum/QuickSet widgets | `packages/effects/src/oled/*`, `packages/ui/src/hardware/OledAdvancedStudioControls.tsx`, `Apex Pro` & `Nova Pro` OLED tabs |
 | **Aim Trainer & 4000 Hz Sensor Lab** | `threeDAT` (`React + Three.js`) + `AccelerationGraph` | `66`-game `cm/360°` & `eDPI` converter + 1-click volatile CPI write (`applyAimDpiToMouse`), `requestPointerLock({ unadjustedMovement: true })` Arena (`Gridshot`, `Tracking`, `Flick`, `Reflex`), `getCoalescedEvents()` `125..4000 Hz` jitter/angle-snap/double-click lab, plus `DualSenseGyroAimArena` | `packages/ui/src/studios/AimAndSensorStudioView.tsx`, `Aim Tools` tab |
-| **Moments & CVGameSense Highlight AI** | `SteelSeriesMoments.exe` + `CaptureSvc` + PyTorch CRNN `.dynres` ONNX | `getDisplayMedia` + optional mic, `RollingReplayBuffer` (`15/30/60s` WebM), hybrid Canvas ROI/RMS + `moments-highlight-crnn.onnx` CRNN event markers, in-browser captureStream/EBML trimmer | `packages/media-ai/src/moments/moments-engine.ts`, `packages/ui/src/studios/MomentsStudioView.tsx`, `Moments` tab |
+| **Moments & CVGameSense Highlight AI (NPU-Only)** | `SteelSeriesMoments.exe` + `CaptureSvc` + PyTorch CRNN `.dynres` ONNX | `getDisplayMedia` + automatic window-title game detection (`detectGameFromWindowTitle` across 20 games) + optional mic, `RollingReplayBuffer` (`15/30/60s` WebM), lightweight Canvas ROI/RMS peak markers + **strict WebNN hardware NPU-only** `moments-highlight-crnn.onnx` scoring (zero CPU/GPU fallback), in-browser captureStream/EBML trimmer | `packages/media-ai/src/moments/moments-engine.ts`, `packages/ui/src/studios/MomentsStudioView.tsx`, `Moments` tab |
 
-### Category 3 — Future Optional Local Companion (`BridgeTransport`, Documented Only)
+### Category 3 — Permanently Pure-Browser Boundary (Zero External Apps / Zero Daemons)
 
-Not implemented in the static PWA due to browser sandbox isolation:
-1. OS foreground window detection (`GetForegroundWindow()` / `cs2.exe`) for automatic QuickSet profile switching.
-2. Loopback `127.0.0.1:63476` GameSense HTTP server, GoLisp handlers, and Windows SMTC (`NowPlaying.exe`) media stream.
-3. Kernel/WMI hardware telemetry (CPU/GPU temperature, VRAM, fan RPM).
-4. Unprompted background DirectX fullscreen hooking (`pydxgicap`) without user `getDisplayMedia` consent.
+`webGG` is strictly a **100% in-browser application** with no external companion daemon, driver installer, or third-party virtual cable required or planned. Capabilities blocked by the browser security sandbox remain intentionally outside scope:
+1. Unprompted OS-wide foreground process hooking (`GetForegroundWindow()` / `cs2.exe`) — replaced in-browser by explicit `getDisplayMedia()` window-title game recognition (`detectGameFromWindowTitle`) and manual/hotkey QuickSet profile switching.
+2. OS-level virtual audio driver (`SteelSeries-Sonar-VAD.sys`) and per-process OS mixer interception — replaced in-browser by Sonar Virtual Audio Bus (`getDisplayMedia` system/tab audio + mic -> WebAudio DSP -> `setSinkId` output routing + WebHID hardware DAC EQ).
+3. Kernel/WMI hardware telemetry (CPU/GPU temperature, VRAM, fan RPM) and unprompted DirectX fullscreen hooking (`pydxgicap`).
+4. Loopback `127.0.0.1:63476` GameSense HTTP server and Windows SMTC (`NowPlaying.exe`) native service hooks.
 
 ### Category 4 — Permanently Out of Scope (Anti-Brick & Kernel Safety Boundary)
 

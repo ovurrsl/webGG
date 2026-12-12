@@ -42,10 +42,59 @@ export class WebAudioSonarEngine {
   private spatialDelay: DelayNode | null = null;
   private panner: StereoPannerNode | null = null;
   private analyser: AnalyserNode | null = null;
+  private ownedCaptureStream: MediaStream | null = null;
+  private activeSourceLabel: string | null = null;
   private running = false;
 
   isRunning(): boolean {
     return this.running;
+  }
+
+  getActiveSourceLabel(): string | null {
+    return this.activeSourceLabel;
+  }
+
+  /**
+   * Pure-browser system/tab audio capture via getDisplayMedia({ audio: { systemAudio: "include" } }).
+   * Immediately stops the video track so zero video overhead runs, routing captured audio directly
+   * through the 10-band EQ, Spatial HRTF, Smart Volume, and selected setSinkId physical output.
+   */
+  async startSystemAudioCapture(
+    config?: WebAudioSonarConfig,
+    onEnded?: () => void,
+  ): Promise<{ readonly label: string }> {
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices ||
+      typeof navigator.mediaDevices.getDisplayMedia !== "function"
+    ) {
+      throw new Error("System/tab audio capture (getDisplayMedia) is unavailable in this browser.");
+    }
+    const rawStream = await navigator.mediaDevices.getDisplayMedia({
+      video: true,
+      audio: { systemAudio: "include" } as MediaTrackConstraints,
+    });
+    for (const vTrack of rawStream.getVideoTracks()) {
+      vTrack.stop();
+    }
+    const audioTracks = rawStream.getAudioTracks();
+    if (audioTracks.length === 0) {
+      throw new Error(
+        "No audio track was shared. Enable 'Share system/tab audio' in the browser picker.",
+      );
+    }
+    const audioOnlyStream = new MediaStream(audioTracks);
+    const label = audioTracks[0]?.label || "System / Tab Audio";
+    await this.start(audioOnlyStream, config);
+    this.ownedCaptureStream = audioOnlyStream;
+    this.activeSourceLabel = label;
+    const primaryTrack = audioTracks[0];
+    if (primaryTrack) {
+      primaryTrack.onended = () => {
+        void this.stop().finally(() => onEnded?.());
+      };
+    }
+    return { label };
   }
 
   async start(sourceStream?: MediaStream, config?: WebAudioSonarConfig): Promise<void> {
@@ -252,6 +301,14 @@ export class WebAudioSonarEngine {
   }
 
   async stop(): Promise<void> {
+    if (this.ownedCaptureStream) {
+      for (const track of this.ownedCaptureStream.getTracks()) {
+        track.onended = null;
+        track.stop();
+      }
+      this.ownedCaptureStream = null;
+    }
+    this.activeSourceLabel = null;
     if (this.sourceNode) {
       this.sourceNode.disconnect();
       this.sourceNode = null;

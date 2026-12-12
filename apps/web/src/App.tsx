@@ -28,12 +28,8 @@ import {
   UnsupportedBrowserView,
   WebGGStage,
 } from "@webgg/ui/shell";
-import { useEffect, useRef, useState } from "react";
-import {
-  createVirtualPreviewTransports,
-  getDualSenseOverlayConfig,
-  isUiPreviewModeRequested,
-} from "./preview/virtual-preview.js";
+import { useEffect, useState } from "react";
+import { getDualSenseOverlayConfig } from "./preview/virtual-preview.js";
 import { useWebStore } from "./store/web-store.js";
 
 export interface AppProps {
@@ -43,9 +39,7 @@ export interface AppProps {
 export function App({ webHidSupportedOverride }: AppProps = {}) {
   const store = useWebStore();
   const [activeNav, setActiveNav] = useState<CockpitNavSection>("overview");
-  const previewSeededRef = useRef(false);
   const webHidSupported = webHidSupportedOverride ?? isWebHidSupported();
-  const previewMode = isUiPreviewModeRequested();
   const overlayConfig = getDualSenseOverlayConfig();
 
   const handleSelectNav = (section: CockpitNavSection) => {
@@ -75,23 +69,12 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
   }, [store.locale]);
 
   useEffect(() => {
-    if (previewMode) {
-      if (previewSeededRef.current) return;
-      previewSeededRef.current = true;
-      void (async () => {
-        await store.initStorageAndReconnect().catch(() => undefined);
-        for (const t of createVirtualPreviewTransports()) {
-          await store.attachCustomTransport(t);
-        }
-      })();
-      return;
-    }
     if (webHidSupported) {
       void store.initStorageAndReconnect();
     }
-  }, [previewMode, webHidSupported, store.initStorageAndReconnect, store.attachCustomTransport]);
+  }, [webHidSupported, store.initStorageAndReconnect]);
 
-  if (!webHidSupported && !previewMode && !overlayConfig) {
+  if (!webHidSupported && !overlayConfig) {
     return (
       <WebGGStage theme={store.theme} accent={store.accent}>
         <UnsupportedBrowserView locale={store.locale} onLocaleChange={store.setLocale} />
@@ -236,9 +219,6 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
             onWriteSleepTimerMinutes={(min) => void store.writeSenseiRivalSleepMinutes(min)}
             onWriteLedIndicatorMode={(mode) => void store.writeSenseiRivalLedMode(mode)}
             onChangeSmartMenuDpi={(en, val) => void store.setSenseiRivalSmartMenuDpi(en, val)}
-            onPreviewSwitchVariant={
-              previewMode ? (m, c) => void store.setSenseiRivalPreviewVariant(m, c) : undefined
-            }
             onCommitFlash={() => void store.commitSenseiRivalFlash()}
           />
         );
@@ -474,20 +454,6 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
 
   return (
     <WebGGStage theme={store.theme} accent={store.accent}>
-      {previewMode && !webHidSupported && (
-        <div className="px-4 pt-3">
-          <Alert status="accent" role="status" data-testid="webgg-preview-banner">
-            <Alert.Indicator />
-            <Alert.Content>
-              <Alert.Description className="text-xs">
-                {store.locale === "tr"
-                  ? "Bu tarayıcı WebHID desteklemiyor — Sanal cihazlarla arayüz önizleme modundasınız; gerçek USB yazımı yapılmaz."
-                  : "This browser does not support WebHID — Viewing virtual devices in UI preview mode; no physical USB writes occur."}
-              </Alert.Description>
-            </Alert.Content>
-          </Alert>
-        </div>
-      )}
       {store.statusMessage && (
         <div className="px-4 pt-3">
           <Alert status="accent" role="status" aria-live="polite" data-testid="webgg-status-banner">

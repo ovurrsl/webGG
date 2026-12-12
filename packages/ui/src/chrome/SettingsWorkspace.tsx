@@ -281,10 +281,7 @@ export function SettingsWorkspace({
   };
 
   const handleCopyProfileLink = () => {
-    const shareUrl =
-      typeof window !== "undefined"
-        ? `${window.location.origin}/?preview=ui`
-        : "webgg://Revor-3438";
+    const shareUrl = typeof window !== "undefined" ? window.location.origin : "webgg://Revor-3438";
     if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
       void navigator.clipboard.writeText(shareUrl).catch(() => undefined);
     }

@@ -16,6 +16,7 @@ import {
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
+import { createVirtualPreviewTransports } from "../preview/virtual-preview.js";
 import { useWebStore } from "../store/web-store.js";
 
 function encodeAerox3DpiReply(
@@ -180,16 +181,22 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
     expect(res.violations).toEqual([]);
   });
 
-  it("mounts 9 virtual devices (3x2 core + twin Sensei/Rival Pro 8K + Aerox 5 capsule + DualSense strip) only when ?preview=ui is requested", async () => {
+  it("never exposes ?preview=ui on unsupported browsers and mounts 9 hardware devices when injected via test-only __WEBGG_E2E_MOCKS__", async () => {
     window.history.replaceState({}, "", "/?preview=ui");
     try {
-      const view = render(<App webHidSupportedOverride={false} />);
-      expect(screen.getByTestId("webgg-preview-banner")).toBeTruthy();
-
-      // When WebHID IS supported, the unsupported-browser preview warning banner MUST NOT render
-      view.rerender(<App webHidSupportedOverride={true} />);
+      const unsupportedView = render(<App webHidSupportedOverride={false} />);
+      expect(screen.getByText(/WebHID Desteklemiyor/i)).toBeTruthy();
       expect(screen.queryByTestId("webgg-preview-banner")).toBeNull();
-      view.rerender(<App webHidSupportedOverride={false} />);
+      unsupportedView.unmount();
+
+      window.history.replaceState({}, "", "/");
+      const mockTransports = createVirtualPreviewTransports();
+      window.__WEBGG_E2E_MOCKS__ = {
+        getTransports: () => [...mockTransports],
+      };
+
+      const view = render(<App webHidSupportedOverride={true} />);
+      expect(screen.queryByTestId("webgg-preview-banner")).toBeNull();
       await waitFor(
         () => {
           expect(screen.getByText(/9 mantıksal cihaz bağlı/i)).toBeTruthy();
@@ -207,7 +214,7 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
         }),
       ).toBeTruthy();
 
-      // Open Sensei Pro 8K Studio in ?preview=ui and verify 65K Overdrive + SuperSync + 4-Key Chord + axe-core
+      // Open Sensei Pro 8K Studio and verify 65K Overdrive + SuperSync + 4-Key Chord + axe-core
       await act(async () => {
         await useWebStore.getState().openFocus("mouse-sensei-pro");
       });
@@ -227,6 +234,7 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
       });
       expect(res.violations).toEqual([]);
     } finally {
+      Reflect.deleteProperty(window, "__WEBGG_E2E_MOCKS__");
       window.history.replaceState({}, "", "/");
     }
   }, 15_000);

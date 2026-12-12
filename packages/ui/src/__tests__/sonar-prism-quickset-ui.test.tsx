@@ -5,7 +5,7 @@ import {
   type QuickSetLoadoutRecord,
 } from "@webgg/core";
 import { AMBILIGHT_GRID_HEIGHT, AMBILIGHT_GRID_WIDTH, PRISM_TEMPLATES } from "@webgg/effects";
-import { WebAudioSonarEngine } from "@webgg/media-ai";
+import { resetWebNnNpuProbeForTests, WebAudioSonarEngine } from "@webgg/media-ai";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -78,13 +78,15 @@ describe("Task 5: SonarStudioView, PrismSyncStudioView, ScenePresetsBar QuickSet
 
   afterEach(() => {
     cleanup();
+    resetWebNnNpuProbeForTests();
     vi.restoreAllMocks();
   });
 
-  it("SonarStudioView loads 831 presets, filters by Counter-Strike / Valorant, plots SVG Bode curve, pushes 10 clamped DAC bands, and runs ClearCast AI test with 0 axe violations (TR + EN)", async () => {
+  it("SonarStudioView loads 831 presets, renders pure-browser Virtual Audio Bus, pushes 10 clamped DAC bands, and strictly gates ClearCast AI behind WebNN NPU with 0 axe violations (TR + EN)", async () => {
     const onApplyToHardwareDac = vi.fn();
 
     for (const locale of ["tr", "en"] as const) {
+      resetWebNnNpuProbeForTests();
       const view = render(
         <WebGGStage theme="dark" accent="violet">
           <SonarStudioView
@@ -101,6 +103,8 @@ describe("Task 5: SonarStudioView, PrismSyncStudioView, ScenePresetsBar QuickSet
           />
         </WebGGStage>,
       );
+
+      expect(screen.getByTestId("sonar-virtual-audio-bus")).toBeTruthy();
 
       fireEvent.click(screen.getByRole("tab", { name: locale === "tr" ? /^Oyun$/i : /^Game$/i }));
 
@@ -146,12 +150,12 @@ describe("Task 5: SonarStudioView, PrismSyncStudioView, ScenePresetsBar QuickSet
       fireEvent.click(
         screen.getByRole("tab", { name: locale === "tr" ? /^Mikrofon$/i : /^Microphone$/i }),
       );
-      const clearCastBtn = screen.getByRole("button", { name: /ClearCast/i });
-      fireEvent.click(clearCastBtn);
       await waitFor(() => {
+        const clearCastBtn = screen.getByRole("button", { name: /ClearCast AI \(NPU/i });
+        expect(clearCastBtn).toHaveProperty("disabled", true);
         expect(
-          screen.getByText(/Same-Origin WASM|ClearCast ONNX Active|ClearCast ONNX Aktif/i),
-        ).toBeTruthy();
+          screen.getAllByText(/NPU çekirdeği bulunamadı|Hardware NPU core not detected/i).length,
+        ).toBeGreaterThanOrEqual(1);
       });
 
       await runAxe(view.container);

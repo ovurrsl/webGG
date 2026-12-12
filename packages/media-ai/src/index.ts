@@ -4,6 +4,7 @@ export {
   WebAudioSonarEngine,
 } from "./audio/webaudio-sonar-engine.js";
 export {
+  detectGameFromWindowTitle,
   detectHybridFrameHighlight,
   type HybridHighlightResult,
   type ReplayChunk,
@@ -17,7 +18,11 @@ export {
   MOMENTS_HIGHLIGHT_CLASSES,
   type MomentsHighlightClass,
   type MomentsHighlightResult,
+  NpuUnavailableError,
   type OnnxInferenceOptions,
+  probeWebNnNpu,
+  resetWebNnNpuProbeForTests,
   runClearCastDenoiserFrame,
   runMomentsHighlightCrnn,
+  type WebNnNpuProbeResult,
 } from "./onnx/ort-session.js";

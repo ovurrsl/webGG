@@ -2,12 +2,13 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { injectFullSuiteE2eMocks } from "./e2e-full-suite-mocks.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("@playwright/test");
 
 // biome-ignore lint/suspicious/noUndeclaredEnvVars: optional audit runtime override
-const TARGET_URL = process.env.WEBGG_VISUAL_URL ?? "http://127.0.0.1:5174/?preview=ui";
+const TARGET_URL = process.env.WEBGG_VISUAL_URL ?? "http://127.0.0.1:5174/";
 // biome-ignore lint/suspicious/noUndeclaredEnvVars: optional audit runtime override
 const REF_DIR = process.env.WEBGG_REF_DIR ?? "C:/Users/ovurr/Downloads";
 const OUT_DIR =
@@ -470,6 +471,7 @@ async function main() {
       if (msg.type() === "error") errors.push(`console.error: ${msg.text()}`);
     });
 
+    await injectFullSuiteE2eMocks(page);
     await page.goto(TARGET_URL, { waitUntil: "networkidle" });
     await page.waitForTimeout(450);
 

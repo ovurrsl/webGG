@@ -1666,37 +1666,6 @@ interface PairingDeviceRow {
   readonly category: "mouse" | "keyboard" | "headset" | "speaker";
 }
 
-const CANONICAL_PAIRING_DEVICES: readonly PairingDeviceRow[] = [
-  {
-    id: "aerox3",
-    logicalId: "mouse-aerox3-gen2",
-    name: "Aerox 3 Wireless Gen 2",
-    transportLabel: "2.4GHz Alıcı",
-    category: "mouse",
-  },
-  {
-    id: "apex",
-    logicalId: "keyboard-apex-pro-gen3",
-    name: "Apex Pro TKL Wireless",
-    transportLabel: "USB-C",
-    category: "keyboard",
-  },
-  {
-    id: "nova",
-    logicalId: "headset-nova-pro",
-    name: "Arctis Nova Pro Wireless",
-    transportLabel: "OLED DAC",
-    category: "headset",
-  },
-  {
-    id: "arena9",
-    logicalId: "audio-arena-9",
-    name: "Arena 9",
-    transportLabel: "5.1 USB",
-    category: "speaker",
-  },
-];
-
 function readPairingPref(key: string, fallback: boolean): boolean {
   if (typeof window === "undefined") return fallback;
   try {
@@ -1761,42 +1730,39 @@ export function WebHidPairingView({
     "mouse-aerox5-wireless",
   ];
 
-  const detectedRows: readonly PairingDeviceRow[] =
-    devices.length > 0
-      ? [...devices]
-          .filter((d) => d.family !== "controller-dualsense" && d.family !== "mousemat-qck-prism")
-          .sort((a, b) => {
-            const ia = PAIRING_ORDER.indexOf(a.family ?? "");
-            const ib = PAIRING_ORDER.indexOf(b.family ?? "");
-            return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
-          })
-          .slice(0, 4)
-          .map((d) => {
-            const cat = resolveDeviceCategory(d.family, d.category);
-            const mappedCat: PairingDeviceRow["category"] =
-              cat === "keyboard"
-                ? "keyboard"
-                : cat === "headset"
-                  ? "headset"
-                  : cat === "speaker"
-                    ? "speaker"
-                    : "mouse";
-            return {
-              id: d.logicalId,
-              logicalId: d.logicalId,
-              name: d.displayName,
-              transportLabel:
-                d.family === "headset-nova-pro"
-                  ? "OLED DAC"
-                  : d.family === "audio-arena-9"
-                    ? "5.1 USB"
-                    : d.activeMode === "wired"
-                      ? "USB-C"
-                      : "2.4GHz Alıcı",
-              category: mappedCat,
-            };
-          })
-      : CANONICAL_PAIRING_DEVICES;
+  const detectedRows: readonly PairingDeviceRow[] = [...devices]
+    .filter((d) => d.family !== "controller-dualsense" && d.family !== "mousemat-qck-prism")
+    .sort((a, b) => {
+      const ia = PAIRING_ORDER.indexOf(a.family ?? "");
+      const ib = PAIRING_ORDER.indexOf(b.family ?? "");
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    })
+    .slice(0, 6)
+    .map((d) => {
+      const cat = resolveDeviceCategory(d.family, d.category);
+      const mappedCat: PairingDeviceRow["category"] =
+        cat === "keyboard"
+          ? "keyboard"
+          : cat === "headset"
+            ? "headset"
+            : cat === "speaker"
+              ? "speaker"
+              : "mouse";
+      return {
+        id: d.logicalId,
+        logicalId: d.logicalId,
+        name: d.displayName,
+        transportLabel:
+          d.family === "headset-nova-pro"
+            ? "OLED DAC"
+            : d.family === "audio-arena-9"
+              ? "5.1 USB"
+              : d.activeMode === "wired"
+                ? "USB-C"
+                : "2.4GHz Alıcı",
+        category: mappedCat,
+      };
+    });
 
   const filteredRows = detectedRows.filter((row) => {
     if (filter !== "all" && row.category !== filter) return false;
@@ -1879,6 +1845,13 @@ export function WebHidPairingView({
             </div>
 
             <div className="divide-y divide-white/[0.07]">
+              {filteredRows.length === 0 && (
+                <p className="py-4 text-xs text-muted leading-relaxed">
+                  {locale === "tr"
+                    ? "Henüz WebHID izni verilmiş veya bağlı cihaz yok. Aşağıdaki butondan tarayıcı eşleştirme iznini açın."
+                    : "No WebHID-authorized devices connected yet. Click the button below to grant browser HID access."}
+                </p>
+              )}
               {filteredRows.map((row) => (
                 <button
                   key={row.id}
@@ -2917,8 +2890,8 @@ export function BentoOverviewGrid({
 
                           <span className="shrink-0 inline-flex items-center rounded-full border border-white/15 bg-white/[0.05] px-2.5 py-0.5 text-[10px] font-semibold text-muted">
                             {locale === "tr"
-                              ? `${Math.min(Math.max(visibleGridDevices.length, 4), 4)} Cihaz Senkron`
-                              : `${Math.min(Math.max(visibleGridDevices.length, 4), 4)} Devices Synced`}
+                              ? `${visibleGridDevices.length} Cihaz Senkron`
+                              : `${visibleGridDevices.length} Devices Synced`}
                           </span>
                         </div>
 
@@ -3076,28 +3049,19 @@ export function BentoOverviewGrid({
             <BottomActionCapsule
               leftContent={
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    aria-label={
-                      aerox5Device
-                        ? `${aerox5Device.displayName} — ${translate(locale, "web.openFocus")}`
-                        : locale === "tr"
-                          ? "Çevrimdışı Kayıtlı: Aerox 5 Wireless"
-                          : "Saved Offline: Aerox 5 Wireless"
-                    }
-                    onClick={() => {
-                      if (aerox5Device) onOpenFocus(aerox5Device.logicalId);
-                      else if (onSelectNav) onSelectNav("pairing");
-                      else onConnectPrimary();
-                    }}
-                    className="h-8 px-3 rounded-full border border-white/12 bg-white/[0.05] hover:bg-white/[0.1] text-[11px] text-muted hover:text-foreground inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                  >
-                    <Mouse className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    <span>
-                      {locale === "tr" ? "Çevrimdışı Kayıtlı:" : "Saved Offline:"}{" "}
-                      <strong className="text-foreground">Aerox 5 Wireless</strong>
-                    </span>
-                  </button>
+                  {keepAerox5InBottomCapsule && aerox5Device && (
+                    <button
+                      type="button"
+                      aria-label={`${aerox5Device.displayName} — ${translate(locale, "web.openFocus")}`}
+                      onClick={() => onOpenFocus(aerox5Device.logicalId)}
+                      className="h-8 px-3 rounded-full border border-white/12 bg-white/[0.05] hover:bg-white/[0.1] text-[11px] text-muted hover:text-foreground inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <Mouse className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>
+                        <strong className="text-foreground">{aerox5Device.displayName}</strong>
+                      </span>
+                    </button>
+                  )}
 
                   <span className="text-[11px] text-muted">
                     {locale === "tr" ? "Otomatik WebHID:" : "Auto WebHID:"}{" "}

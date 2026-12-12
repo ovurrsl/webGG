@@ -12,17 +12,22 @@ import {
 import {
   DEFAULT_CLEARCAST_MODEL_URL,
   DEFAULT_ONNX_WASM_PATH,
+  probeWebNnNpu,
   runClearCastDenoiserFrame,
   WebAudioSonarEngine,
+  type WebNnNpuProbeResult,
 } from "@webgg/media-ai";
 import {
+  AudioWaveform,
   ChevronDown,
+  Cpu,
   Gamepad2,
   Lock,
   MessageSquare,
   Mic,
   Play,
   Plus,
+  Radio,
   Search,
   ShieldCheck,
   SlidersVertical,
@@ -32,7 +37,6 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BottomActionCapsule,
-  DeviceProductImage,
   HeroSlider,
   HeroSwitch,
   LiquidGlassPopoverMenu,
@@ -262,7 +266,12 @@ export function SonarStudioView({
   // Chat & Mic ClearCast / Gate / Compressor state (2.3 & 2.4)
   const [activeChatFav, setActiveChatFav] = useState<string>("Clarity");
   const [activeMicFav, setActiveMicFav] = useState<string>("Broadcast");
-  const [clearCastEnabled, setClearCastEnabled] = useState(true);
+  const [npuProbe, setNpuProbe] = useState<WebNnNpuProbeResult>({
+    available: false,
+    reason: "no_webnn_api",
+    detail: "",
+  });
+  const [clearCastEnabled, setClearCastEnabled] = useState(false);
   const [clearCastStrength, setClearCastStrength] = useState(72);
   const [chatNrBg, setChatNrBg] = useState(35);
   const [chatNrImpact, setChatNrImpact] = useState(25);
@@ -274,6 +283,7 @@ export function SonarStudioView({
 
   // WebAudio DSP & setSinkId & 5s A/B Mic bench
   const [dspRunning, setDspRunning] = useState(false);
+  const [systemCaptureLabel, setSystemCaptureLabel] = useState<string | null>(null);
   const [dspMessage, setDspMessage] = useState<string | null>(null);
   const dspEngineRef = useRef<WebAudioSonarEngine | null>(null);
 
@@ -283,7 +293,7 @@ export function SonarStudioView({
   const [selectedSinkId, setSelectedSinkId] = useState<string>("default");
   const [sinkIdSupported, setSinkIdSupported] = useState(false);
 
-  const [abMode, setAbMode] = useState<"raw" | "clearcast">("clearcast");
+  const [abMode, setAbMode] = useState<"raw" | "clearcast">("raw");
   const [abRecording, setAbRecording] = useState(false);
   const [abUrl, setAbUrl] = useState<string | null>(null);
   const [abRecordedMode, setAbRecordedMode] = useState<"raw" | "clearcast" | null>(null);
@@ -295,9 +305,36 @@ export function SonarStudioView({
   );
   const [clearCastStatusText, setClearCastStatusText] = useState<string>(
     locale === "tr"
-      ? `Yerel ONNX WASM hazır (${DEFAULT_ONNX_WASM_PATH})`
-      : `Local ONNX WASM staged (${DEFAULT_ONNX_WASM_PATH})`,
+      ? "WebNN Donanım NPU çekirdeği kontrol ediliyor..."
+      : "Probing WebNN hardware NPU core...",
   );
+
+  useEffect(() => {
+    let active = true;
+    void probeWebNnNpu().then((probe) => {
+      if (!active) return;
+      setNpuProbe(probe);
+      if (probe.available) {
+        setClearCastEnabled(true);
+        setClearCastStatusText(
+          locale === "tr"
+            ? `WebNN Donanım NPU hazır (${DEFAULT_CLEARCAST_MODEL_URL})`
+            : `WebNN Hardware NPU ready (${DEFAULT_CLEARCAST_MODEL_URL})`,
+        );
+      } else {
+        setClearCastEnabled(false);
+        setAbMode("raw");
+        setClearCastStatusText(
+          locale === "tr"
+            ? "Donanım NPU çekirdeği bulunamadı (WebNN deviceType: 'npu'). ClearCast AI yalnızca NPU destekli sistemlerde çalışır."
+            : "Hardware NPU core not detected (WebNN deviceType: 'npu'). ClearCast AI is strictly NPU-only.",
+        );
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [locale]);
 
   useEffect(() => {
     let active = true;
@@ -459,6 +496,7 @@ export function SonarStudioView({
     if (dspRunning && dspEngineRef.current) {
       await dspEngineRef.current.stop();
       setDspRunning(false);
+      setSystemCaptureLabel(null);
       setDspMessage(locale === "tr" ? "WebAudio DSP durduruldu." : "WebAudio DSP stopped.");
       return;
     }
@@ -471,6 +509,7 @@ export function SonarStudioView({
         buildWebAudioConfig(bands10Db, selectedPreset, spatialPan, spatialDelayMs, selectedSinkId),
       );
       setDspRunning(true);
+      setSystemCaptureLabel(null);
       setDspMessage(
         locale === "tr" ? "WebAudio Sonar DSP grafiği aktif." : "WebAudio Sonar DSP graph active.",
       );
@@ -480,6 +519,45 @@ export function SonarStudioView({
         locale === "tr"
           ? `WebAudio önizleme bu ortamda başlatılamadı: ${err instanceof Error ? err.message : String(err)}`
           : `WebAudio preview unavailable in this environment: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  };
+
+  const handleToggleSystemAudioCapture = async () => {
+    if (systemCaptureLabel && dspEngineRef.current) {
+      await dspEngineRef.current.stop();
+      setDspRunning(false);
+      setSystemCaptureLabel(null);
+      setDspMessage(
+        locale === "tr" ? "Sistem / sekme ses yakalama durduruldu." : "System/tab audio stopped.",
+      );
+      return;
+    }
+
+    try {
+      const engine = dspEngineRef.current ?? new WebAudioSonarEngine();
+      dspEngineRef.current = engine;
+      const { label: sourceLabel } = await engine.startSystemAudioCapture(
+        buildWebAudioConfig(bands10Db, selectedPreset, spatialPan, spatialDelayMs, selectedSinkId),
+        () => {
+          setDspRunning(false);
+          setSystemCaptureLabel(null);
+        },
+      );
+      setDspRunning(true);
+      setSystemCaptureLabel(sourceLabel);
+      setDspMessage(
+        locale === "tr"
+          ? `Tarayıcı ses akışı yakalandı: ${sourceLabel}`
+          : `Captured browser/system audio stream: ${sourceLabel}`,
+      );
+    } catch (err: unknown) {
+      setDspRunning(false);
+      setSystemCaptureLabel(null);
+      setDspMessage(
+        locale === "tr"
+          ? `Sistem / sekme sesi yakalanamadı: ${err instanceof Error ? err.message : String(err)}`
+          : `System/tab audio capture failed: ${err instanceof Error ? err.message : String(err)}`,
       );
     }
   };
@@ -518,20 +596,23 @@ export function SonarStudioView({
       const engine = dspEngineRef.current ?? new WebAudioSonarEngine();
       dspEngineRef.current = engine;
       const clipBlob = await engine.recordAbMicClip(5000);
-      if (abMode === "clearcast") {
+      if (abMode === "clearcast" && npuProbe.available) {
         try {
           const spectrum = engine.isRunning() ? engine.getSpectrum64() : new Float32Array(64);
           const res = await runClearCastDenoiserFrame(spectrum, {
             wasmPath: DEFAULT_ONNX_WASM_PATH,
             modelUrlOrBuffer: DEFAULT_CLEARCAST_MODEL_URL,
+            requireNpu: true,
           });
           setClearCastState("ready");
-          const activeLabel = locale === "tr" ? "ClearCast ONNX Aktif" : "ClearCast ONNX Active";
+          const activeLabel = locale === "tr" ? "ClearCast NPU Aktif" : "ClearCast NPU Active";
           setClearCastStatusText(
-            `${activeLabel} (${res.backend}) · ${DEFAULT_ONNX_WASM_PATH} · VAD ${(res.vadProbability * 100).toFixed(0)}%`,
+            `${activeLabel} (${res.backend}) · VAD ${(res.vadProbability * 100).toFixed(0)}%`,
           );
-        } catch {
-          // Keep A/B recording preview usable even if ONNX model binary is unavailable
+        } catch (err: unknown) {
+          setClearCastState("fallback");
+          const msg = err instanceof Error ? err.message : String(err);
+          setClearCastStatusText(msg);
         }
       }
       if (typeof URL.createObjectURL === "function") {
@@ -550,6 +631,15 @@ export function SonarStudioView({
   };
 
   const handleRunClearCastTest = async () => {
+    if (!npuProbe.available) {
+      setClearCastState("fallback");
+      setClearCastStatusText(
+        locale === "tr"
+          ? "Donanım NPU çekirdeği bulunamadı (WebNN deviceType: 'npu'). CPU üzerinde çalıştırılmıyor."
+          : "Hardware NPU core not detected (WebNN deviceType: 'npu'). CPU fallback is disabled.",
+      );
+      return;
+    }
     setClearCastState("running");
     try {
       const spectrum = dspEngineRef.current?.isRunning()
@@ -558,19 +648,20 @@ export function SonarStudioView({
       const res = await runClearCastDenoiserFrame(spectrum, {
         wasmPath: DEFAULT_ONNX_WASM_PATH,
         modelUrlOrBuffer: DEFAULT_CLEARCAST_MODEL_URL,
+        requireNpu: true,
       });
       setClearCastState("ready");
-      const activeLabel = locale === "tr" ? "ClearCast ONNX Aktif" : "ClearCast ONNX Active";
+      const activeLabel = locale === "tr" ? "ClearCast NPU Aktif" : "ClearCast NPU Active";
       setClearCastStatusText(
-        `${activeLabel} (${res.backend}) · ${DEFAULT_ONNX_WASM_PATH} · VAD ${(res.vadProbability * 100).toFixed(0)}%`,
+        `${activeLabel} (${res.backend}) · VAD ${(res.vadProbability * 100).toFixed(0)}%`,
       );
     } catch (err: unknown) {
       setClearCastState("fallback");
       const msg = err instanceof Error ? err.message : String(err);
       setClearCastStatusText(
         locale === "tr"
-          ? `Same-Origin WASM (${DEFAULT_ONNX_WASM_PATH}) yapılandırıldı · Model bekleniyor (${DEFAULT_CLEARCAST_MODEL_URL}): ${msg}`
-          : `Same-Origin WASM (${DEFAULT_ONNX_WASM_PATH}) configured · Model pending (${DEFAULT_CLEARCAST_MODEL_URL}): ${msg}`,
+          ? `ClearCast NPU oturumu başlatılamadı: ${msg}`
+          : `ClearCast NPU session unavailable: ${msg}`,
       );
     }
   };
@@ -657,6 +748,151 @@ export function SonarStudioView({
     const match = catalog.find((p) => p.name.toLowerCase().includes(fav.toLowerCase()));
     if (match) handleSelectPreset(match);
   };
+
+  const activeOutputLabel =
+    outputDevices.find((d) => d.deviceId === selectedSinkId)?.label ??
+    (locale === "tr" ? "Sistem Varsayılan Ses Çıkışı" : "System Default Audio Output");
+
+  const virtualAudioBusCenterStage = (
+    <div
+      data-testid="sonar-virtual-audio-bus"
+      className="relative flex items-center justify-center w-full h-full px-3 pointer-events-none"
+    >
+      <div className="pointer-events-auto relative w-full max-w-[390px] rounded-[28px] border border-white/[0.14] bg-[#10141F]/80 backdrop-blur-2xl p-4 sm:p-5 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.16)] space-y-3.5">
+        <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/[0.08]">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] text-foreground">
+              <AudioWaveform className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-[0.09em] text-muted">
+                {locale === "tr" ? "TARAYICI SANAL SES KARTI" : "BROWSER VIRTUAL AUDIO BUS"}
+              </p>
+              <p className="text-xs font-semibold text-foreground truncate">
+                {locale === "tr" ? "Sonar WebAudio DSP Motoru" : "Sonar WebAudio DSP Engine"}
+              </p>
+            </div>
+          </div>
+          <StatusPill tone={dspRunning ? "ok" : "neutral"}>
+            {dspRunning
+              ? locale === "tr"
+                ? "Canlı Akış"
+                : "Live Stream"
+              : locale === "tr"
+                ? "Hazır"
+                : "Standby"}
+          </StatusPill>
+        </div>
+
+        {/* 4-Channel Real-Time Bus Level Visualizer */}
+        <div className="grid grid-cols-4 gap-2 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-3">
+          {[
+            {
+              id: "master",
+              label: locale === "tr" ? "Ana" : "Main",
+              val: masterVol,
+              hex: "#6C63FF",
+            },
+            { id: "game", label: locale === "tr" ? "Oyun" : "Game", val: gameVol, hex: "#10B981" },
+            {
+              id: "chat",
+              label: locale === "tr" ? "Sohbet" : "Chat",
+              val: chatVol,
+              hex: "#22D3EE",
+            },
+            { id: "mic", label: locale === "tr" ? "Mik" : "Mic", val: micVol, hex: "#F59E0B" },
+          ].map((bus) => (
+            <div key={bus.id} className="flex flex-col items-center gap-1.5">
+              <div className="flex h-16 w-full items-end justify-center gap-1 rounded-lg bg-black/35 px-1.5 py-1.5 border border-white/[0.05]">
+                {[
+                  { barKey: "low", scale: 0.65 },
+                  { barKey: "peak", scale: 1 },
+                  { barKey: "mid", scale: 0.8 },
+                ].map(({ barKey, scale }) => {
+                  const pct = Math.max(10, Math.min(100, Math.round(bus.val * scale)));
+                  return (
+                    <span
+                      key={`${bus.id}-${barKey}`}
+                      className="w-1.5 rounded-full transition-[height] duration-200"
+                      style={{
+                        height: `${pct}%`,
+                        backgroundColor: bus.hex,
+                        opacity: dspRunning ? 0.95 : 0.65,
+                      }}
+                    />
+                  );
+                })}
+              </div>
+              <span className="text-[10px] font-semibold text-foreground/90">{bus.label}</span>
+              <span className="text-[9px] font-mono tabular-nums text-muted">%{bus.val}</span>
+            </div>
+          ))}
+        </div>
+
+        {/* Pure-Browser Routing Topology: Input -> DSP -> Output + Hardware DAC */}
+        <div className="space-y-1.5 text-[11px]">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-white/[0.025] px-2.5 py-1.5">
+            <span className="inline-flex items-center gap-1.5 text-muted shrink-0">
+              <Radio className="h-3 w-3 text-[#22D3EE]" aria-hidden="true" />
+              {locale === "tr" ? "Kaynak" : "Input"}
+            </span>
+            <span className="truncate font-medium text-foreground">
+              {systemCaptureLabel ??
+                (locale === "tr"
+                  ? "Sekme / Sistem Sesi veya Mikrofon"
+                  : "Tab / System Audio or Mic")}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-white/[0.025] px-2.5 py-1.5">
+            <span className="inline-flex items-center gap-1.5 text-muted shrink-0">
+              <Volume2 className="h-3 w-3 text-[#10B981]" aria-hidden="true" />
+              {locale === "tr" ? "Çıkış" : "Output"}
+            </span>
+            <span className="truncate font-medium text-foreground">
+              {targetDevice
+                ? `${activeOutputLabel} · ${targetDevice.displayName}`
+                : activeOutputLabel}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-white/[0.025] px-2.5 py-1.5">
+            <span className="inline-flex items-center gap-1.5 text-muted shrink-0">
+              <Cpu className="h-3 w-3 text-foreground/80" aria-hidden="true" />
+              ClearCast AI
+            </span>
+            <span
+              className={`truncate font-semibold ${npuProbe.available ? "text-emerald-300" : "text-amber-300"}`}
+            >
+              {npuProbe.available
+                ? locale === "tr"
+                  ? "WebNN NPU Hazır"
+                  : "WebNN NPU Ready"
+                : locale === "tr"
+                  ? "NPU Gerekli (Kapalı)"
+                  : "NPU Required (Off)"}
+            </span>
+          </div>
+        </div>
+
+        <Button
+          size="sm"
+          variant="secondary"
+          className={`w-full h-8 text-[11px] justify-center ${systemCaptureLabel ? "border-white/25! bg-white/15! text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]" : ""}`}
+          onPress={() => void handleToggleSystemAudioCapture()}
+        >
+          <Radio className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>
+            {systemCaptureLabel
+              ? locale === "tr"
+                ? "Sistem / Sekme Ses Yakalamayı Durdur"
+                : "Stop System / Tab Audio Capture"
+              : locale === "tr"
+                ? "Sistem / Sekme Sesi Yakala (WebAudio)"
+                : "Capture System / Tab Audio (WebAudio)"}
+          </span>
+        </Button>
+      </div>
+    </div>
+  );
 
   return (
     <section aria-label={translate(locale, "sonar.title")} className="space-y-2.5 pb-4">
@@ -785,17 +1021,7 @@ export function SonarStudioView({
           <SpatialHardwareStage
             ambientRgb="148, 163, 184"
             leaders={<SpatialLeaderOverlay variant="headset" />}
-            centerStage={
-              <div className="relative flex items-center justify-center w-full h-full pointer-events-none">
-                <DeviceProductImage
-                  family="headset-nova-pro"
-                  category="headset"
-                  displayName="Arctis Nova Pro Wireless"
-                  sizeClass="h-[340px] w-[340px] sm:h-[460px] sm:w-[460px] lg:h-[520px] lg:w-[520px] scale-105"
-                  variant="floating"
-                />
-              </div>
-            }
+            centerStage={virtualAudioBusCenterStage}
             leftColumn={
               <div className="card p-3.5 space-y-3">
                 <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.08]">
@@ -911,9 +1137,29 @@ export function SonarStudioView({
                     <h3 className="text-[11px] font-bold tracking-[0.06em] text-foreground">
                       {locale === "tr" ? "MİKROFON KANALI" : "MICROPHONE CHANNEL"}
                     </h3>
-                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" aria-hidden="true" />
-                      ClearCast AI • {locale === "tr" ? "Aktif" : "Active"}
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        npuProbe.available && clearCastEnabled
+                          ? "border border-emerald-400/30 bg-emerald-500/10 text-emerald-300"
+                          : "border border-amber-400/30 bg-amber-500/10 text-amber-300"
+                      }`}
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${npuProbe.available && clearCastEnabled ? "bg-[#10B981]" : "bg-[#F59E0B]"}`}
+                        aria-hidden="true"
+                      />
+                      ClearCast AI •{" "}
+                      {npuProbe.available
+                        ? clearCastEnabled
+                          ? locale === "tr"
+                            ? "NPU Aktif"
+                            : "NPU Active"
+                          : locale === "tr"
+                            ? "Hazır"
+                            : "Ready"
+                        : locale === "tr"
+                          ? "NPU Gerekli"
+                          : "NPU Required"}
                     </span>
                   </div>
 
@@ -948,7 +1194,11 @@ export function SonarStudioView({
                         <span className="font-mono font-bold tabular-nums">%{micVol}</span>
                       </div>
                       <p className="text-[11px] text-muted truncate">
-                        Arctis Nova Pro ClearCast Boom
+                        {targetDevice
+                          ? `${targetDevice.displayName} / WebAudio`
+                          : locale === "tr"
+                            ? "Tarayıcı Mikrofon Girişi (WebAudio)"
+                            : "Browser Microphone Input (WebAudio)"}
                       </p>
                       <div className="flex flex-wrap gap-1.5">
                         <Button
@@ -1145,39 +1395,7 @@ export function SonarStudioView({
           <SpatialHardwareStage
             ambientRgb="148, 163, 184"
             leaders={<SpatialLeaderOverlay variant="headset" />}
-            centerStage={
-              <div className="relative flex items-center justify-center w-full h-full pointer-events-none">
-                <svg
-                  viewBox="0 0 400 400"
-                  className="absolute h-[360px] w-[360px] opacity-65"
-                  aria-hidden="true"
-                >
-                  <circle
-                    cx="200"
-                    cy="200"
-                    r="110"
-                    fill="none"
-                    stroke="rgba(34, 211, 238, 0.22)"
-                    strokeWidth="1"
-                  />
-                  <circle
-                    cx="200"
-                    cy="200"
-                    r="150"
-                    fill="none"
-                    stroke="rgba(108, 99, 255, 0.16)"
-                    strokeWidth="1"
-                  />
-                </svg>
-                <DeviceProductImage
-                  family="headset-nova-pro"
-                  category="headset"
-                  displayName="Arctis Nova Pro Wireless"
-                  sizeClass="h-[340px] w-[340px] sm:h-[460px] sm:w-[460px] lg:h-[520px] lg:w-[520px] scale-105"
-                  variant="floating"
-                />
-              </div>
-            }
+            centerStage={virtualAudioBusCenterStage}
             leftColumn={
               <div className="card p-2.5 space-y-1.5">
                 <div className="flex items-center justify-between pb-1 border-b border-white/[0.08]">
@@ -1706,17 +1924,7 @@ export function SonarStudioView({
           <SpatialHardwareStage
             ambientRgb="148, 163, 184"
             leaders={<SpatialLeaderOverlay variant="headset" />}
-            centerStage={
-              <div className="relative flex items-center justify-center w-full h-full pointer-events-none">
-                <DeviceProductImage
-                  family="headset-nova-pro"
-                  category="headset"
-                  displayName="Arctis Nova Pro Wireless"
-                  sizeClass="h-[340px] w-[340px] sm:h-[460px] sm:w-[460px] lg:h-[520px] lg:w-[520px] scale-105"
-                  variant="floating"
-                />
-              </div>
-            }
+            centerStage={virtualAudioBusCenterStage}
             leftColumn={
               <div className="card p-3.5 space-y-3">
                 <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.08]">
@@ -1796,11 +2004,15 @@ export function SonarStudioView({
                     <HeroSwitch
                       label=""
                       ariaLabel="ClearCast AI"
-                      checked={clearCastEnabled}
+                      checked={npuProbe.available && clearCastEnabled}
+                      isDisabled={!npuProbe.available}
                       onChange={setClearCastEnabled}
                     />
                   </div>
-                  <ClearCastWaveformSvg intensityPct={clearCastStrength} dualTone={true} />
+                  <ClearCastWaveformSvg
+                    intensityPct={npuProbe.available && clearCastEnabled ? clearCastStrength : 0}
+                    dualTone={true}
+                  />
                   <HeroSlider
                     label={locale === "tr" ? "Min. ↔ Maks." : "Min. ↔ Max."}
                     min={0}
@@ -1808,9 +2020,19 @@ export function SonarStudioView({
                     step={1}
                     value={clearCastStrength}
                     displayValue={`%${clearCastStrength}`}
-                    isDisabled={!clearCastEnabled}
+                    isDisabled={!npuProbe.available || !clearCastEnabled}
                     onChange={setClearCastStrength}
                   />
+                  {!npuProbe.available && (
+                    <div className="flex items-center gap-2 rounded-lg border border-[#F59E0B]/30 bg-[#F59E0B]/10 px-2.5 py-1.5 text-[10px] text-[#F59E0B]">
+                      <Cpu className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>
+                        {locale === "tr"
+                          ? "Yalnızca WebNN Donanım NPU bulunan sistemlerde çalışır (CPU kullanılmaz)."
+                          : "Requires WebNN Hardware NPU (CPU fallback disabled)."}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="card p-3.5 space-y-2.5">
@@ -1989,10 +2211,16 @@ export function SonarStudioView({
                   variant="secondary"
                   className="h-7 px-2 text-[11px]"
                   onPress={() => void handleRunClearCastTest()}
-                  isDisabled={clearCastState === "running"}
+                  isDisabled={!npuProbe.available || clearCastState === "running"}
                 >
                   <ShieldCheck className="h-3.5 w-3.5 text-[#22D3EE]" aria-hidden="true" />
-                  <span>{translate(locale, "sonar.clearCastEnable")}</span>
+                  <span>
+                    {npuProbe.available
+                      ? translate(locale, "sonar.clearCastEnable")
+                      : locale === "tr"
+                        ? "ClearCast AI (NPU Gerekli)"
+                        : "ClearCast AI (NPU Required)"}
+                  </span>
                 </Button>
               </div>
             }
@@ -2001,57 +2229,7 @@ export function SonarStudioView({
           <SpatialHardwareStage
             ambientRgb="148, 163, 184"
             leaders={<SpatialLeaderOverlay variant="headset" />}
-            centerStage={
-              <div className="relative flex items-center justify-center w-full h-full pointer-events-none">
-                {/* Glowing cyan concentric acoustic isolation rings around boom mic tip */}
-                <svg
-                  viewBox="0 0 240 240"
-                  className="absolute left-[18%] bottom-[16%] h-44 w-44 opacity-85"
-                  aria-hidden="true"
-                >
-                  <circle
-                    cx="120"
-                    cy="120"
-                    r="28"
-                    fill="rgba(34, 211, 238, 0.14)"
-                    stroke="#22D3EE"
-                    strokeWidth="1.2"
-                  />
-                  <circle
-                    cx="120"
-                    cy="120"
-                    r="52"
-                    fill="none"
-                    stroke="rgba(34, 211, 238, 0.45)"
-                    strokeWidth="1.2"
-                  />
-                  <circle
-                    cx="120"
-                    cy="120"
-                    r="78"
-                    fill="none"
-                    stroke="rgba(34, 211, 238, 0.25)"
-                    strokeWidth="1"
-                  />
-                  <circle
-                    cx="120"
-                    cy="120"
-                    r="104"
-                    fill="none"
-                    stroke="rgba(34, 211, 238, 0.12)"
-                    strokeWidth="1"
-                  />
-                </svg>
-
-                <DeviceProductImage
-                  family="headset-nova-pro"
-                  category="headset"
-                  displayName="Arctis Nova Pro Wireless"
-                  sizeClass="h-[340px] w-[340px] sm:h-[460px] sm:w-[460px] lg:h-[520px] lg:w-[520px] scale-105"
-                  variant="floating"
-                />
-              </div>
-            }
+            centerStage={virtualAudioBusCenterStage}
             leftColumn={
               <div className="card p-3.5 space-y-3">
                 <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.08]">
@@ -2147,12 +2325,15 @@ export function SonarStudioView({
                     <HeroSwitch
                       label=""
                       ariaLabel="ClearCast AI"
-                      checked={clearCastEnabled}
+                      checked={npuProbe.available && clearCastEnabled}
+                      isDisabled={!npuProbe.available}
                       onChange={setClearCastEnabled}
                     />
                   </div>
 
-                  <ClearCastWaveformSvg intensityPct={clearCastStrength} />
+                  <ClearCastWaveformSvg
+                    intensityPct={npuProbe.available && clearCastEnabled ? clearCastStrength : 0}
+                  />
 
                   <div className="flex items-center justify-between text-[10px] text-muted">
                     <span>Min.</span>
@@ -2165,16 +2346,24 @@ export function SonarStudioView({
                     step={1}
                     value={clearCastStrength}
                     displayValue={`%${clearCastStrength}`}
-                    isDisabled={!clearCastEnabled}
+                    isDisabled={!npuProbe.available || !clearCastEnabled}
                     onChange={setClearCastStrength}
                   />
 
                   <div className="flex items-center gap-2 rounded-lg border border-[#F59E0B]/30 bg-[#F59E0B]/10 px-2.5 py-1.5 text-[10px] text-[#F59E0B]">
-                    <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    {npuProbe.available ? (
+                      <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <Cpu className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    )}
                     <span>
-                      {locale === "tr"
-                        ? "Manuel Gürültü Azaltma AI etkinken devre dışı"
-                        : "Manual Noise Reduction disabled while AI is active"}
+                      {npuProbe.available
+                        ? locale === "tr"
+                          ? "Manuel Gürültü Azaltma AI etkinken devre dışı"
+                          : "Manual Noise Reduction disabled while AI is active"
+                        : locale === "tr"
+                          ? "NPU çekirdeği bulunamadı — ClearCast AI CPU yükü oluşturmamak için kapalı."
+                          : "Hardware NPU not found — ClearCast AI disabled to avoid CPU load."}
                     </span>
                   </div>
 
@@ -2185,19 +2374,20 @@ export function SonarStudioView({
                   >
                     <Button
                       size="sm"
-                      variant={abMode === "raw" ? "primary" : "secondary"}
-                      className="h-6 px-2 text-[10px]"
+                      variant="secondary"
+                      className={`h-6 px-2 text-[10px] ${abMode === "raw" ? "border-white/25! bg-white/15! text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]" : ""}`}
                       onPress={() => setAbMode("raw")}
                     >
                       {locale === "tr" ? "A: Ham Mikrofon" : "A: Raw Mic"}
                     </Button>
                     <Button
                       size="sm"
-                      variant={abMode === "clearcast" ? "primary" : "secondary"}
-                      className="h-6 px-2 text-[10px]"
+                      variant="secondary"
+                      isDisabled={!npuProbe.available}
+                      className={`h-6 px-2 text-[10px] ${abMode === "clearcast" && npuProbe.available ? "border-white/25! bg-white/15! text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]" : ""}`}
                       onPress={() => setAbMode("clearcast")}
                     >
-                      {locale === "tr" ? "B: AI Gürültü Engelleme" : "B: AI Denoised"}
+                      {locale === "tr" ? "B: AI Gürültü Engelleme (NPU)" : "B: AI Denoised (NPU)"}
                     </Button>
                   </fieldset>
 
