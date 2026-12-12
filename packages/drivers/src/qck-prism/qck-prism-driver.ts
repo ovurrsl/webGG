@@ -77,19 +77,21 @@ export class QckPrismDriver implements MousematDriverCapabilities {
     featurePayload[0x19] = 0x01;
     featurePayload[0x1b] = 0x01;
 
-    await this.ctx.gate.sendNoReply({
-      reportType: "feature",
-      payload: featurePayload,
-      settleDelayMs: 12,
-    });
+    await this.ctx.gate.runExclusive(async (session) => {
+      await session.sendNoReply({
+        reportType: "feature",
+        payload: featurePayload,
+        settleDelayMs: 12,
+      });
 
-    const outputPayload = new Uint8Array(64);
-    outputPayload[0x00] = 0x0d;
+      const outputPayload = new Uint8Array(64);
+      outputPayload[0x00] = 0x0d;
 
-    await this.ctx.gate.sendNoReply({
-      reportType: "output",
-      payload: outputPayload,
-      settleDelayMs: 8,
+      await session.sendNoReply({
+        reportType: "output",
+        payload: outputPayload,
+        settleDelayMs: 8,
+      });
     });
 
     const existing = await this.ctx.localStore.getDeviceShadow(this.ctx.logicalId);
