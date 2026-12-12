@@ -215,48 +215,66 @@ export function UnsupportedBrowserView({
   readonly onLocaleChange: (next: Locale) => void;
 }) {
   return (
-    <main className="min-h-dvh flex items-center justify-center p-6">
-      <Card className="max-w-xl w-full p-2">
-        <GlassBandHeader
-          tone="mag"
-          title="WebHID Required"
-          actions={
-            <div className="flex gap-1">
-              <Button
-                size="sm"
-                variant={locale === "tr" ? "primary" : "secondary"}
-                onPress={() => onLocaleChange("tr")}
-              >
-                TR
-              </Button>
-              <Button
-                size="sm"
-                variant={locale === "en" ? "primary" : "secondary"}
-                onPress={() => onLocaleChange("en")}
-              >
-                EN
-              </Button>
+    <main className="min-h-dvh flex flex-col items-center justify-center p-5 sm:p-8 gap-5">
+      <header className="w-full max-w-xl flex items-center justify-between gap-3">
+        <div className="webgg-glass-pill h-11 px-4 inline-flex items-center gap-2.5">
+          <span className="text-sm font-extrabold tracking-tight text-foreground">webGG</span>
+          <span className="h-3.5 w-px bg-white/15" aria-hidden="true" />
+          <span className="text-[11px] font-medium text-muted">WebHID</span>
+        </div>
+        <div className="webgg-glass-pill h-11 px-1.5 inline-flex items-center gap-1">
+          <Button
+            size="sm"
+            variant="secondary"
+            className={`h-8 px-3 rounded-full! text-xs ${locale === "tr" ? "border-white/25! bg-white/15! text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]" : "border-transparent! bg-transparent! text-muted"}`}
+            onPress={() => onLocaleChange("tr")}
+          >
+            TR
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            className={`h-8 px-3 rounded-full! text-xs ${locale === "en" ? "border-white/25! bg-white/15! text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]" : "border-transparent! bg-transparent! text-muted"}`}
+            onPress={() => onLocaleChange("en")}
+          >
+            EN
+          </Button>
+        </div>
+      </header>
+
+      <section className="card max-w-xl w-full rounded-[28px]! p-6 sm:p-7 space-y-5">
+        <div className="flex items-center justify-between gap-3 pb-4 border-b border-white/[0.08]">
+          <div className="flex items-center gap-2.5">
+            <span className="h-9 w-9 rounded-full border border-white/15 bg-white/[0.06] flex items-center justify-center text-foreground">
+              <Usb className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.09em] text-muted">
+                WebHID Required
+              </p>
+              <h1 className="text-lg sm:text-xl font-bold tracking-tight text-foreground">
+                {translate(locale, "unsupported.title")}
+              </h1>
             </div>
-          }
-        />
-        <Card.Header className="flex flex-row items-center justify-between gap-2 pt-3">
+          </div>
           <Chip color="danger" variant="soft" size="sm">
             <Chip.Label>Chromium WebHID</Chip.Label>
           </Chip>
-        </Card.Header>
-        <Card.Content className="space-y-4">
-          <h1 className="text-xl font-bold">{translate(locale, "unsupported.title")}</h1>
-          <Alert status="danger">
-            <Alert.Indicator />
-            <Alert.Content>
-              <Alert.Description className="text-sm leading-relaxed">
-                {translate(locale, "unsupported.body")}
-              </Alert.Description>
-            </Alert.Content>
-          </Alert>
-          <p className="text-xs text-muted">{translate(locale, "unsupported.note")}</p>
-        </Card.Content>
-      </Card>
+        </div>
+
+        <Alert status="danger">
+          <Alert.Indicator />
+          <Alert.Content>
+            <Alert.Description className="text-sm leading-relaxed">
+              {translate(locale, "unsupported.body")}
+            </Alert.Description>
+          </Alert.Content>
+        </Alert>
+
+        <p className="text-xs text-muted leading-relaxed pt-1">
+          {translate(locale, "unsupported.note")}
+        </p>
+      </section>
     </main>
   );
 }
@@ -355,26 +373,31 @@ export function OnboardingHero({
   readonly onConnectNovaSync?: (() => void) | undefined;
 }) {
   return (
-    <main className="max-w-[1440px] mx-auto px-5 sm:px-10 py-6 sm:py-8 space-y-6">
-      <header className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-border">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="text-2xl font-extrabold tracking-tight leading-none">webGG</div>
-          <span className="text-xs text-muted hidden sm:inline">
+    <main className="max-w-[1440px] mx-auto px-4 sm:px-8 py-4 sm:py-6 space-y-6">
+      {/* WWDC25 Liquid Glass v3.0 Floating Top Toolbar */}
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="webgg-glass-pill h-11 px-4 inline-flex items-center gap-3">
+          <span className="text-base font-extrabold tracking-tight leading-none text-foreground">
+            webGG
+          </span>
+          <span className="h-3.5 w-px bg-white/15 hidden sm:inline-block" aria-hidden="true" />
+          <span className="text-xs font-medium text-muted hidden sm:inline">
             {translate(locale, "web.brandTitle")}
           </span>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Chip size="sm" variant="soft" color="default">
-            <Chip.Label>{locale === "tr" ? "Masaüstü · Chrome" : "Desktop · Chrome"}</Chip.Label>
-          </Chip>
-          <Chip size="sm" variant="soft" color="accent">
-            <Chip.Label>SteelSeries</Chip.Label>
-          </Chip>
-          <Chip size="sm" variant="soft" color="default">
-            <Chip.Label>
-              {locale === "tr" ? "Sony · DualSense WebHID" : "Sony · DualSense WebHID"}
-            </Chip.Label>
-          </Chip>
+
+        <div className="webgg-glass-pill h-11 px-3.5 hidden md:inline-flex items-center gap-2 text-[11px] font-medium text-muted">
+          <span className="h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" />
+          <span className="text-foreground/90">
+            {locale === "tr" ? "Masaüstü · Chrome" : "Desktop · Chrome"}
+          </span>
+          <span className="text-white/20">·</span>
+          <span>SteelSeries</span>
+          <span className="text-white/20">·</span>
+          <span>{locale === "tr" ? "Sony · DualSense WebHID" : "Sony · DualSense WebHID"}</span>
+        </div>
+
+        <div className="webgg-glass-pill h-11 px-2 inline-flex items-center gap-1.5">
           <ThemeAndLocaleToolbar
             locale={locale}
             theme={theme}
@@ -397,102 +420,116 @@ export function OnboardingHero({
         />
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center pt-1">
         <div className="lg:col-span-6 space-y-5">
-          <div className="space-y-3">
-            <h1 className="text-3xl sm:text-5xl font-bold webgg-headline-display max-w-xl">
+          <div className="space-y-2.5">
+            <h1 className="text-3xl sm:text-[42px] sm:leading-[1.08] font-bold tracking-tight webgg-headline-display max-w-xl">
               {translate(locale, "web.onboardingTitle")}
             </h1>
-            <p className="text-sm sm:text-base text-muted max-w-lg leading-relaxed">
+            <p className="text-sm sm:text-[15px] text-muted max-w-lg leading-relaxed">
               {translate(locale, "web.onboardingSubtitle")}
             </p>
           </div>
 
-          <Card className="p-1.5">
-            <GlassBandHeader
-              as="h2"
-              tone="indigo"
-              icon={<Usb className="h-4 w-4" aria-hidden="true" />}
-              title={locale === "tr" ? "Bağlantı" : "Connection"}
-              subtitle={locale === "tr" ? "3 Adımda Başla" : "3-Step Setup"}
-            />
+          {/* Single 28px Squircle Liquid Glass Inspector Sheet — Hairline Dividers Only */}
+          <section className="card rounded-[28px]! p-5 sm:p-6 space-y-0 divide-y divide-white/[0.08]">
+            <div className="flex items-center justify-between gap-2 pb-3.5">
+              <div className="flex items-center gap-2.5">
+                <span className="h-8 w-8 rounded-full border border-white/15 bg-white/[0.06] flex items-center justify-center text-foreground">
+                  <Usb className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div>
+                  <h2 className="text-xs font-bold uppercase tracking-[0.08em] text-foreground">
+                    {locale === "tr" ? "Bağlantı" : "Connection"}
+                  </h2>
+                  <p className="text-[11px] text-muted">
+                    {locale === "tr" ? "3 Adımda Başla" : "3-Step Setup"}
+                  </p>
+                </div>
+              </div>
+              <span className="rounded-full border border-white/12 bg-white/[0.04] px-2.5 py-0.5 text-[10px] font-mono text-muted">
+                %100 WebHID
+              </span>
+            </div>
 
-            <Card.Content className="space-y-3 pt-3">
-              <ol className="space-y-2.5 list-none m-0 p-0">
-                <li className="rounded-2xl border border-border bg-surface-secondary/75 p-3.5 flex gap-3 items-start">
-                  <span className="h-8 w-8 rounded-xl bg-accent/20 text-accent font-mono text-sm font-bold flex items-center justify-center shrink-0">
-                    1
+            <ol className="list-none m-0 p-0 divide-y divide-white/[0.08]">
+              <li className="py-4 flex gap-3.5 items-start">
+                <span className="h-7 w-7 rounded-full border border-white/15 bg-white/[0.08] text-foreground font-mono text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
+                  1
+                </span>
+                <div className="space-y-2.5 min-w-0 flex-1">
+                  <div>
+                    <h3 className="text-sm font-semibold text-foreground">
+                      {locale === "tr" ? "Donanım Cihazını Bağla" : "Authorize HID Device"}
+                    </h3>
+                    <p className="text-xs text-muted leading-relaxed mt-0.5">
+                      {locale === "tr"
+                        ? "SteelSeries cihazları için GG'yi kapatın; Sony DualSense (0x0CE6) USB veya Bluetooth üzerinden doğrudan bağlanır."
+                        : "For SteelSeries devices close GG first; Sony DualSense (0x0CE6) connects directly over USB or Bluetooth."}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button size="md" variant="primary" onPress={onConnectPrimary}>
+                      <Usb className="h-4 w-4" aria-hidden="true" />
+                      {translate(locale, "web.connectPrimary")}
+                    </Button>
+                    <Button size="md" variant="secondary" onPress={onScanGranted}>
+                      {translate(locale, "web.scanGranted")}
+                    </Button>
+                  </div>
+                </div>
+              </li>
+
+              {(onConnectAsync || onConnectNovaSync) && (
+                <li className="py-4 flex gap-3.5 items-start">
+                  <span className="h-7 w-7 rounded-full border border-white/12 bg-white/[0.05] text-muted font-mono text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
+                    2
                   </span>
                   <div className="space-y-2 min-w-0 flex-1">
                     <div>
-                      <h3 className="text-sm font-bold">
-                        {locale === "tr" ? "Donanım Cihazını Bağla" : "Authorize HID Device"}
-                      </h3>
-                      <p className="text-xs text-muted">
+                      <h3 className="text-sm font-semibold text-foreground">
                         {locale === "tr"
-                          ? "SteelSeries cihazları için GG'yi kapatın; Sony DualSense (0x0CE6) USB veya Bluetooth üzerinden doğrudan bağlanır."
-                          : "For SteelSeries devices close GG first; Sony DualSense (0x0CE6) connects directly over USB or Bluetooth."}
+                          ? "Canlı Olay & Ses Senkronizasyonu (Opsiyonel)"
+                          : "Live Events & Audio Sync (Optional)"}
+                      </h3>
+                      <p className="text-xs text-muted leading-relaxed mt-0.5">
+                        {locale === "tr"
+                          ? "Pil ve profil değişikliklerini anlık okumak için ikincil arayüzleri açın."
+                          : "Enable secondary async interfaces for instant battery and wheel sync."}
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <Button size="md" variant="primary" onPress={onConnectPrimary}>
-                        <Usb className="h-4 w-4" aria-hidden="true" />
-                        {translate(locale, "web.connectPrimary")}
-                      </Button>
-                      <Button size="md" variant="secondary" onPress={onScanGranted}>
-                        {translate(locale, "web.scanGranted")}
-                      </Button>
+                      {onConnectAsync && (
+                        <Button size="sm" variant="secondary" onPress={onConnectAsync}>
+                          {translate(locale, "web.syncAsync")}
+                        </Button>
+                      )}
+                      {onConnectNovaSync && (
+                        <Button size="sm" variant="secondary" onPress={onConnectNovaSync}>
+                          {translate(locale, "web.syncNova")}
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </li>
+              )}
 
-                {(onConnectAsync || onConnectNovaSync) && (
-                  <li className="rounded-2xl border border-border bg-surface-secondary/55 p-3.5 flex gap-3 items-start">
-                    <span className="h-8 w-8 rounded-xl bg-surface-tertiary font-mono text-sm font-bold flex items-center justify-center shrink-0">
-                      2
-                    </span>
-                    <div className="space-y-2 min-w-0 flex-1">
-                      <div>
-                        <h3 className="text-sm font-bold">
-                          {locale === "tr"
-                            ? "Canlı Olay & Ses Senkronizasyonu (Opsiyonel)"
-                            : "Live Events & Audio Sync (Optional)"}
-                        </h3>
-                        <p className="text-xs text-muted">
-                          {locale === "tr"
-                            ? "Pil ve profil değişikliklerini anlık okumak için ikincil arayüzleri açın."
-                            : "Enable secondary async interfaces for instant battery and wheel sync."}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {onConnectAsync && (
-                          <Button size="sm" variant="tertiary" onPress={onConnectAsync}>
-                            {translate(locale, "web.syncAsync")}
-                          </Button>
-                        )}
-                        {onConnectNovaSync && (
-                          <Button size="sm" variant="tertiary" onPress={onConnectNovaSync}>
-                            {translate(locale, "web.syncNova")}
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  </li>
-                )}
+              <li className="py-3.5 flex gap-3.5 items-start">
+                <span className="h-7 w-7 rounded-full border border-white/12 bg-white/[0.05] text-muted font-mono text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
+                  3
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-xs font-semibold text-foreground">
+                    {translate(locale, "web.pickerHintTitle")}
+                  </h3>
+                  <p className="text-xs text-muted leading-relaxed mt-0.5">
+                    {translate(locale, "web.pickerHintBody")}
+                  </p>
+                </div>
+              </li>
+            </ol>
 
-                <li className="rounded-2xl border border-border bg-surface-secondary/45 p-3 flex gap-3 items-start">
-                  <span className="h-7 w-7 rounded-lg bg-surface-tertiary font-mono text-xs font-bold flex items-center justify-center shrink-0">
-                    3
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <h3 className="text-xs font-bold">
-                      {translate(locale, "web.pickerHintTitle")}
-                    </h3>
-                    <p className="text-xs text-muted">{translate(locale, "web.pickerHintBody")}</p>
-                  </div>
-                </li>
-              </ol>
-
+            <div className="pt-3.5">
               <Accordion variant="surface">
                 <Accordion.Item id="troubleshoot">
                   <Accordion.Heading>
@@ -512,11 +549,11 @@ export function OnboardingHero({
                   </Accordion.Panel>
                 </Accordion.Item>
               </Accordion>
-            </Card.Content>
-          </Card>
+            </div>
+          </section>
 
-          <p className="flex items-start gap-2.5 text-xs text-muted max-w-xl leading-relaxed">
-            <ShieldCheck className="h-4 w-4 text-success shrink-0 mt-0.5" aria-hidden="true" />
+          <p className="flex items-start gap-2.5 text-xs text-muted max-w-xl leading-relaxed px-1">
+            <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
             <span>
               {locale === "tr"
                 ? "webGG yalnızca ayarları ve onboard profilleri okur/yazar. Firmware salt okunurdur; bootloader engellidir ve CRC-32 doğrulaması aktiftir."
@@ -535,25 +572,25 @@ export function OnboardingHero({
           <img
             src="/assets/devices/arctis-nova-pro-wireless.webp"
             alt="Arctis Nova Pro Wireless"
-            className="absolute right-0 top-[2%] w-[58%] h-[50%] object-contain webgg-hero-prod pointer-events-none"
+            className="absolute right-0 top-[2%] w-[56%] h-[48%] object-contain webgg-hero-prod pointer-events-none"
           />
           <img
             src="/assets/devices/aerox-5-wireless.webp"
             alt="Aerox 5 Wireless"
-            className="absolute left-[4%] top-[10%] w-[34%] h-[34%] object-contain webgg-hero-prod pointer-events-none"
+            className="absolute left-[4%] top-[8%] w-[34%] h-[34%] object-contain webgg-hero-prod pointer-events-none"
           />
           <img
             src="/assets/devices/apex-pro-tkl-wl-gen3.webp"
             alt="Apex Pro TKL Wireless Gen 3"
-            className="absolute left-[2%] bottom-[4%] w-[90%] h-[44%] object-contain webgg-hero-prod pointer-events-none"
+            className="absolute left-[4%] bottom-[12%] w-[88%] h-[42%] object-contain webgg-hero-prod pointer-events-none"
           />
 
-          <div className="card relative lg:absolute lg:left-[18%] lg:top-[44%] z-10 max-w-[320px] p-3.5 flex items-center gap-3">
-            <span className="h-10 w-10 rounded-xl bg-success/15 text-success flex items-center justify-center shrink-0">
-              <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+          <div className="webgg-glass-pill relative lg:absolute lg:bottom-2 lg:left-1/2 lg:-translate-x-1/2 z-10 px-4 py-2.5 flex items-center gap-3 max-w-[360px]">
+            <span className="h-8 w-8 rounded-full border border-emerald-400/25 bg-emerald-500/10 text-emerald-300 flex items-center justify-center shrink-0">
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <div className="text-xs font-bold">
+              <div className="text-xs font-semibold text-foreground">
                 {locale === "tr" ? "Anti-Brick Koruma Aktif" : "Anti-Brick Protection Active"}
               </div>
               <p className="text-[11px] text-muted leading-snug">
