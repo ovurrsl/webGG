@@ -1,5 +1,6 @@
 import {
   type AuditLogRecord,
+  type BatteryHealthSampleRecord,
   type ConnectionMode,
   type DeviceCategory,
   type DeviceFamilyId,
@@ -979,7 +980,12 @@ export function ScenePresetsBar({
             <Button
               key={preset.id}
               size="sm"
-              variant={activePreset === preset.id ? "primary" : "secondary"}
+              variant="secondary"
+              className={
+                activePreset === preset.id
+                  ? "border-white/25! bg-white/15! text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+                  : ""
+              }
               data-active={activePreset === preset.id ? "true" : "false"}
               onPress={() => onApplyScenePreset(preset.id)}
             >
@@ -990,7 +996,12 @@ export function ScenePresetsBar({
             <span key={loadout.id} className="inline-flex items-center gap-1">
               <Button
                 size="sm"
-                variant={activePreset === loadout.id ? "primary" : "secondary"}
+                variant="secondary"
+                className={
+                  activePreset === loadout.id
+                    ? "border-white/25! bg-white/15! text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+                    : ""
+                }
                 data-active={activePreset === loadout.id ? "true" : "false"}
                 onPress={() => onApplyLoadout?.(loadout)}
               >
@@ -2188,6 +2199,14 @@ export interface StudioSlotProps {
   readonly onTogglePrismStreaming?: ((active: boolean) => void) | undefined;
   readonly aimConnectedMice?: readonly AimConnectedMouse[] | undefined;
   readonly onApplyDpiToMouse?: ((logicalId: string, dpi: number) => void) | undefined;
+  readonly batteryHistory?: readonly BatteryHealthSampleRecord[] | undefined;
+  readonly byosDirectoryName?: string | null | undefined;
+  readonly byosLastSyncedAt?: string | null | undefined;
+  readonly onRecordBatterySnapshot?: (() => Promise<void> | void) | undefined;
+  readonly onClearBatteryHistory?: (() => Promise<void> | void) | undefined;
+  readonly onConnectByosDirectory?: (() => Promise<void> | void) | undefined;
+  readonly onPushByosSnapshot?: (() => Promise<void> | void) | undefined;
+  readonly onPullByosSnapshot?: (() => Promise<void> | void) | undefined;
 }
 
 function deriveConnectedMice(devices: readonly BentoDeviceCardItem[]): AimConnectedMouse[] {
@@ -2416,6 +2435,14 @@ export function BentoOverviewGrid({
   onTogglePrismStreaming,
   aimConnectedMice,
   onApplyDpiToMouse,
+  batteryHistory,
+  byosDirectoryName,
+  byosLastSyncedAt,
+  onRecordBatterySnapshot,
+  onClearBatteryHistory,
+  onConnectByosDirectory,
+  onPushByosSnapshot,
+  onPullByosSnapshot,
 }: {
   readonly locale: Locale;
   readonly theme: WebGGThemeMode;
@@ -2525,6 +2552,14 @@ export function BentoOverviewGrid({
               : null
           }
           streamingPolicy={streamingPolicy}
+          batteryHistory={batteryHistory}
+          byosDirectoryName={byosDirectoryName}
+          byosLastSyncedAt={byosLastSyncedAt}
+          onRecordBatterySnapshot={onRecordBatterySnapshot}
+          onClearBatteryHistory={onClearBatteryHistory}
+          onConnectByosDirectory={onConnectByosDirectory}
+          onPushByosSnapshot={onPushByosSnapshot}
+          onPullByosSnapshot={onPullByosSnapshot}
           onLocaleChange={onLocaleChange}
           onThemeChange={onThemeChange}
           onAccentChange={onAccentChange}
@@ -3142,6 +3177,14 @@ export function DeviceFocusLayout({
   onTogglePrismStreaming,
   aimConnectedMice,
   onApplyDpiToMouse,
+  batteryHistory,
+  byosDirectoryName,
+  byosLastSyncedAt,
+  onRecordBatterySnapshot,
+  onClearBatteryHistory,
+  onConnectByosDirectory,
+  onPushByosSnapshot,
+  onPullByosSnapshot,
   children,
 }: {
   readonly locale: Locale;
@@ -3289,6 +3332,14 @@ export function DeviceFocusLayout({
           locale={locale}
           theme={theme}
           accent={accent}
+          batteryHistory={batteryHistory}
+          byosDirectoryName={byosDirectoryName}
+          byosLastSyncedAt={byosLastSyncedAt}
+          onRecordBatterySnapshot={onRecordBatterySnapshot}
+          onClearBatteryHistory={onClearBatteryHistory}
+          onConnectByosDirectory={onConnectByosDirectory}
+          onPushByosSnapshot={onPushByosSnapshot}
+          onPullByosSnapshot={onPullByosSnapshot}
           onLocaleChange={onLocaleChange}
           onThemeChange={onThemeChange}
           onAccentChange={onAccentChange}

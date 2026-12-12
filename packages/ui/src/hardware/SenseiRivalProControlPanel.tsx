@@ -561,7 +561,12 @@ export function SenseiRivalProControlPanel({
                     <Button
                       key={STAGE_SLOT_KEYS[idx] ?? `sr-s-${st.x}`}
                       size="sm"
-                      variant={idx === safeDpiIdx ? "primary" : "secondary"}
+                      variant="secondary"
+                      className={
+                        idx === safeDpiIdx
+                          ? "border-white/25! bg-white/15! text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+                          : ""
+                      }
                       onPress={() => void onWriteDpiAndLodStages(stages, idx)}
                     >
                       S{idx + 1} · {st.x}
@@ -575,7 +580,12 @@ export function SenseiRivalProControlPanel({
                     <Button
                       key={presetDpi}
                       size="sm"
-                      variant={currentStage.x === presetDpi ? "primary" : "tertiary"}
+                      variant="secondary"
+                      className={
+                        currentStage.x === presetDpi
+                          ? "border-white/25! bg-white/15! text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+                          : ""
+                      }
                       onPress={() =>
                         updateCurrentDpiStage(
                           linkXy ? { x: presetDpi, y: presetDpi } : { x: presetDpi },
@@ -872,7 +882,12 @@ export function SenseiRivalProControlPanel({
                     <Button
                       key={PERF_SLOT_KEYS[idx] ?? `sr-p-${prof.pollingHz}`}
                       size="sm"
-                      variant={idx === safePerfIdx ? "primary" : "secondary"}
+                      variant="secondary"
+                      className={
+                        idx === safePerfIdx
+                          ? "border-white/25! bg-white/15! text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+                          : ""
+                      }
                       onPress={() => void onWritePerformanceProfiles(profiles, idx)}
                     >
                       P{idx + 1} · {prof.pollingHz}/{prof.reportHz}
@@ -902,7 +917,12 @@ export function SenseiRivalProControlPanel({
                         <Button
                           key={`poll-${hz}`}
                           size="sm"
-                          variant={currentPerf.pollingHz === hz ? "primary" : "secondary"}
+                          variant="secondary"
+                          className={
+                            currentPerf.pollingHz === hz
+                              ? "border-white/25! bg-white/15! text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+                              : ""
+                          }
                           onPress={() =>
                             updateCurrentPerfProfile(
                               hz,
@@ -928,7 +948,12 @@ export function SenseiRivalProControlPanel({
                           key={`rep-${hz}`}
                           size="sm"
                           isDisabled={hz > currentPerf.pollingHz}
-                          variant={currentPerf.reportHz === hz ? "primary" : "secondary"}
+                          variant="secondary"
+                          className={
+                            currentPerf.reportHz === hz
+                              ? "border-white/25! bg-white/15! text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+                              : ""
+                          }
                           onPress={() => updateCurrentPerfProfile(currentPerf.pollingHz, hz)}
                         >
                           {hz} Hz
@@ -1353,7 +1378,12 @@ export function SenseiRivalProControlPanel({
                     <Button
                       key={item.code}
                       size="sm"
-                      variant={highEfficiency.rateCode === item.code ? "primary" : "secondary"}
+                      variant="secondary"
+                      className={
+                        highEfficiency.rateCode === item.code
+                          ? "border-white/25! bg-white/15! text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+                          : ""
+                      }
                       onPress={() =>
                         void onWriteHighEfficiency({
                           batteryThresholdPercent: highEfficiency.batteryThresholdPercent,
@@ -1384,7 +1414,12 @@ export function SenseiRivalProControlPanel({
                     <Button
                       key={item.mode}
                       size="sm"
-                      variant={ledIndicatorMode === item.mode ? "primary" : "secondary"}
+                      variant="secondary"
+                      className={
+                        ledIndicatorMode === item.mode
+                          ? "border-white/25! bg-white/15! text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+                          : ""
+                      }
                       onPress={() =>
                         void onWriteLedIndicatorMode(item.mode as SenseiRivalLedIndicatorMode)
                       }

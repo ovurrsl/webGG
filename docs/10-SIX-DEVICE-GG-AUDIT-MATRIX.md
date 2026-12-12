@@ -124,13 +124,13 @@
 | Muted Mic LED Brightness (`0x06 0xBF`, `1..10`) & OLED Brightness (`0x06 0x85`, `1..10`) | Implemented (`setMicLedBrightness`, `setOledBrightness`) | `VERIFIED_IMPLEMENTED` | Note: verify `0xBF` vs `SafetyFirewall` |
 | Base Station OLED 128x64 draw (`0x93` feature strips) & restore (`0x95` output) | Implemented (`drawBaseStationOled`, `restoreBaseStationOled`) | `VERIFIED_IMPLEMENTED` | Keep |
 | Line-Out mode (`0x06 0x43`) | **Fixed (Stage 2B):** Now sends `0x01` (speaker) / `0x02` (stream) and enforces `1..2` in `SafetyFirewall` | `VERIFIED_IMPLEMENTED` | Live-confirm on hardware |
-| Auto-off inactivity timer (`0x06 0xC1`) | **Fixed (Stage 2B):** Now encodes/decodes discrete Base Station enum (`0..6` -> `[0, 1, 5, 10, 15, 30, 60]` min) with HeroUI discrete buttons & `SafetyFirewall` bounds `0..6` | `VERIFIED_IMPLEMENTED` | Live-confirm on hardware |
-| Mic volume (`0x06 0x37`) | **Fixed (Stage 2B):** Now clamps `1..10` (`0x01..0x0A`) in driver, `SafetyFirewall`, and HeroUI slider | `VERIFIED_IMPLEMENTED` | Live-confirm on hardware |
+| Auto-off inactivity timer (`0x06 0xC1`) | **Fixed (Stage 2B):** Now encodes/decodes discrete Base Station enum (`0..6` -> `[0, 1, 5, 10, 15, 30, 60]` min) with React Aria discrete buttons & `SafetyFirewall` bounds `0..6` | `VERIFIED_IMPLEMENTED` | Live-confirm on hardware |
+| Mic volume (`0x06 0x37`) | **Fixed (Stage 2B):** Now clamps `1..10` (`0x01..0x0A`) in driver, `SafetyFirewall`, and React Aria slider | `VERIFIED_IMPLEMENTED` | Live-confirm on hardware |
 | Custom 10-band EQ (`0x06 0x33`) & Preset (`0x06 0x2E`) | **Fixed (Stage 2B):** `setEqPreset` supports `0..4` (`4 = Custom`); `setCustomEq` switches preset to `0x2E 0x04` inside `gate.runExclusive` so DAC audio reflects curve | `VERIFIED_IMPLEMENTED` | Live-confirm on hardware |
 | Audio readback `0x06 0x20` EQ band offset & full readback | **Fixed (Stage 2B):** Reads `eqBandsDb` from `eqReply.data[6..15]` plus `gainMode`, `eqPreset`, `micVolume`, `sidetoneLevel`, `lineOutMode`, `lineOutStreamMix` | `VERIFIED_IMPLEMENTED` | Live-confirm on hardware |
-| Bluetooth Default Power-up (`0x06 0xB2 <0\|1>`) | **Implemented (Stage 2B):** `setBluetoothStartup`, `SafetyFirewall` `0..1`, HeroUI v3 toggle | `VERIFIED_IMPLEMENTED` | Live-confirm on hardware |
-| Bluetooth Call Auto-Mute (`0x06 0xB3 <0\|1\|2>`) | **Implemented (Stage 2B):** `setBluetoothCallAutoMode` (`none`/`attenuate12db`/`mute`), `SafetyFirewall` `0..2`, HeroUI v3 selector | `VERIFIED_IMPLEMENTED` | Live-confirm on hardware |
-| Base Station Home Screen Type (`0x06 0x89 <0\|1>`) | **Implemented (Stage 2B):** `setHomeScreenType` (`detailed`/`simple`), `SafetyFirewall` `0..1`, HeroUI v3 toggle | `VERIFIED_IMPLEMENTED` | Live-confirm on hardware |
+| Bluetooth Default Power-up (`0x06 0xB2 <0\|1>`) | **Implemented (Stage 2B):** `setBluetoothStartup`, `SafetyFirewall` `0..1`, React Aria Liquid Glass toggle | `VERIFIED_IMPLEMENTED` | Live-confirm on hardware |
+| Bluetooth Call Auto-Mute (`0x06 0xB3 <0\|1\|2>`) | **Implemented (Stage 2B):** `setBluetoothCallAutoMode` (`none`/`attenuate12db`/`mute`), `SafetyFirewall` `0..2`, React Aria Liquid Glass selector | `VERIFIED_IMPLEMENTED` | Live-confirm on hardware |
+| Base Station Home Screen Type (`0x06 0x89 <0\|1>`) | **Implemented (Stage 2B):** `setHomeScreenType` (`detailed`/`simple`), `SafetyFirewall` `0..1`, React Aria Liquid Glass toggle | `VERIFIED_IMPLEMENTED` | Live-confirm on hardware |
 | Line-Out Stream Mix Volumes (`0x06 0x47 <main> 0x00 <aux> <mic>`) | **Verified (Stage 3):** Live GG capture confirmed `06 47 64 00 64 64`; fixed byte 2 (`0x00`) in `NovaProDriver.setLineOutStreamMix` | `VERIFIED_IMPLEMENTED` | Keep |
 | UX Settings Readback (`0x06 0x80`) | **Implemented (Stage 2B):** `readStatus()` queries `0x80` (`oledDimTimer`, `oledBrightness`, `homeScreenType`), `SafetyFirewall` allowlisted | `VERIFIED_IMPLEMENTED` | Live-confirm on hardware |
 | OLED Screen Idle Dim Timeout (`0x06 0x83 <0..10>`) | **Verified & Implemented (Stage 3):** Implemented `setOledDimTimeout` in `NovaProDriver`, allowlisted `0x83` (`0..10`) in `SafetyFirewall`, wired into `NovaProControlPanel` | `VERIFIED_IMPLEMENTED` | Keep |
@@ -149,7 +149,7 @@
 | Feature / GG Control | Current Wire / Codec Status | Tag | Phase 2 Action |
 | --- | --- | --- | --- |
 | Dual-zone RGB static & software animations | Sends 524 B `0x0E` feature packet (`zone1` + `zone2`) followed by `0x0D` output commit | `VERIFIED_IMPLEMENTED` | Keep |
-| Global Brightness (`0x00 0x0C 0x00 <0..255>` + `0x0D`) | **Verified & Implemented (Stage 3):** Live GG capture confirmed `00 0c 00 {00,55,aa,ff}` + `0x0d`; implemented `QckPrismDriver.setGlobalBrightness`, `SafetyFirewall` `0x0C`, & HeroUI buttons | `VERIFIED_IMPLEMENTED` | Keep |
+| Global Brightness (`0x00 0x0C 0x00 <0..255>` + `0x0D`) | **Verified & Implemented (Stage 3):** Live GG capture confirmed `00 0c 00 {00,55,aa,ff}` + `0x0d`; implemented `QckPrismDriver.setGlobalBrightness`, `SafetyFirewall` `0x0C`, & React Aria buttons | `VERIFIED_IMPLEMENTED` | Keep |
 | Native Onboard ColorShift / Gradient (`effect_0`, `effect_1`) | Present in GG `qck_prism_cloth.migration` & `settings.html`; software animations active | `NEEDS_LIVE_GG_CAPTURE` | Capture `0x0E` gradient payload in a future isolated ColorShift toggle |
 | Any opcode other than `0x0E` (feature) / `0x0C`/`0x0D` (output) | Locked down in `SafetyFirewall` (`checkQckPrismWrite`) | `BLOCKED_BY_SAFETY` | Expand only after verified live GG capture |
 
@@ -160,7 +160,7 @@
 - **PID:** `0x1A05` (Runtime USB, `ReportID 0x06`) / `0x1A02` (alt)
 - **Local Installed FW (GG DB):** `2.7.11/2.2.17/2.0.76/2.0.35/0.0.0/2.16.3/0.0.0`
 - **Bootloader (`BLOCKED_BY_SAFETY`):** `0x1A06`
-- **Driver:** `packages/drivers/src/arena9/arena9-driver.ts` (`Arena9Driver`, HeroUI `Arena9ControlPanel`)
+- **Driver:** `packages/drivers/src/arena9/arena9-driver.ts` (`Arena9Driver`, React Aria `Arena9ControlPanel`)
 
 | Feature / GG Control (from GG `settings.html` & Live Capture) | Current Status | Tag | Phase 2 / Stage 3 Status |
 | --- | --- | --- | --- |

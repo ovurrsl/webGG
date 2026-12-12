@@ -1732,7 +1732,12 @@ export function TransportSwitchPill({
           <Button
             key={mode}
             size="sm"
-            variant={activeMode === mode ? "primary" : "secondary"}
+            variant="secondary"
+            className={
+              activeMode === mode
+                ? "border-white/25! bg-white/15! text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+                : ""
+            }
             data-active={activeMode === mode ? "true" : "false"}
             onPress={() => onSelectMode(mode)}
           >
@@ -1912,7 +1917,12 @@ export function StreamingPolicyBar({
               <Button
                 key={mode}
                 size="sm"
-                variant={policy === mode ? "primary" : "tertiary"}
+                variant="secondary"
+                className={
+                  policy === mode
+                    ? "border-white/25! bg-white/15! text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+                    : ""
+                }
                 onPress={() => onChangePolicy(mode)}
               >
                 {streamPolicyLabel(locale, mode)}
@@ -1924,7 +1934,12 @@ export function StreamingPolicyBar({
         <div className="flex flex-wrap items-center gap-2">
           <Button
             size="sm"
-            variant={streamingActive ? "secondary" : "primary"}
+            variant="secondary"
+            className={
+              streamingActive
+                ? ""
+                : "border-white/25! bg-white/15! text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+            }
             onPress={() => onToggleStreaming(!streamingActive)}
           >
             {streamingActive

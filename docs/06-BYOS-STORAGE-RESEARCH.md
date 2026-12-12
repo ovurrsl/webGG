@@ -1,7 +1,7 @@
 # 06 — BYOS (Kendi Depolamanı Getir) ve Tarayıcı Depolama Araştırma Raporu
 
-**Tarih:** 2026-12-09  
-**Durum:** Gelecek Kararı İçin Araştırma Notu *(İlk aşamada %100 Yerel `IndexedDB` ile başlanır; bulut senkronu ve dosya içe/dışa aktarma ilk fazda kapsam dışıdır.)*
+**Tarih:** 2026-12-09 *(Güncelleme: 2026-12-12)*  
+**Durum:** Seçenek 3 (`LocalDirectorySyncProvider` — Chrome File System Access API, sıfır OAuth, SHA-256 doğrulamalı) `packages/core/src/storage/byos-sync.ts` ve `Settings -> Profil Yedeği (.JSON)` içinde **UYGULANDI**; Google Drive OAuth (`drive.file`/`drive.appdata`) opsiyonel gelecek genişlemesi olarak korunur.
 
 ---
 

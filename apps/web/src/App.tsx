@@ -573,6 +573,14 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
           onTogglePrismStreaming={store.setPrismStreamingActive}
           aimConnectedMice={store.aimConnectedMice}
           onApplyDpiToMouse={(logicalId, dpi) => void store.applyAimDpiToMouse(logicalId, dpi)}
+          batteryHistory={store.batteryHistory}
+          byosDirectoryName={store.byosDirectoryName}
+          byosLastSyncedAt={store.byosLastSyncedAt}
+          onRecordBatterySnapshot={() => void store.recordBatterySnapshotNow()}
+          onClearBatteryHistory={() => void store.clearBatteryHistory()}
+          onConnectByosDirectory={() => void store.connectByosDirectory()}
+          onPushByosSnapshot={() => void store.pushByosSnapshot()}
+          onPullByosSnapshot={() => void store.pullByosSnapshot()}
         >
           <AuditDiffUndoDrawer
             locale={store.locale}
@@ -639,6 +647,14 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
             onTogglePrismStreaming={store.setPrismStreamingActive}
             aimConnectedMice={store.aimConnectedMice}
             onApplyDpiToMouse={(logicalId, dpi) => void store.applyAimDpiToMouse(logicalId, dpi)}
+            batteryHistory={store.batteryHistory}
+            byosDirectoryName={store.byosDirectoryName}
+            byosLastSyncedAt={store.byosLastSyncedAt}
+            onRecordBatterySnapshot={() => void store.recordBatterySnapshotNow()}
+            onClearBatteryHistory={() => void store.clearBatteryHistory()}
+            onConnectByosDirectory={() => void store.connectByosDirectory()}
+            onPushByosSnapshot={() => void store.pushByosSnapshot()}
+            onPullByosSnapshot={() => void store.pullByosSnapshot()}
           />
           <AuditDiffUndoDrawer
             locale={store.locale}

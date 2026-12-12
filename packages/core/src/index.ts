@@ -220,17 +220,36 @@ export {
   type TimelineUndoEntry,
   TimelineUndoManager,
 } from "./state/timeline-and-queue.js";
+export {
+  BYOS_SYNC_FILENAME,
+  BYOS_SYNC_SCHEMA,
+  createWorkspaceSyncSnapshot,
+  type DirectoryHandleLike,
+  type ISyncProvider,
+  isLocalDirectorySyncSupported,
+  LocalDirectorySyncProvider,
+  parseAndVerifyWorkspaceSyncSnapshot,
+  type SerializedProfileBackupV1,
+  type WebGGWorkspaceSyncPayloadV1,
+  type WebGGWorkspaceSyncSnapshotV1,
+  type WorkspaceSyncInput,
+  type WorkspaceSyncParsedResult,
+} from "./storage/byos-sync.js";
 export type { SaveDeviceShadowInput } from "./storage/local-store.js";
 export {
   type AppendAuditInput,
+  type AppendBatterySampleInput,
+  type BatteryHealthSummary,
   computeSha256Hex,
   type LocalStoreOptions,
   requestPersistentStorage,
   type SaveProfileBackupInput,
   type StoragePersistenceStatus,
+  summarizeBatteryHealth,
   WebGGLocalStore,
 } from "./storage/local-store.js";
 export type {
+  BatteryHealthSampleRecord,
   DeviceShadowStateRecord,
   DpiStageRecord,
   DualSensePersistedSettings,

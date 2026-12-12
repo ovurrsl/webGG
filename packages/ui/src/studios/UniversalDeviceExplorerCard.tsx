@@ -203,7 +203,12 @@ export function UniversalDeviceExplorerCard({
           <div className="flex flex-wrap items-center gap-1.5">
             <Button
               size="sm"
-              variant={statusFilter === "all" ? "primary" : "secondary"}
+              variant="secondary"
+              className={
+                statusFilter === "all"
+                  ? "border-white/25! bg-white/15! text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+                  : ""
+              }
               onPress={() => {
                 setStatusFilter("all");
                 setPage(0);
@@ -213,7 +218,12 @@ export function UniversalDeviceExplorerCard({
             </Button>
             <Button
               size="sm"
-              variant={statusFilter === "activeDriver" ? "primary" : "secondary"}
+              variant="secondary"
+              className={
+                statusFilter === "activeDriver"
+                  ? "border-white/25! bg-white/15! text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+                  : ""
+              }
               onPress={() => {
                 setStatusFilter("activeDriver");
                 setPage(0);
@@ -223,7 +233,12 @@ export function UniversalDeviceExplorerCard({
             </Button>
             <Button
               size="sm"
-              variant={statusFilter === "readOnly" ? "primary" : "secondary"}
+              variant="secondary"
+              className={
+                statusFilter === "readOnly"
+                  ? "border-white/25! bg-white/15! text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+                  : ""
+              }
               onPress={() => {
                 setStatusFilter("readOnly");
                 setPage(0);

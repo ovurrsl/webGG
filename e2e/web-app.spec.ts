@@ -1752,6 +1752,12 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
     await page.getByRole("button", { name: /GIF Duraklat/i }).click();
 
     await page.getByRole("button", { name: "Ayarlar", exact: true }).click();
+    await page.getByRole("button", { name: /Bildirimler & Pil/i }).click();
+    await expect(page.getByText(/PİL SAĞLIĞI GEÇMİŞİ/i)).toBeVisible();
+    await page.getByRole("button", { name: /Anlık Örnek Kaydet/i }).click();
+    await expect(page.getByText(/pil sağlık örneği kaydedildi/i)).toBeVisible();
+    await page.getByRole("button", { name: /Profil Yedeği/i }).click();
+    await expect(page.getByText(/BYOS YEREL KLASÖR SENKRONİZASYONU/i)).toBeVisible();
     await page.getByRole("button", { name: /Cihaz Kataloğu/i }).click();
     await expect(page.getByText(/401 fiziksel cihaz/i)).toBeVisible();
     const catalogSearch = page.getByRole("searchbox", {
@@ -1843,6 +1849,12 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
     await expect(page.getByText(/Moments — Tarayıcı Ekran & Klip Stüdyosu/i)).toBeVisible();
 
     await page.getByRole("button", { name: "Ayarlar", exact: true }).click();
+    await page.getByRole("button", { name: /Bildirimler & Pil/i }).click();
+    await expect(page.getByText(/PİL SAĞLIĞI GEÇMİŞİ/i)).toBeVisible();
+    await page.getByRole("button", { name: /Anlık Örnek Kaydet/i }).click();
+    await expect(page.getByText(/pil sağlık örneği kaydedildi/i)).toBeVisible();
+    await page.getByRole("button", { name: /Profil Yedeği/i }).click();
+    await expect(page.getByText(/BYOS YEREL KLASÖR SENKRONİZASYONU/i)).toBeVisible();
     await page.getByRole("button", { name: /Cihaz Kataloğu/i }).click();
     await expect(page.getByText(/401 fiziksel cihaz/i)).toBeVisible();
 

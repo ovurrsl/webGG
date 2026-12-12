@@ -1,9 +1,11 @@
 import {
   type Aerox3ButtonSlotBinding,
   type AuditLogRecord,
+  type BatteryHealthSampleRecord,
   BUILTIN_QUICKSET_LOADOUTS,
   ChannelGate,
   type ConnectionMode,
+  createWorkspaceSyncSnapshot,
   DEFAULT_AEROX5_BUTTON_SLOTS,
   DEFAULT_SENSEI_RIVAL_BUTTON_SLOTS,
   DEFAULT_SENSEI_RIVAL_DPI_STAGES,
@@ -17,6 +19,7 @@ import {
   type GgUniversalPidEntry,
   isBuiltInQuickSetLoadoutId,
   isSenseiRivalProFamily,
+  LocalDirectorySyncProvider,
   type Locale,
   LogicalDeviceManager,
   loadGgFactoryEqCatalog,
@@ -26,6 +29,7 @@ import {
   PacketDemuxer,
   type ParsedBackupResult,
   parseAndVerifyBackupJson,
+  parseAndVerifyWorkspaceSyncSnapshot,
   parseQuickSetLoadoutsJson,
   type QuickSetLoadoutRecord,
   type RgbColorRecord,
@@ -148,7 +152,7 @@ import {
   type SonarConnectedAudioDevice,
   type WebGGAccent,
   type WebGGThemeMode,
-} from "@webgg/ui";
+} from "@webgg/ui/shell";
 import { create } from "zustand";
 
 export interface WebGGE2EMockRegistry {
@@ -293,6 +297,7 @@ let lastDualSenseLightbarSyncMs = 0;
 let dualSensePrismSyncInFlight = false;
 let rumbleStopTimer: ReturnType<typeof setTimeout> | null = null;
 let localStore = new WebGGLocalStore();
+const byosSyncProvider = new LocalDirectorySyncProvider();
 let hotplugUnsubscribe: (() => void) | null = null;
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
 let heartbeatInFlight = false;
@@ -678,9 +683,17 @@ export interface WebAppState {
   readonly dualSenseEdgeProfiles: readonly DualSenseEdgeProfile[];
   readonly dualSenseMicActive: boolean;
   readonly dualSenseMicLevel: number;
+  readonly batteryHistory: readonly BatteryHealthSampleRecord[];
+  readonly byosDirectoryName: string | null;
+  readonly byosLastSyncedAt: string | null;
   readonly pendingSiblingPrompt: PendingSiblingPrompt | null;
   readonly statusMessage: string;
   clearStatusMessage(): void;
+  recordBatterySnapshotNow(): Promise<void>;
+  clearBatteryHistory(): Promise<void>;
+  connectByosDirectory(): Promise<void>;
+  pushByosSnapshot(): Promise<void>;
+  pullByosSnapshot(): Promise<void>;
 
   setLocale(locale: Locale): void;
   setTheme(theme: WebGGThemeMode): void;
@@ -2311,6 +2324,9 @@ export const useWebStore = create<WebAppState>((set, get) => {
     dualSenseEdgeProfiles: [],
     dualSenseMicActive: false,
     dualSenseMicLevel: 0,
+    batteryHistory: [],
+    byosDirectoryName: byosSyncProvider.getDirectoryName(),
+    byosLastSyncedAt: byosSyncProvider.getLastSyncedAt(),
     pendingSiblingPrompt: null,
     statusMessage: "",
     clearStatusMessage: () => set({ statusMessage: "" }),
@@ -3060,7 +3076,11 @@ export const useWebStore = create<WebAppState>((set, get) => {
     initStorageAndReconnect: async () => {
       await requestPersistentStorage();
       const loadedLoadouts = await localStore.listQuickSetLoadouts().catch(() => []);
-      set({ customLoadouts: loadedLoadouts.filter((item) => !item.builtIn) });
+      const loadedBattery = await localStore.listBatterySamples(undefined, 180).catch(() => []);
+      set({
+        customLoadouts: loadedLoadouts.filter((item) => !item.builtIn),
+        batteryHistory: loadedBattery,
+      });
       if (typeof document !== "undefined" && !visibilityHandler) {
         visibilityHandler = () => {
           void syncStreamingState();
@@ -5062,6 +5082,156 @@ export const useWebStore = create<WebAppState>((set, get) => {
       );
     },
 
+    recordBatterySnapshotNow: async () => {
+      const devices = get().devices;
+      const nowIso = new Date().toISOString();
+      let recorded = 0;
+      for (const dev of devices) {
+        if (dev.batteryPercent === null) continue;
+        await localStore.appendBatterySample({
+          logicalId: dev.logicalId,
+          displayName: dev.displayName,
+          batteryPercent: dev.batteryPercent,
+          isCharging: dev.isCharging,
+          dockBatteryPercent: null,
+          mode: dev.activeMode === "wired" ? "wired" : "wireless",
+          timestampUtc: nowIso,
+        });
+        recorded++;
+      }
+      const nextHistory = await localStore.listBatterySamples(undefined, 180).catch(() => []);
+      set({
+        batteryHistory: nextHistory,
+        statusMessage:
+          get().locale === "tr"
+            ? `${recorded} cihaz için pil sağlık örneği kaydedildi.`
+            : `Recorded battery health snapshot for ${recorded} device(s).`,
+      });
+    },
+
+    clearBatteryHistory: async () => {
+      await localStore.clearBatteryHistory();
+      set({
+        batteryHistory: [],
+        statusMessage:
+          get().locale === "tr"
+            ? "Yerel pil sağlığı geçmişi temizlendi."
+            : "Local battery health history cleared.",
+      });
+    },
+
+    connectByosDirectory: async () => {
+      try {
+        const dirName = await byosSyncProvider.connect();
+        await localStore.appendAuditEntry({
+          category: "byos_sync",
+          severity: "info",
+          summary: `Connected BYOS local sync folder: ${dirName}`,
+        });
+        set({
+          byosDirectoryName: dirName,
+          statusMessage:
+            get().locale === "tr"
+              ? `BYOS yerel senkron klasörü bağlandı: ${dirName}`
+              : `Linked BYOS local sync folder: ${dirName}`,
+        });
+      } catch (err) {
+        set({ statusMessage: formatActionError(err, get().locale) });
+      }
+    },
+
+    pushByosSnapshot: async () => {
+      try {
+        const [deviceShadows, quicksetLoadouts, batteryHistory, profileBackups] = await Promise.all(
+          [
+            localStore.listDeviceShadows(),
+            localStore.listQuickSetLoadouts(),
+            localStore.listBatterySamples(undefined, 500),
+            localStore.listProfileBackups(),
+          ],
+        );
+        const snapshot = await createWorkspaceSyncSnapshot({
+          deviceShadows,
+          quicksetLoadouts,
+          batteryHistory,
+          profileBackups,
+        });
+        const syncedAt = await byosSyncProvider.pushSnapshot(snapshot);
+        await localStore.appendAuditEntry({
+          category: "byos_sync",
+          severity: "info",
+          summary: `Pushed BYOS snapshot (${snapshot.sha256Hex.slice(0, 12)}...) to ${byosSyncProvider.getDirectoryName() ?? "local"}`,
+        });
+        set({
+          byosLastSyncedAt: syncedAt,
+          statusMessage:
+            get().locale === "tr"
+              ? "BYOS klasörüne SHA-256 doğrulamalı yedek yazıldı."
+              : "Pushed SHA-256 verified workspace snapshot to local sync folder.",
+        });
+      } catch (err) {
+        set({ statusMessage: formatActionError(err, get().locale) });
+      }
+    },
+
+    pullByosSnapshot: async () => {
+      try {
+        const rawSnapshot = await byosSyncProvider.pullSnapshot();
+        if (!rawSnapshot) {
+          set({
+            statusMessage:
+              get().locale === "tr"
+                ? "Seçili klasörde henüz webgg-workspace-sync.json dosyası bulunamadı."
+                : "No webgg-workspace-sync.json snapshot found in selected folder yet.",
+          });
+          return;
+        }
+        const verified = await parseAndVerifyWorkspaceSyncSnapshot(JSON.stringify(rawSnapshot));
+        for (const shadow of verified.deviceShadows) {
+          await localStore.saveDeviceShadow(shadow);
+        }
+        for (const loadout of verified.quicksetLoadouts) {
+          if (!isBuiltInQuickSetLoadoutId(loadout.id)) {
+            await localStore.putQuickSetLoadout(loadout);
+          }
+        }
+        for (const backup of verified.profileBackups) {
+          await localStore.importVerifiedProfileBackup(backup);
+        }
+        for (const sample of verified.batteryHistory) {
+          await localStore.appendBatterySample({
+            logicalId: sample.logicalId,
+            displayName: sample.displayName,
+            batteryPercent: sample.batteryPercent,
+            isCharging: sample.isCharging,
+            dockBatteryPercent: sample.dockBatteryPercent,
+            mode: sample.mode,
+            timestampUtc: sample.timestampUtc,
+          });
+        }
+        const [loadedLoadouts, loadedBattery] = await Promise.all([
+          localStore.listQuickSetLoadouts(),
+          localStore.listBatterySamples(undefined, 180),
+        ]);
+        await localStore.appendAuditEntry({
+          category: "byos_sync",
+          severity: "info",
+          summary: `Pulled BYOS snapshot (${verified.sha256Hex.slice(0, 12)}...)`,
+        });
+        set({
+          customLoadouts: loadedLoadouts.filter((item) => !item.builtIn),
+          batteryHistory: loadedBattery,
+          byosLastSyncedAt: verified.exportedAtUtc,
+          statusMessage:
+            get().locale === "tr"
+              ? `BYOS klasöründen ${verified.deviceShadows.length} gölge profil ve ${verified.quicksetLoadouts.length} QuickSet yüklendi.`
+              : `Pulled ${verified.deviceShadows.length} shadows and ${verified.quicksetLoadouts.length} QuickSets from local folder.`,
+        });
+      } catch (err) {
+        set({ statusMessage: formatActionError(err, get().locale) });
+      }
+    },
+
     resetForTests: async (dbName) => {
       stopAllStreamSchedulers();
       prismPushInFlight = false;
@@ -5158,6 +5328,9 @@ export const useWebStore = create<WebAppState>((set, get) => {
         dualSenseEdgeProfiles: [],
         dualSenseMicActive: false,
         dualSenseMicLevel: 0,
+        batteryHistory: [],
+        byosDirectoryName: null,
+        byosLastSyncedAt: null,
         streamingPolicy: "smartBattery",
         streamingActive: false,
         streamingPaused: false,

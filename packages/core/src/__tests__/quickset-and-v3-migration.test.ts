@@ -27,8 +27,8 @@ function makeValidSchema19Blob(tag: string): Uint8Array {
 }
 
 describe("QuickSet Loadouts, IndexedDB v2 -> v3 Migration & Bilingual i18n", () => {
-  it("exposes CURRENT_SCHEMA_VERSION === 3 and upgrades an existing v2 IndexedDB database without losing backups, shadows, or audit logs", async () => {
-    expect(CURRENT_SCHEMA_VERSION).toBe(3);
+  it("exposes CURRENT_SCHEMA_VERSION >= 3 (v4) and upgrades an existing v2 IndexedDB database without losing backups, shadows, or audit logs", async () => {
+    expect(CURRENT_SCHEMA_VERSION).toBe(4);
 
     const dbName = `webgg-v2-to-v3-${crypto.randomUUID()}`;
 
@@ -98,9 +98,10 @@ describe("QuickSet Loadouts, IndexedDB v2 -> v3 Migration & Bilingual i18n", () 
     expect(initialLoadouts.map((l) => l.id)).toEqual(["fps", "productivity", "silent"]);
     await v3Store.close();
 
-    const rawV3 = await openDB(dbName, 3);
-    expect(rawV3.objectStoreNames.contains("quicksetLoadouts")).toBe(true);
-    rawV3.close();
+    const rawCurrent = await openDB(dbName, CURRENT_SCHEMA_VERSION);
+    expect(rawCurrent.objectStoreNames.contains("quicksetLoadouts")).toBe(true);
+    expect(rawCurrent.objectStoreNames.contains("batteryHistory")).toBe(true);
+    rawCurrent.close();
   });
 
   it("stores and deletes custom QuickSetLoadoutRecord items while preventing deletion of built-in fps/productivity/silent", async () => {

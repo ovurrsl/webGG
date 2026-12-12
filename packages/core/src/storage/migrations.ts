@@ -12,7 +12,7 @@ import type {
 import type { DeviceFamilyId } from "../registry/device-catalog.js";
 
 export const DEFAULT_LOCAL_DB_NAME = "webgg-local-db";
-export const CURRENT_SCHEMA_VERSION = 3;
+export const CURRENT_SCHEMA_VERSION = 4;
 
 export type AuditCategory =
   | "device_connect"
@@ -25,6 +25,7 @@ export type AuditCategory =
   | "shadow_state"
   | "storage_persist"
   | "quickset_loadout"
+  | "byos_sync"
   | "error";
 
 export type AuditSeverity = "info" | "warn" | "error";
@@ -160,6 +161,17 @@ export interface MetaRecord {
   readonly updatedAtUtc: string;
 }
 
+export interface BatteryHealthSampleRecord {
+  readonly seq?: number;
+  readonly timestampUtc: string;
+  readonly logicalId: string;
+  readonly displayName: string;
+  readonly batteryPercent: number;
+  readonly isCharging: boolean;
+  readonly dockBatteryPercent: number | null;
+  readonly mode: "wired" | "wireless";
+}
+
 export interface WebGGDbSchema extends DBSchema {
   profileBackups: {
     key: string;
@@ -180,6 +192,11 @@ export interface WebGGDbSchema extends DBSchema {
     key: string;
     value: QuickSetLoadoutRecord;
     indexes: { "by-updated": string };
+  };
+  batteryHistory: {
+    key: number;
+    value: BatteryHealthSampleRecord;
+    indexes: { "by-logical-id": string; "by-timestamp": string };
   };
   meta: {
     key: string;
@@ -226,6 +243,18 @@ export function runLocalDbMigrations(
     if (!db.objectStoreNames.contains("quicksetLoadouts")) {
       const loadouts = db.createObjectStore("quicksetLoadouts", { keyPath: "id" });
       loadouts.createIndex("by-updated", "updatedAtUtc");
+    }
+  }
+
+  // Non-destructive v4 expansion: adds batteryHistory telemetry ring buffer for Wave 3 Battery Health Analytics
+  if (oldVersion < 4 && newVersion >= 4) {
+    if (!db.objectStoreNames.contains("batteryHistory")) {
+      const battery = db.createObjectStore("batteryHistory", {
+        keyPath: "seq",
+        autoIncrement: true,
+      });
+      battery.createIndex("by-logical-id", "logicalId");
+      battery.createIndex("by-timestamp", "timestampUtc");
     }
   }
 }

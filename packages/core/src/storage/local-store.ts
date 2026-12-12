@@ -12,6 +12,7 @@ import {
   type AuditCategory,
   type AuditLogRecord,
   type AuditSeverity,
+  type BatteryHealthSampleRecord,
   CURRENT_SCHEMA_VERSION,
   DEFAULT_LOCAL_DB_NAME,
   type DeviceShadowStateRecord,
@@ -26,6 +27,87 @@ export interface LocalStoreOptions {
   readonly dbName?: string;
   readonly targetSchemaVersion?: number;
   readonly maxAuditEntries?: number;
+  readonly maxBatterySamples?: number;
+}
+
+export interface AppendBatterySampleInput {
+  readonly logicalId: string;
+  readonly displayName: string;
+  readonly batteryPercent: number;
+  readonly isCharging: boolean;
+  readonly dockBatteryPercent?: number | null | undefined;
+  readonly mode: "wired" | "wireless";
+  readonly timestampUtc?: string | undefined;
+}
+
+export interface BatteryHealthSummary {
+  readonly sampleCount: number;
+  readonly latestPercent: number | null;
+  readonly minPercent: number | null;
+  readonly maxPercent: number | null;
+  readonly avgPercent: number | null;
+  readonly estimatedDrainPerHour: number | null;
+  readonly chargeTransitions: number;
+}
+
+export function summarizeBatteryHealth(
+  samples: readonly BatteryHealthSampleRecord[],
+): BatteryHealthSummary {
+  if (samples.length === 0) {
+    return {
+      sampleCount: 0,
+      latestPercent: null,
+      minPercent: null,
+      maxPercent: null,
+      avgPercent: null,
+      estimatedDrainPerHour: null,
+      chargeTransitions: 0,
+    };
+  }
+
+  const ordered = [...samples].sort((a, b) => a.timestampUtc.localeCompare(b.timestampUtc));
+  let minPct = 100;
+  let maxPct = 0;
+  let sum = 0;
+  let chargeTransitions = 0;
+  let drainDropSum = 0;
+  let drainHoursSum = 0;
+
+  for (let i = 0; i < ordered.length; i++) {
+    const cur = ordered[i];
+    if (!cur) continue;
+    minPct = Math.min(minPct, cur.batteryPercent);
+    maxPct = Math.max(maxPct, cur.batteryPercent);
+    sum += cur.batteryPercent;
+
+    if (i > 0) {
+      const prev = ordered[i - 1];
+      if (!prev) continue;
+      if (!prev.isCharging && cur.isCharging) {
+        chargeTransitions++;
+      }
+      if (!prev.isCharging && !cur.isCharging) {
+        const dtMs = Date.parse(cur.timestampUtc) - Date.parse(prev.timestampUtc);
+        const drop = prev.batteryPercent - cur.batteryPercent;
+        if (dtMs >= 60_000 && drop > 0) {
+          drainDropSum += drop;
+          drainHoursSum += dtMs / 3_600_000;
+        }
+      }
+    }
+  }
+
+  const latest = ordered[ordered.length - 1];
+  return {
+    sampleCount: ordered.length,
+    latestPercent: latest ? latest.batteryPercent : null,
+    minPercent: minPct,
+    maxPercent: maxPct,
+    avgPercent: Math.round(sum / ordered.length),
+    estimatedDrainPerHour:
+      drainHoursSum > 0 ? Number((drainDropSum / drainHoursSum).toFixed(1)) : null,
+    chargeTransitions,
+  };
 }
 
 export interface SaveProfileBackupInput {
@@ -127,12 +209,14 @@ export class WebGGLocalStore {
   private readonly dbName: string;
   private readonly targetSchemaVersion: number;
   private readonly maxAuditEntries: number;
+  private readonly maxBatterySamples: number;
   private dbPromise: Promise<IDBPDatabase<WebGGDbSchema>> | null = null;
 
   constructor(options: LocalStoreOptions = {}) {
     this.dbName = options.dbName ?? DEFAULT_LOCAL_DB_NAME;
     this.targetSchemaVersion = options.targetSchemaVersion ?? CURRENT_SCHEMA_VERSION;
     this.maxAuditEntries = options.maxAuditEntries ?? 1000;
+    this.maxBatterySamples = options.maxBatterySamples ?? 500;
   }
 
   private getDb(): Promise<IDBPDatabase<WebGGDbSchema>> {
@@ -197,6 +281,21 @@ export class WebGGLocalStore {
     return all.sort((a, b) => b.createdAtUtc.localeCompare(a.createdAtUtc));
   }
 
+  async importVerifiedProfileBackup(record: ProfileBackupRecord): Promise<void> {
+    const computedSha = await computeSha256Hex(record.blob);
+    if (computedSha !== record.sha256Hex) {
+      throw new Error(`Refusing to import corrupted backup "${record.id}": SHA-256 mismatch.`);
+    }
+    if (record.deviceFamily === "keyboard-apex-pro-gen3") {
+      const check = validateSchema19Profile(record.blob);
+      if (!check.valid) {
+        throw new Error(`Refusing to import invalid Schema 19 backup: ${check.reason}`);
+      }
+    }
+    const db = await this.getDb();
+    await db.put("profileBackups", { ...record, blob: record.blob.slice() });
+  }
+
   async verifyAndRestoreBackup(backupId: string): Promise<ProfileBackupRecord> {
     const db = await this.getDb();
     const record = await db.get("profileBackups", backupId);
@@ -258,6 +357,14 @@ export class WebGGLocalStore {
       return null;
     }
     return (await db.get("deviceShadows", logicalId)) ?? null;
+  }
+
+  async listDeviceShadows(): Promise<DeviceShadowStateRecord[]> {
+    const db = await this.getDb();
+    if (!db.objectStoreNames.contains("deviceShadows")) {
+      return [];
+    }
+    return db.getAll("deviceShadows");
   }
 
   async saveDeviceShadow(input: SaveDeviceShadowInput): Promise<DeviceShadowStateRecord> {
@@ -446,6 +553,62 @@ export class WebGGLocalStore {
       throw new Error(`Cannot delete built-in QuickSet loadout "${trimmedId}".`);
     }
     await db.delete("quicksetLoadouts", trimmedId);
+  }
+
+  async appendBatterySample(input: AppendBatterySampleInput): Promise<BatteryHealthSampleRecord> {
+    const db = await this.getDb();
+    const record: BatteryHealthSampleRecord = {
+      timestampUtc: input.timestampUtc ?? new Date().toISOString(),
+      logicalId: input.logicalId,
+      displayName: input.displayName,
+      batteryPercent: Math.max(0, Math.min(100, Math.round(input.batteryPercent))),
+      isCharging: Boolean(input.isCharging),
+      dockBatteryPercent:
+        input.dockBatteryPercent === null || input.dockBatteryPercent === undefined
+          ? null
+          : Math.max(0, Math.min(100, Math.round(input.dockBatteryPercent))),
+      mode: input.mode,
+    };
+
+    if (!db.objectStoreNames.contains("batteryHistory")) {
+      return record;
+    }
+
+    const tx = db.transaction("batteryHistory", "readwrite");
+    const seq = await tx.store.add(record);
+    const total = await tx.store.count();
+    if (total > this.maxBatterySamples) {
+      let toDelete = total - this.maxBatterySamples;
+      let cursor = await tx.store.openCursor();
+      while (cursor && toDelete > 0) {
+        await cursor.delete();
+        toDelete--;
+        cursor = await cursor.continue();
+      }
+    }
+    await tx.done;
+    return { ...record, seq };
+  }
+
+  async listBatterySamples(logicalId?: string, limit = 180): Promise<BatteryHealthSampleRecord[]> {
+    const db = await this.getDb();
+    if (!db.objectStoreNames.contains("batteryHistory")) {
+      return [];
+    }
+    const raw = logicalId
+      ? await db.getAllFromIndex("batteryHistory", "by-logical-id", logicalId)
+      : await db.getAll("batteryHistory");
+    return raw
+      .sort((a, b) => a.timestampUtc.localeCompare(b.timestampUtc) || (a.seq ?? 0) - (b.seq ?? 0))
+      .slice(-Math.max(1, limit));
+  }
+
+  async clearBatteryHistory(): Promise<void> {
+    const db = await this.getDb();
+    if (!db.objectStoreNames.contains("batteryHistory")) {
+      return;
+    }
+    await db.clear("batteryHistory");
   }
 
   async close(): Promise<void> {

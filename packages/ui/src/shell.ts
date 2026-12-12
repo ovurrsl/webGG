@@ -26,6 +26,7 @@ export {
   type ApexAnalogAndOledPanelProps,
   type ApexStudioTabId,
 } from "./hardware/ApexAnalogAndOledPanel.js";
+export type { DualActuationUpdate, RapidTapPair } from "./hardware/ApexDualAndSocdPanels.js";
 export {
   Arena9ControlPanel,
   type Arena9ControlPanelProps,
@@ -86,4 +87,5 @@ export {
 } from "./primitives/Primitives.js";
 export { Alert, Button, Card } from "./primitives/ui-kit.js";
 export type { AimConnectedMouse } from "./studios/AimAndSensorStudioView.js";
+export { buildDefaultDeskPlacements } from "./studios/prism-desk-defaults.js";
 export type { SonarConnectedAudioDevice } from "./studios/SonarStudioView.js";

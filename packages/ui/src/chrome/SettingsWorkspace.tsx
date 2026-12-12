@@ -1,16 +1,27 @@
-import { type Locale, translate } from "@webgg/core";
+import {
+  type BatteryHealthSampleRecord,
+  isLocalDirectorySyncSupported,
+  type Locale,
+  summarizeBatteryHealth,
+  translate,
+} from "@webgg/core";
 import type { StreamingPolicyMode } from "@webgg/effects";
 import {
+  Activity,
+  BatteryCharging,
   Copy,
   Cpu,
   Download,
+  FolderSync,
   Keyboard,
   Play,
   Plus,
+  RefreshCw,
   RotateCcw,
   ShieldCheck,
   Sliders,
   SlidersHorizontal,
+  Trash2,
   Upload,
 } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useState } from "react";
@@ -53,6 +64,14 @@ export interface SettingsWorkspaceProps {
   readonly accent: WebGGAccent;
   readonly activeScenePreset?: ScenePresetId | null | undefined;
   readonly streamingPolicy?: StreamingPolicyMode | undefined;
+  readonly batteryHistory?: readonly BatteryHealthSampleRecord[] | undefined;
+  readonly byosDirectoryName?: string | null | undefined;
+  readonly byosLastSyncedAt?: string | null | undefined;
+  readonly onRecordBatterySnapshot?: (() => Promise<void> | void) | undefined;
+  readonly onClearBatteryHistory?: (() => Promise<void> | void) | undefined;
+  readonly onConnectByosDirectory?: (() => Promise<void> | void) | undefined;
+  readonly onPushByosSnapshot?: (() => Promise<void> | void) | undefined;
+  readonly onPullByosSnapshot?: (() => Promise<void> | void) | undefined;
   readonly onLocaleChange: (locale: Locale) => void;
   readonly onThemeChange: (theme: WebGGThemeMode) => void;
   readonly onAccentChange: (accent: WebGGAccent) => void;
@@ -138,6 +157,14 @@ export function SettingsWorkspace({
   accent: _accent,
   activeScenePreset: _activeScenePreset = null,
   streamingPolicy = "smartBattery",
+  batteryHistory = [],
+  byosDirectoryName = null,
+  byosLastSyncedAt = null,
+  onRecordBatterySnapshot,
+  onClearBatteryHistory,
+  onConnectByosDirectory,
+  onPushByosSnapshot,
+  onPullByosSnapshot,
   onLocaleChange,
   onThemeChange,
   onAccentChange: _onAccentChange,
@@ -177,6 +204,15 @@ export function SettingsWorkspace({
   const [livePreview, setLivePreview] = useState(true);
   const [shortcuts, setShortcuts] = useState<readonly ShortcutItem[]>(DEFAULT_SHORTCUTS);
   const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
+  const [selectedBatteryDeviceId, setSelectedBatteryDeviceId] = useState<string>("all");
+
+  const byosSupported = isLocalDirectorySyncSupported();
+  const batteryDeviceIds = Array.from(new Set(batteryHistory.map((s) => s.logicalId)));
+  const filteredBatterySamples =
+    selectedBatteryDeviceId === "all"
+      ? batteryHistory
+      : batteryHistory.filter((s) => s.logicalId === selectedBatteryDeviceId);
+  const batterySummary = summarizeBatteryHealth(filteredBatterySamples);
 
   const sectionTabs: readonly { readonly id: SettingsSectionId; readonly label: string }[] = [
     {
@@ -807,6 +843,268 @@ export function SettingsWorkspace({
             </>
           }
         />
+      )}
+
+      {/* Wave 3: Battery Health History & Discharge Sparkline (visible on Bildirimler & Pil tab) */}
+      {section === "batteryAlerts" && (
+        <section
+          aria-label={locale === "tr" ? "Pil Sağlığı Geçmişi" : "Battery Health History"}
+          className="card p-4 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/[0.08]">
+            <div className="flex items-center gap-2">
+              <BatteryCharging className="h-4 w-4 text-[#10B981]" aria-hidden="true" />
+              <h3 className="text-xs font-bold uppercase tracking-[0.06em] text-foreground">
+                {locale === "tr"
+                  ? "PİL SAĞLIĞI GEÇMİŞİ & DEŞARJ ANALİTİĞİ (INDEXEDDB V4)"
+                  : "BATTERY HEALTH HISTORY & DISCHARGE ANALYTICS (INDEXEDDB V4)"}
+              </h3>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {onRecordBatterySnapshot && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="h-7 px-2.5 text-[11px]"
+                  onPress={() => void onRecordBatterySnapshot()}
+                >
+                  <Activity className="h-3 w-3" aria-hidden="true" />
+                  <span>{locale === "tr" ? "Anlık Örnek Kaydet" : "Record Sample Now"}</span>
+                </Button>
+              )}
+              {onClearBatteryHistory && batteryHistory.length > 0 && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="h-7 px-2.5 text-[11px]"
+                  onPress={() => void onClearBatteryHistory()}
+                >
+                  <Trash2 className="h-3 w-3" aria-hidden="true" />
+                  <span>{locale === "tr" ? "Geçmişi Temizle" : "Clear History"}</span>
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {batteryDeviceIds.length > 1 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSelectedBatteryDeviceId("all")}
+                className={`h-7 px-3 rounded-full border text-[11px] font-medium cursor-pointer ${
+                  selectedBatteryDeviceId === "all"
+                    ? "border-white/25 bg-white/14 text-foreground"
+                    : "border-white/12 bg-white/[0.04] text-muted hover:text-foreground"
+                }`}
+              >
+                {locale === "tr" ? "Tüm Cihazlar" : "All Devices"} ({batteryHistory.length})
+              </button>
+              {batteryDeviceIds.map((devId) => {
+                const label =
+                  batteryHistory.find((s) => s.logicalId === devId)?.displayName ?? devId;
+                return (
+                  <button
+                    key={devId}
+                    type="button"
+                    onClick={() => setSelectedBatteryDeviceId(devId)}
+                    className={`h-7 px-3 rounded-full border text-[11px] font-medium cursor-pointer ${
+                      selectedBatteryDeviceId === devId
+                        ? "border-white/25 bg-white/14 text-foreground"
+                        : "border-white/12 bg-white/[0.04] text-muted hover:text-foreground"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+            <div className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
+              <div className="text-[10px] text-muted">
+                {locale === "tr" ? "Kayıtlı Örnek" : "Samples"}
+              </div>
+              <div className="font-mono font-bold text-sm text-foreground tabular-nums">
+                {batterySummary.sampleCount}
+              </div>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
+              <div className="text-[10px] text-muted">
+                {locale === "tr" ? "Ort. / Min – Maks" : "Avg / Min – Max"}
+              </div>
+              <div className="font-mono font-bold text-sm text-foreground tabular-nums">
+                {batterySummary.avgPercent !== null
+                  ? `%${batterySummary.avgPercent} (${batterySummary.minPercent}–${batterySummary.maxPercent})`
+                  : "—"}
+              </div>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
+              <div className="text-[10px] text-muted">
+                {locale === "tr" ? "Tahmini Tüketim" : "Est. Drain Rate"}
+              </div>
+              <div className="font-mono font-bold text-sm text-foreground tabular-nums">
+                {batterySummary.estimatedDrainPerHour !== null
+                  ? `%${batterySummary.estimatedDrainPerHour}/sa`
+                  : "—"}
+              </div>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
+              <div className="text-[10px] text-muted">
+                {locale === "tr" ? "Şarj Döngüsü" : "Charge Transitions"}
+              </div>
+              <div className="font-mono font-bold text-sm text-foreground tabular-nums">
+                {batterySummary.chargeTransitions}
+              </div>
+            </div>
+          </div>
+
+          {filteredBatterySamples.length >= 2 ? (
+            <div className="rounded-xl border border-white/10 bg-black/25 p-3">
+              <svg
+                viewBox="0 0 600 110"
+                className="w-full h-24 overflow-visible"
+                role="img"
+                aria-label={
+                  locale === "tr"
+                    ? "Pil seviyesi zaman serisi grafiği"
+                    : "Battery percentage history sparkline"
+                }
+              >
+                <line
+                  x1="0"
+                  y1="10"
+                  x2="600"
+                  y2="10"
+                  stroke="rgba(255,255,255,0.08)"
+                  strokeDasharray="3 3"
+                />
+                <line
+                  x1="0"
+                  y1="55"
+                  x2="600"
+                  y2="55"
+                  stroke="rgba(255,255,255,0.08)"
+                  strokeDasharray="3 3"
+                />
+                <line x1="0" y1="100" x2="600" y2="100" stroke="rgba(255,255,255,0.12)" />
+                <polyline
+                  fill="none"
+                  stroke="#10B981"
+                  strokeWidth="2.2"
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  points={filteredBatterySamples
+                    .map((sample, i) => {
+                      const x = (i / Math.max(1, filteredBatterySamples.length - 1)) * 590 + 5;
+                      const y = 100 - (sample.batteryPercent / 100) * 90;
+                      return `${x.toFixed(1)},${y.toFixed(1)}`;
+                    })
+                    .join(" ")}
+                />
+              </svg>
+            </div>
+          ) : (
+            <p className="text-xs text-muted">
+              {locale === "tr"
+                ? "Kablosuz cihazlar bağlı kaldıkça pil örnekleri otomatik olarak yerel IndexedDB'ye kaydedilir; grafiği anında görmek için 'Anlık Örnek Kaydet' düğmesini kullanabilirsiniz."
+                : "Battery samples are automatically recorded locally while wireless peripherals are connected; click 'Record Sample Now' to log an immediate point."}
+            </p>
+          )}
+        </section>
+      )}
+
+      {/* Wave 3: BYOS Local Sync Folder (File System Access API — Zero OAuth / Zero Server) */}
+      {section === "aboutPrivacy" && (
+        <section
+          aria-label={
+            locale === "tr"
+              ? "BYOS Yerel Klasör Senkronizasyonu"
+              : "BYOS Local Folder Synchronization"
+          }
+          className="card p-4 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/[0.08]">
+            <div className="flex items-center gap-2">
+              <FolderSync className="h-4 w-4 text-[#6C63FF]" aria-hidden="true" />
+              <h3 className="text-xs font-bold uppercase tracking-[0.06em] text-foreground">
+                {locale === "tr"
+                  ? "BYOS YEREL KLASÖR SENKRONİZASYONU (SIFIR SUNUCU · SHA-256)"
+                  : "BYOS LOCAL FOLDER SYNC (ZERO SERVER · SHA-256)"}
+              </h3>
+            </div>
+            <span className="text-[11px] font-mono text-muted">
+              {byosDirectoryName
+                ? `${locale === "tr" ? "Klasör:" : "Folder:"} ${byosDirectoryName}`
+                : locale === "tr"
+                  ? "Klasör Bağlı Değil"
+                  : "No Folder Linked"}
+            </span>
+          </div>
+
+          <p className="text-xs text-muted leading-relaxed">
+            {locale === "tr"
+              ? "OAuth veya merkezi sunucu olmadan tüm cihaz profillerinizi, QuickSet sahnelerinizi ve pil geçmişinizi bilgisayarınızdaki herhangi bir yerel klasöre (Google Drive, OneDrive, iCloud veya Syncthing senkron klasörünüz dahil) SHA-256 imzalı JSON olarak eşitleyebilirsiniz."
+              : "Sync all device shadows, QuickSet loadouts, Schema 19 backups, and battery history as a SHA-256 verified JSON snapshot directly into any local folder (including your Google Drive, OneDrive, iCloud, or Syncthing folder) with zero OAuth and zero servers."}
+          </p>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {onConnectByosDirectory && (
+              <Button
+                size="sm"
+                variant="secondary"
+                isDisabled={!byosSupported}
+                onPress={() => void onConnectByosDirectory()}
+              >
+                <FolderSync className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {byosDirectoryName
+                    ? locale === "tr"
+                      ? "Klasörü Değiştir"
+                      : "Change Folder"
+                    : locale === "tr"
+                      ? "Senkron Klasörü Seç"
+                      : "Select Sync Folder"}
+                </span>
+              </Button>
+            )}
+            {onPushByosSnapshot && (
+              <Button
+                size="sm"
+                variant="secondary"
+                isDisabled={!byosDirectoryName}
+                onPress={() => void onPushByosSnapshot()}
+              >
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{locale === "tr" ? "Klasöre Yaz (Push)" : "Push to Folder"}</span>
+              </Button>
+            )}
+            {onPullByosSnapshot && (
+              <Button
+                size="sm"
+                variant="secondary"
+                isDisabled={!byosDirectoryName}
+                onPress={() => void onPullByosSnapshot()}
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{locale === "tr" ? "Klasörden Geri Yükle (Pull)" : "Pull from Folder"}</span>
+              </Button>
+            )}
+            {byosLastSyncedAt && (
+              <span className="text-[11px] font-mono text-emerald-300">
+                {locale === "tr" ? "Son Eşitleme:" : "Last Sync:"}{" "}
+                {new Date(byosLastSyncedAt).toLocaleTimeString()}
+              </span>
+            )}
+          </div>
+          {!byosSupported && (
+            <p className="text-[11px] text-amber-300">
+              {locale === "tr"
+                ? "Bu tarayıcı File System Access API (showDirectoryPicker) desteklemiyor; yukarıdaki JSON Dışa Aktar / Yükle düğmelerini kullanabilirsiniz."
+                : "This browser does not expose File System Access API (showDirectoryPicker); use the JSON Export / Import buttons above."}
+            </p>
+          )}
+        </section>
       )}
 
       <BottomActionCapsule

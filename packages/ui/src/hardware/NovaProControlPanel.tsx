@@ -682,8 +682,12 @@ export function NovaProControlPanel({
                         <Button
                           key={gm}
                           size="sm"
-                          className="h-7 px-2.5 text-[11px]"
-                          variant={status.gainMode === gm ? "primary" : "secondary"}
+                          className={`h-7 px-2.5 text-[11px] rounded-full! ${
+                            status.gainMode === gm
+                              ? "border-white/25! bg-white/15! text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+                              : ""
+                          }`}
+                          variant="secondary"
                           onPress={() => onSetGainMode(gm)}
                         >
                           {gm === "high"
@@ -714,8 +718,12 @@ export function NovaProControlPanel({
                         <Button
                           key={opt.lvl}
                           size="sm"
-                          className="h-7 px-1 text-[10px]"
-                          variant={status.sidetoneLevel === opt.lvl ? "primary" : "secondary"}
+                          className={`h-7 px-1 text-[10px] rounded-full! ${
+                            status.sidetoneLevel === opt.lvl
+                              ? "border-white/25! bg-white/15! text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+                              : ""
+                          }`}
+                          variant="secondary"
                           onPress={() => onSetSidetone(opt.lvl)}
                         >
                           {locale === "tr" ? opt.tr : opt.en}
@@ -765,8 +773,12 @@ export function NovaProControlPanel({
                         <Button
                           key={mode}
                           size="sm"
-                          className="h-7 text-[10px]"
-                          variant={status.ancMode === mode ? "primary" : "secondary"}
+                          className={`h-7 text-[10px] rounded-full! ${
+                            status.ancMode === mode
+                              ? "border-white/25! bg-white/15! text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+                              : ""
+                          }`}
+                          variant="secondary"
                           onPress={() =>
                             onSetAncMode(
                               mode,
