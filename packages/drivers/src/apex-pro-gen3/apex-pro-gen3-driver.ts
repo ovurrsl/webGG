@@ -419,8 +419,8 @@ export class ApexProGen3Driver implements KeyboardDriverCapabilities {
       payload[2 + i * 4 + 2] = u.color.g & 0xff;
       payload[2 + i * 4 + 3] = u.color.b & 0xff;
     }
-    this.ctx.gate.markTemporaryRgbActive();
     await this.ctx.gate.sendNoReply({ reportType: "feature", payload });
+    this.ctx.gate.markTemporaryRgbActive();
   }
 
   async releaseTemporaryRgb(): Promise<void> {
