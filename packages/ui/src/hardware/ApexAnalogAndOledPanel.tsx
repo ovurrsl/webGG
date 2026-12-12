@@ -17,6 +17,7 @@ import {
   GlassBandHeader,
   HeroSlider,
   HeroSwitch,
+  SpatialLeaderOverlay,
   StatusPill,
   StudioTabBar,
   type StudioTabItem,
@@ -381,36 +382,13 @@ export function ApexAnalogAndOledPanel({
             <div className="relative flex flex-col items-center justify-center py-4 sm:py-6">
               <div className="webgg-hero-core" aria-hidden="true" />
               <div className="webgg-hero-ring" aria-hidden="true" />
-              <svg
-                className="webgg-stage-contour"
-                viewBox="0 0 560 220"
-                fill="none"
-                aria-hidden="true"
-              >
-                <ellipse
-                  cx="280"
-                  cy="122"
-                  rx="246"
-                  ry="66"
-                  stroke="rgba(125,211,252,0.16)"
-                  strokeWidth="1"
-                  strokeDasharray="4 6"
-                />
-                <ellipse
-                  cx="280"
-                  cy="122"
-                  rx="178"
-                  ry="42"
-                  stroke="rgba(124,140,255,0.22)"
-                  strokeWidth="1"
-                />
-              </svg>
+              <SpatialLeaderOverlay variant="keyboard" />
 
               <DeviceProductImage
                 family="keyboard-apex-pro-gen3"
                 category="keyboard"
                 displayName="Apex Pro TKL Wireless Gen 3"
-                sizeClass="h-44 w-full max-w-md sm:h-56 webgg-hero-prod relative z-10"
+                sizeClass="h-56 w-full max-w-lg sm:h-72 webgg-hero-prod relative z-10"
                 variant="floating"
               />
 

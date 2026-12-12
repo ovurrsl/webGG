@@ -6,6 +6,7 @@ import {
   DeviceProductImage,
   GlassBandHeader,
   HeroSlider,
+  SpatialLeaderOverlay,
   StatusPill,
   StudioTabBar,
   type StudioTabItem,
@@ -260,36 +261,13 @@ export function Arena9ControlPanel({
             <div className="relative flex flex-col items-center justify-center w-full py-6 sm:py-10">
               <div className="webgg-hero-core" aria-hidden="true" />
               <div className="webgg-hero-ring" aria-hidden="true" />
-              <svg
-                className="webgg-stage-contour"
-                viewBox="0 0 420 260"
-                fill="none"
-                aria-hidden="true"
-              >
-                <ellipse
-                  cx="210"
-                  cy="148"
-                  rx="178"
-                  ry="68"
-                  stroke="rgba(125,211,252,0.18)"
-                  strokeWidth="1"
-                  strokeDasharray="4 6"
-                />
-                <ellipse
-                  cx="210"
-                  cy="148"
-                  rx="126"
-                  ry="44"
-                  stroke="rgba(124,140,255,0.22)"
-                  strokeWidth="1"
-                />
-              </svg>
+              <SpatialLeaderOverlay variant="speaker" />
 
               <DeviceProductImage
                 family="audio-arena-9"
                 category="speaker"
                 displayName="Arena 9"
-                sizeClass="h-64 w-64 sm:h-80 sm:w-80 webgg-hero-prod relative z-10"
+                sizeClass="h-72 w-72 sm:h-96 sm:w-96 webgg-hero-prod relative z-10"
                 variant="floating"
               />
             </div>
@@ -357,21 +335,19 @@ export function Arena9ControlPanel({
               />
 
               <Card.Content className="pt-3">
-                <div className="grid grid-cols-2 gap-2 text-center text-xs">
+                <div className="grid grid-cols-5 sm:grid-cols-10 gap-1 text-center text-xs rounded-2xl border border-border bg-surface-secondary/50 px-2 py-3">
                   {EQ_LABELS.map((freq, idx) => {
                     const db = status.eqBandsDb[idx] ?? 0;
                     return (
-                      <Surface
-                        key={freq}
-                        variant="secondary"
-                        className="p-2 rounded-2xl border border-border space-y-1.5"
-                      >
+                      <div key={freq} className="flex flex-col items-center gap-1.5 min-w-0">
                         <Slider
+                          orientation="vertical"
                           value={db}
                           minValue={-10}
                           maxValue={10}
                           step={1}
                           aria-label={`Arena EQ ${freq} Hz`}
+                          className="items-center gap-1"
                           onChange={(nextVal) => {
                             const numeric =
                               typeof nextVal === "number" ? nextVal : (nextVal[0] ?? 0);
@@ -380,7 +356,7 @@ export function Arena9ControlPanel({
                             onChangeEqBands(next);
                           }}
                         >
-                          <Label className="font-mono text-[11px] font-bold tabular-nums">
+                          <Label className="font-mono text-[9px] font-bold tabular-nums leading-none">
                             {db > 0 ? `+${db}` : db}
                           </Label>
                           <Slider.Track>
@@ -388,8 +364,8 @@ export function Arena9ControlPanel({
                             <Slider.Thumb />
                           </Slider.Track>
                         </Slider>
-                        <div className="font-mono text-[10px] text-muted">{freq}</div>
-                      </Surface>
+                        <div className="font-mono text-[9px] text-muted leading-none">{freq}</div>
+                      </div>
                     );
                   })}
                 </div>

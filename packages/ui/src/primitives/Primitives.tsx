@@ -193,7 +193,7 @@ export function GlassBandHeader({
             {icon}
           </span>
         )}
-        <HeadingTag className="text-sm font-semibold tracking-tight leading-snug text-foreground">
+        <HeadingTag className="text-[13px] font-bold tracking-tight leading-snug text-foreground">
           {title}
         </HeadingTag>
         {subtitle && (
@@ -222,6 +222,133 @@ export function CompatGlassPill({ badge = "UYUMLU", label }: CompatGlassPillProp
       </span>
       <span className="text-foreground truncate">{label}</span>
     </div>
+  );
+}
+
+export type SpatialLeaderVariant = "keyboard" | "mouse" | "headset" | "speaker" | "mousepad";
+
+export interface SpatialLeaderOverlayProps {
+  readonly variant: SpatialLeaderVariant;
+  readonly showMouseZones?: boolean | undefined;
+}
+
+/**
+ * 90° orthogonal blueprint leader lines + glowing hardware anchor nodes matching
+ * the Spatial HUD reference design language.
+ */
+export function SpatialLeaderOverlay({
+  variant,
+  showMouseZones = false,
+}: SpatialLeaderOverlayProps) {
+  const leftNodes =
+    variant === "keyboard"
+      ? [
+          { path: "M 0 68 L 138 68 L 182 104", cx: 182, cy: 104 },
+          { path: "M 0 212 L 154 212 L 198 172", cx: 198, cy: 172 },
+        ]
+      : variant === "mousepad"
+        ? [
+            { path: "M 0 84 L 116 84 L 154 110", cx: 154, cy: 110 },
+            { path: "M 0 198 L 122 198 L 160 172", cx: 160, cy: 172 },
+          ]
+        : [
+            { path: "M 0 68 L 168 68 L 222 106", cx: 222, cy: 106 },
+            { path: "M 0 140 L 158 140 L 208 140", cx: 208, cy: 140 },
+            { path: "M 0 212 L 172 212 L 226 176", cx: 226, cy: 176 },
+          ];
+
+  const rightNodes =
+    variant === "keyboard"
+      ? [
+          { path: "M 640 68 L 502 68 L 458 104", cx: 458, cy: 104 },
+          { path: "M 640 212 L 486 212 L 442 172", cx: 442, cy: 172 },
+        ]
+      : variant === "mousepad"
+        ? [
+            { path: "M 640 84 L 524 84 L 486 110", cx: 486, cy: 110 },
+            { path: "M 640 198 L 518 198 L 480 172", cx: 480, cy: 172 },
+          ]
+        : [
+            { path: "M 640 68 L 472 68 L 418 106", cx: 418, cy: 106 },
+            { path: "M 640 140 L 482 140 L 432 140", cx: 432, cy: 140 },
+            { path: "M 640 212 L 468 212 L 414 176", cx: 414, cy: 176 },
+          ];
+
+  return (
+    <svg
+      data-spatial-leaders="true"
+      className="webgg-stage-contour"
+      viewBox="0 0 640 280"
+      fill="none"
+      aria-hidden="true"
+    >
+      <ellipse
+        cx="320"
+        cy="140"
+        rx="210"
+        ry="88"
+        stroke="rgba(129, 140, 248, 0.22)"
+        strokeWidth="1"
+        strokeDasharray="4 6"
+      />
+      <ellipse
+        cx="320"
+        cy="140"
+        rx="148"
+        ry="62"
+        stroke="rgba(56, 189, 248, 0.22)"
+        strokeWidth="1"
+      />
+
+      {showMouseZones && (
+        <>
+          <rect
+            x="244"
+            y="40"
+            width="152"
+            height="64"
+            rx="6"
+            stroke="rgba(129, 140, 248, 0.58)"
+            strokeWidth="1"
+            strokeDasharray="4 3"
+          />
+          <rect
+            x="244"
+            y="108"
+            width="152"
+            height="66"
+            rx="6"
+            stroke="rgba(129, 140, 248, 0.58)"
+            strokeWidth="1"
+            strokeDasharray="4 3"
+          />
+          <rect
+            x="244"
+            y="178"
+            width="152"
+            height="64"
+            rx="6"
+            stroke="rgba(129, 140, 248, 0.58)"
+            strokeWidth="1"
+            strokeDasharray="4 3"
+          />
+        </>
+      )}
+
+      {[...leftNodes, ...rightNodes].map((node) => (
+        <g key={`${node.cx}-${node.cy}-${node.path}`}>
+          <path
+            d={node.path}
+            stroke="rgba(129, 140, 248, 0.78)"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle cx={node.cx} cy={node.cy} r="8" fill="rgba(129, 140, 248, 0.3)" />
+          <circle cx={node.cx} cy={node.cy} r="3.75" fill="#e0e7ff" />
+        </g>
+      ))}
+    </svg>
   );
 }
 

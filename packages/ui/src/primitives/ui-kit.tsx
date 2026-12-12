@@ -403,12 +403,17 @@ function SliderTrack({ className, ...rest }: AriaSliderTrackProps) {
 function SliderFill({ className, style, ...rest }: HTMLAttributes<HTMLDivElement>) {
   const state = useContext(SliderStateContext);
   const pct = state ? Math.max(0, Math.min(100, state.getThumbPercent(0) * 100)) : 0;
+  const isVertical = state?.orientation === "vertical";
   return (
     <div
       {...rest}
       aria-hidden="true"
       className={cn("slider__fill", className)}
-      style={{ width: `${pct}%`, ...style }}
+      style={
+        isVertical
+          ? { height: `${pct}%`, bottom: 0, top: "auto", width: "100%", ...style }
+          : { width: `${pct}%`, ...style }
+      }
     />
   );
 }

@@ -4,6 +4,7 @@ import type { StreamingPolicyMode } from "@webgg/effects";
 import {
   DeviceProductImage,
   GlassBandHeader,
+  SpatialLeaderOverlay,
   StatusPill,
   StreamingPolicyBar,
 } from "../primitives/Primitives.js";
@@ -245,9 +246,9 @@ export function QckPrismControlPanel({
             <div className="webgg-hero-core" aria-hidden="true" />
             <div className="webgg-hero-ring" aria-hidden="true" />
             <div
-              className="relative z-10 w-full rounded-3xl p-5 sm:p-6 flex flex-col items-center justify-center gap-4 overflow-hidden bg-[#12111d]/85"
+              className="relative z-10 w-full rounded-3xl p-5 sm:p-6 flex flex-col items-center justify-center gap-4 overflow-hidden bg-[#101422]/45 backdrop-blur-md"
               style={{
-                borderWidth: "4px",
+                borderWidth: "3px",
                 borderStyle: "solid",
                 borderColor: `${z1Css} ${z2Css} ${z2Css} ${z1Css}`,
                 boxShadow: `-18px -14px 48px -18px ${z1Css}, 18px 14px 48px -18px ${z2Css}`,
@@ -268,7 +269,7 @@ export function QckPrismControlPanel({
                 family="mousemat-qck-prism"
                 category="mousepad"
                 displayName={displayName}
-                sizeClass="h-44 w-72 sm:h-52 sm:w-80 webgg-hero-prod"
+                sizeClass="h-52 w-80 sm:h-60 sm:w-96 webgg-hero-prod relative z-10"
                 variant="floating"
               />
 
@@ -281,6 +282,7 @@ export function QckPrismControlPanel({
                 </Chip>
               </div>
             </div>
+            <SpatialLeaderOverlay variant="mousepad" />
           </div>
         </div>
 

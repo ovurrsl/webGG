@@ -16,6 +16,7 @@ import {
   HeroSlider,
   HeroSwitch,
   NativeConfirmDialog,
+  SpatialLeaderOverlay,
   StatusPill,
   StudioTabBar,
   type StudioTabItem,
@@ -563,36 +564,13 @@ export function MouseControlPanel({
             <div className="relative flex flex-col items-center justify-center w-full py-6 sm:py-10">
               <div className="webgg-hero-core" aria-hidden="true" />
               <div className="webgg-hero-ring" aria-hidden="true" />
-              <svg
-                className="webgg-stage-contour"
-                viewBox="0 0 420 260"
-                fill="none"
-                aria-hidden="true"
-              >
-                <ellipse
-                  cx="210"
-                  cy="148"
-                  rx="178"
-                  ry="68"
-                  stroke="rgba(125,211,252,0.18)"
-                  strokeWidth="1"
-                  strokeDasharray="4 6"
-                />
-                <ellipse
-                  cx="210"
-                  cy="148"
-                  rx="126"
-                  ry="44"
-                  stroke="rgba(124,140,255,0.22)"
-                  strokeWidth="1"
-                />
-              </svg>
+              <SpatialLeaderOverlay variant="mouse" />
 
               <DeviceProductImage
                 family={familyId}
                 category="mouse"
                 displayName={displayName}
-                sizeClass="h-64 w-64 sm:h-80 sm:w-80 webgg-hero-prod relative z-10"
+                sizeClass="h-72 w-72 sm:h-96 sm:w-96 webgg-hero-prod relative z-10"
                 variant="floating"
               />
             </div>
@@ -785,6 +763,8 @@ export function MouseControlPanel({
         <MouseRgbAndPowerTab
           locale={locale}
           isAerox5={isAerox5}
+          familyId={familyId}
+          displayName={displayName}
           rgbZones={rgbZones}
           rainbowEnabled={rainbowEnabled ?? localRainbow}
           reactiveColor={reactiveColor !== undefined ? reactiveColor : localReactive}

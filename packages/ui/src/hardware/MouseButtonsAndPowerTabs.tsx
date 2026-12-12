@@ -11,8 +11,10 @@ import type { StreamingPolicyMode } from "@webgg/effects";
 import { MousePointerClick, Palette, Power } from "lucide-react";
 import { useState } from "react";
 import {
+  DeviceProductImage,
   HeroSlider,
   HeroSwitch,
+  SpatialLeaderOverlay,
   StatusPill,
   StreamingPolicyBar,
 } from "../primitives/Primitives.js";
@@ -248,6 +250,8 @@ export function MouseButtonsTab({
 export function MouseRgbAndPowerTab({
   locale,
   isAerox5,
+  familyId,
+  displayName,
   rgbZones,
   rainbowEnabled,
   reactiveColor,
@@ -270,6 +274,8 @@ export function MouseRgbAndPowerTab({
 }: {
   readonly locale: Locale;
   readonly isAerox5: boolean;
+  readonly familyId?: "mouse-aerox3-gen2" | "mouse-aerox5-wireless" | undefined;
+  readonly displayName?: string | undefined;
   readonly rgbZones: readonly [RgbColor, RgbColor, RgbColor];
   readonly rainbowEnabled: boolean;
   readonly reactiveColor: RgbColor | null;
@@ -290,204 +296,253 @@ export function MouseRgbAndPowerTab({
   readonly onChangeStreamingPolicy: (policy: StreamingPolicyMode) => void;
   readonly onToggleStreaming: (active: boolean) => void;
 }) {
-  return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
-      <Card className="p-1">
-        <Card.Header className="flex flex-row items-center justify-between gap-2">
-          <Card.Title className="inline-flex items-center gap-2 text-sm">
-            <Palette className="h-4 w-4 text-accent" aria-hidden="true" />
-            {locale === "tr" ? "3 Bölgeli RGB & Efektler" : "3-Zone RGB & Effects"}
-          </Card.Title>
-          {(isAerox5 || onWriteRainbowEffect) && (
-            <Button
-              size="sm"
-              variant={rainbowEnabled ? "primary" : "secondary"}
-              onPress={() => onWriteRainbowEffect?.()}
-            >
-              {translate(locale, "web.mouseRainbowEffect")}
-            </Button>
-          )}
-        </Card.Header>
+  const resolvedFamily = familyId ?? (isAerox5 ? "mouse-aerox5-wireless" : "mouse-aerox3-gen2");
+  const resolvedName = displayName ?? (isAerox5 ? "Aerox 5 Wireless" : "Aerox 3 Wireless Gen 2");
 
-        <Card.Content className="space-y-4">
-          {([0, 1, 2] as const).map((zoneIdx) => {
-            const zone = rgbZones[zoneIdx];
-            const key = RGB_ZONE_KEYS[zoneIdx];
-            return (
-              <Surface key={key} variant="secondary" className="rounded-2xl p-3 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold">
-                    {locale === "tr" ? `Bölge ${zoneIdx + 1}` : `Zone ${zoneIdx + 1}`}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-muted tabular-nums">
-                      rgb({zone.r}, {zone.g}, {zone.b})
+  return (
+    <div className="webgg-studio-stage text-xs">
+      <div className="webgg-stage-left">
+        <Card className="p-1">
+          <Card.Header className="flex flex-row items-center justify-between gap-2">
+            <Card.Title className="inline-flex items-center gap-2 text-sm">
+              <Palette className="h-4 w-4 text-accent" aria-hidden="true" />
+              {locale === "tr" ? "3 Bölgeli RGB & Efektler" : "3-Zone RGB & Effects"}
+            </Card.Title>
+            {(isAerox5 || onWriteRainbowEffect) && (
+              <Button
+                size="sm"
+                variant={rainbowEnabled ? "primary" : "secondary"}
+                onPress={() => onWriteRainbowEffect?.()}
+              >
+                {translate(locale, "web.mouseRainbowEffect")}
+              </Button>
+            )}
+          </Card.Header>
+
+          <Card.Content className="space-y-4">
+            {([0, 1, 2] as const).map((zoneIdx) => {
+              const zone = rgbZones[zoneIdx];
+              const key = RGB_ZONE_KEYS[zoneIdx];
+              return (
+                <Surface key={key} variant="secondary" className="rounded-2xl p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold">
+                      {locale === "tr" ? `Bölge ${zoneIdx + 1}` : `Zone ${zoneIdx + 1}`}
                     </span>
-                    <input
-                      type="color"
-                      aria-label={`Zone ${zoneIdx + 1} Color`}
-                      className="h-7 w-9 rounded border border-border bg-transparent cursor-pointer"
-                      value={rgbToHex(zone)}
-                      onChange={(e) => {
-                        const nextCol = hexToRgb(e.target.value);
-                        const nextZones: [RgbColor, RgbColor, RgbColor] = [
-                          zoneIdx === 0 ? nextCol : rgbZones[0],
-                          zoneIdx === 1 ? nextCol : rgbZones[1],
-                          zoneIdx === 2 ? nextCol : rgbZones[2],
-                        ];
-                        onWriteRgbZones(nextZones);
-                      }}
-                    />
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {RGB_PRESETS.map((p) => {
-                    const matched =
-                      zone.r === p.color.r && zone.g === p.color.g && zone.b === p.color.b;
-                    return (
-                      <Button
-                        key={`${key}-${p.id}`}
-                        size="sm"
-                        variant={matched ? "primary" : "tertiary"}
-                        onPress={() => {
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-muted tabular-nums">
+                        rgb({zone.r}, {zone.g}, {zone.b})
+                      </span>
+                      <input
+                        type="color"
+                        aria-label={`Zone ${zoneIdx + 1} Color`}
+                        className="h-7 w-9 rounded border border-border bg-transparent cursor-pointer"
+                        value={rgbToHex(zone)}
+                        onChange={(e) => {
+                          const nextCol = hexToRgb(e.target.value);
                           const nextZones: [RgbColor, RgbColor, RgbColor] = [
-                            zoneIdx === 0 ? p.color : rgbZones[0],
-                            zoneIdx === 1 ? p.color : rgbZones[1],
-                            zoneIdx === 2 ? p.color : rgbZones[2],
+                            zoneIdx === 0 ? nextCol : rgbZones[0],
+                            zoneIdx === 1 ? nextCol : rgbZones[1],
+                            zoneIdx === 2 ? nextCol : rgbZones[2],
                           ];
                           onWriteRgbZones(nextZones);
                         }}
-                      >
-                        <svg width="10" height="10" aria-hidden="true">
-                          <rect
-                            width="10"
-                            height="10"
-                            rx="3"
-                            fill={`rgb(${p.color.r}, ${p.color.g}, ${p.color.b})`}
-                          />
-                        </svg>
-                        <span>{p.label}</span>
-                      </Button>
-                    );
-                  })}
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {RGB_PRESETS.map((p) => {
+                      const matched =
+                        zone.r === p.color.r && zone.g === p.color.g && zone.b === p.color.b;
+                      return (
+                        <Button
+                          key={`${key}-${p.id}`}
+                          size="sm"
+                          variant={matched ? "primary" : "tertiary"}
+                          onPress={() => {
+                            const nextZones: [RgbColor, RgbColor, RgbColor] = [
+                              zoneIdx === 0 ? p.color : rgbZones[0],
+                              zoneIdx === 1 ? p.color : rgbZones[1],
+                              zoneIdx === 2 ? p.color : rgbZones[2],
+                            ];
+                            onWriteRgbZones(nextZones);
+                          }}
+                        >
+                          <svg width="10" height="10" aria-hidden="true">
+                            <rect
+                              width="10"
+                              height="10"
+                              rx="3"
+                              fill={`rgb(${p.color.r}, ${p.color.g}, ${p.color.b})`}
+                            />
+                          </svg>
+                          <span>{p.label}</span>
+                        </Button>
+                      );
+                    })}
+                  </div>
+                </Surface>
+              );
+            })}
+
+            <StreamingPolicyBar
+              locale={locale}
+              policy={streamingPolicy}
+              streamingActive={streamingActive}
+              paused={streamingPaused}
+              onChangePolicy={onChangeStreamingPolicy}
+              onToggleStreaming={onToggleStreaming}
+              releaseLabel={locale === "tr" ? "Sabit RGB'ye Dön" : "Release to Static RGB"}
+              onReleaseToHardware={() => onWriteRgbZones(rgbZones)}
+            />
+          </Card.Content>
+        </Card>
+      </div>
+
+      <div className="webgg-stage-center py-4 lg:py-8">
+        <div className="relative flex flex-col items-center justify-center w-full py-6 sm:py-10">
+          <div className="webgg-hero-core" aria-hidden="true" />
+          <div className="webgg-hero-ring" aria-hidden="true" />
+          <SpatialLeaderOverlay variant="mouse" showMouseZones />
+
+          <DeviceProductImage
+            family={resolvedFamily}
+            category="mouse"
+            displayName={resolvedName}
+            sizeClass="h-72 w-72 sm:h-96 sm:w-96 webgg-hero-prod relative z-10"
+            variant="floating"
+          />
+        </div>
+
+        <div className="relative z-10 w-full max-w-sm grid grid-cols-3 gap-2 text-center text-xs mt-2">
+          {([0, 1, 2] as const).map((zIdx) => {
+            const zColor = rgbZones[zIdx];
+            const zLabel =
+              zIdx === 0
+                ? locale === "tr"
+                  ? "Bölge 1 · Üst"
+                  : "Zone 1 · Top"
+                : zIdx === 1
+                  ? locale === "tr"
+                    ? "Bölge 2 · Orta"
+                    : "Zone 2 · Mid"
+                  : locale === "tr"
+                    ? "Bölge 3 · Alt"
+                    : "Zone 3 · Base";
+            return (
+              <Surface key={RGB_ZONE_KEYS[zIdx]} variant="secondary" className="rounded-xl p-2">
+                <div className="text-[10px] text-muted">{zLabel}</div>
+                <div className="font-mono font-semibold text-[11px] tabular-nums">
+                  {rgbToHex(zColor)}
                 </div>
               </Surface>
             );
           })}
+        </div>
+      </div>
 
-          <StreamingPolicyBar
-            locale={locale}
-            policy={streamingPolicy}
-            streamingActive={streamingActive}
-            paused={streamingPaused}
-            onChangePolicy={onChangeStreamingPolicy}
-            onToggleStreaming={onToggleStreaming}
-            releaseLabel={locale === "tr" ? "Sabit RGB'ye Dön" : "Release to Static RGB"}
-            onReleaseToHardware={() => onWriteRgbZones(rgbZones)}
-          />
-        </Card.Content>
-      </Card>
+      <div className="webgg-stage-right">
+        <Card className="p-1">
+          <Card.Header>
+            <Card.Title className="inline-flex items-center gap-2 text-sm">
+              <Power className="h-4 w-4 text-accent" aria-hidden="true" />
+              {locale === "tr" ? "Güç Yönetimi & Ek Aydınlatma" : "Power & Startup Lighting"}
+            </Card.Title>
+          </Card.Header>
 
-      <Card className="p-1">
-        <Card.Header>
-          <Card.Title className="inline-flex items-center gap-2 text-sm">
-            <Power className="h-4 w-4 text-accent" aria-hidden="true" />
-            {locale === "tr" ? "Güç Yönetimi & Ek Aydınlatma" : "Power & Startup Lighting"}
-          </Card.Title>
-        </Card.Header>
-
-        <Card.Content className="space-y-4">
-          <HeroSlider
-            label={translate(locale, "web.mouseDimSeconds")}
-            min={0}
-            max={1200}
-            step={15}
-            value={dimSeconds}
-            displayValue={`${dimSeconds}s`}
-            onChange={(val) => onWriteDimTimerSeconds?.(val)}
-          />
-
-          {(isAerox5 || onWriteSleepTimerMinutes) && (
+          <Card.Content className="space-y-4">
             <HeroSlider
-              label={translate(locale, "web.mouseSleepMinutes")}
+              label={translate(locale, "web.mouseDimSeconds")}
               min={0}
-              max={20}
-              step={1}
-              value={sleepMinutes}
-              displayValue={`${sleepMinutes} min`}
-              onChange={(val) => onWriteSleepTimerMinutes?.(val)}
+              max={1200}
+              step={15}
+              value={dimSeconds}
+              displayValue={`${dimSeconds}s`}
+              onChange={(val) => onWriteDimTimerSeconds?.(val)}
             />
-          )}
 
-          {(!isAerox5 || onWriteHighEfficiencyMode) && (
-            <Surface variant="secondary" className="rounded-2xl p-3">
-              <HeroSwitch
-                label={translate(locale, "web.mouseHighEfficiency")}
-                checked={highEfficiencyMode}
-                onChange={(checked) => onWriteHighEfficiencyMode?.(checked)}
+            {(isAerox5 || onWriteSleepTimerMinutes) && (
+              <HeroSlider
+                label={translate(locale, "web.mouseSleepMinutes")}
+                min={0}
+                max={20}
+                step={1}
+                value={sleepMinutes}
+                displayValue={`${sleepMinutes} min`}
+                onChange={(val) => onWriteSleepTimerMinutes?.(val)}
               />
-            </Surface>
-          )}
+            )}
 
-          {(isAerox5 || onWriteReactiveColor) && (
-            <Surface
-              variant="secondary"
-              className="rounded-2xl p-3 flex items-center justify-between gap-2"
-            >
-              <span className="font-semibold">{translate(locale, "web.mouseReactiveColor")}</span>
-              <div className="flex items-center gap-2">
-                <input
-                  type="color"
-                  aria-label={translate(locale, "web.mouseReactiveColor")}
-                  className="h-7 w-9 rounded border border-border bg-transparent cursor-pointer"
-                  value={rgbToHex(reactiveColor ?? { r: 34, g: 211, b: 238 })}
-                  onChange={(e) => onWriteReactiveColor?.(hexToRgb(e.target.value))}
+            {(!isAerox5 || onWriteHighEfficiencyMode) && (
+              <Surface variant="secondary" className="rounded-2xl p-3">
+                <HeroSwitch
+                  label={translate(locale, "web.mouseHighEfficiency")}
+                  checked={highEfficiencyMode}
+                  onChange={(checked) => onWriteHighEfficiencyMode?.(checked)}
                 />
-                <Button
-                  size="sm"
-                  variant={reactiveColor === null ? "primary" : "tertiary"}
-                  onPress={() => onWriteReactiveColor?.(null)}
-                >
-                  {locale === "tr" ? "Kapalı" : "Off"}
-                </Button>
-              </div>
-            </Surface>
-          )}
+              </Surface>
+            )}
 
-          {(isAerox5 || onWriteStartupLighting) && (
-            <Select
-              fullWidth
-              aria-label={translate(locale, "web.mouseStartupLighting")}
-              value={String(startupLighting)}
-              variant="secondary"
-              onChange={(next) => {
-                if (next !== null) onWriteStartupLighting?.(Number(next));
-              }}
-            >
-              <Label className="text-xs font-semibold">
-                {translate(locale, "web.mouseStartupLighting")}
-              </Label>
-              <Select.Trigger className="h-9 text-xs">
-                <Select.Value />
-                <Select.Indicator />
-              </Select.Trigger>
-              <Select.Popover>
-                <ListBox>
-                  {STARTUP_MODES.map((m) => {
-                    const text = locale === "tr" ? m.labelTr : m.labelEn;
-                    return (
-                      <ListBox.Item key={m.id} id={m.id} textValue={text}>
-                        {text}
-                        <ListBox.ItemIndicator />
-                      </ListBox.Item>
-                    );
-                  })}
-                </ListBox>
-              </Select.Popover>
-            </Select>
-          )}
-        </Card.Content>
-      </Card>
+            {(isAerox5 || onWriteReactiveColor) && (
+              <Surface
+                variant="secondary"
+                className="rounded-2xl p-3 flex items-center justify-between gap-2"
+              >
+                <span className="font-semibold">{translate(locale, "web.mouseReactiveColor")}</span>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    aria-label={translate(locale, "web.mouseReactiveColor")}
+                    className="h-7 w-9 rounded border border-border bg-transparent cursor-pointer"
+                    value={rgbToHex(reactiveColor ?? { r: 34, g: 211, b: 238 })}
+                    onChange={(e) => onWriteReactiveColor?.(hexToRgb(e.target.value))}
+                  />
+                  <Button
+                    size="sm"
+                    variant={reactiveColor === null ? "primary" : "tertiary"}
+                    onPress={() => onWriteReactiveColor?.(null)}
+                  >
+                    {locale === "tr" ? "Kapalı" : "Off"}
+                  </Button>
+                </div>
+              </Surface>
+            )}
+
+            {(isAerox5 || onWriteStartupLighting) && (
+              <Select
+                fullWidth
+                aria-label={translate(locale, "web.mouseStartupLighting")}
+                value={String(startupLighting)}
+                variant="secondary"
+                onChange={(next) => {
+                  if (next !== null) onWriteStartupLighting?.(Number(next));
+                }}
+              >
+                <Label className="text-xs font-semibold">
+                  {translate(locale, "web.mouseStartupLighting")}
+                </Label>
+                <Select.Trigger className="h-9 text-xs">
+                  <Select.Value />
+                  <Select.Indicator />
+                </Select.Trigger>
+                <Select.Popover>
+                  <ListBox>
+                    {STARTUP_MODES.map((m) => {
+                      const text = locale === "tr" ? m.labelTr : m.labelEn;
+                      return (
+                        <ListBox.Item key={m.id} id={m.id} textValue={text}>
+                          {text}
+                          <ListBox.ItemIndicator />
+                        </ListBox.Item>
+                      );
+                    })}
+                  </ListBox>
+                </Select.Popover>
+              </Select>
+            )}
+          </Card.Content>
+        </Card>
+      </div>
     </div>
   );
 }
