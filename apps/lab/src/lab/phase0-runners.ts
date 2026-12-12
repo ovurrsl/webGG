@@ -2,12 +2,29 @@ import {
   type ChannelGate,
   classifyBatteryReply,
   type ExclusiveChannelSession,
+  encodeSenseiRivalDpiPayload,
+  encodeSenseiRivalSerialRead,
   extractIsoUkKeyMappingInspection,
   isApexWirelessSleepNackFrame,
   isWirelessSleepNackFrame,
   type PrimaryKeyMappingEntry,
   parseAerox3ButtonMapReply,
   parseAerox3PollingReply,
+  parseSenseiRivalBatteryReply,
+  parseSenseiRivalClickResponseReply,
+  parseSenseiRivalColorReply,
+  parseSenseiRivalConnectionReply,
+  parseSenseiRivalDpiReply,
+  parseSenseiRivalFirmwareReply,
+  parseSenseiRivalFlagReply,
+  parseSenseiRivalHighEfficiencyReply,
+  parseSenseiRivalLedIndicatorReply,
+  parseSenseiRivalModelReply,
+  parseSenseiRivalPerfReply,
+  parseSenseiRivalScrollJumpReply,
+  parseSenseiRivalSerialReply,
+  parseSenseiRivalSleepTimerReply,
+  resolveSenseiRivalIdentity,
   SCHEMA19_BLOCK_COUNT,
   SCHEMA19_BLOCK_SIZE,
   SCHEMA19_PROFILE_SIZE,
@@ -935,4 +952,183 @@ export async function runNovaProVolumeTest(
     summary: `Nova Pro 0x06 20 -> wheelVolumeByte=${reply.data[2] ?? 0}`,
     hex: toHex(reply.data, 20),
   };
+}
+
+export async function runSenseiRivalIdentityTest(
+  _transport: ITransport,
+  gate: ChannelGate,
+): Promise<RunnerResult> {
+  return gate.runExclusive(async (session) => {
+    const query = (opcode: number, extra: readonly number[] = []) =>
+      session.sendAndAwait({
+        reportType: "output",
+        payload: new Uint8Array([opcode, ...extra]),
+        expectedOpcode: opcode,
+        timeoutMs: 2000,
+      });
+    const model = parseSenseiRivalModelReply((await query(0xc4)).data);
+    const color = parseSenseiRivalColorReply((await query(0xc3)).data);
+    const id = resolveSenseiRivalIdentity(model, color);
+    const fw = parseSenseiRivalFirmwareReply((await query(0x90)).data);
+    const epReq = encodeSenseiRivalSerialRead("endpoint");
+    const msReq = encodeSenseiRivalSerialRead("mouse");
+    const epSn = parseSenseiRivalSerialReply(
+      (await query(epReq[0] ?? 0xb0, [epReq[1] ?? 0x00])).data,
+    );
+    const msSn = parseSenseiRivalSerialReply(
+      (await query(msReq[0] ?? 0xb0, [msReq[1] ?? 0x01])).data,
+    );
+
+    return {
+      ok: true,
+      summary: `SR-01 ${id.modelName} (${id.colorName}) | Endpoint FW=${fw.endpointFirmware} (${epSn}) | Mouse FW=${fw.mouseFirmware} (${msSn})`,
+    };
+  });
+}
+
+export async function runSenseiRivalBatteryTest(
+  transport: ITransport,
+  gate: ChannelGate,
+): Promise<RunnerResult> {
+  const pid = transport.getSummary().productId;
+  return gate.runExclusive(async (session) => {
+    const conn =
+      pid === 0x1884
+        ? true
+        : parseSenseiRivalConnectionReply(
+            (
+              await session.sendAndAwait({
+                reportType: "output",
+                payload: new Uint8Array([0xbc]),
+                expectedOpcode: 0xbc,
+                timeoutMs: 2000,
+              })
+            ).data,
+          );
+    const batFrame = await session.sendAndAwait({
+      reportType: "output",
+      payload: new Uint8Array([0x92]),
+      expectedOpcode: 0x92,
+      timeoutMs: 2000,
+    });
+    const bat = parseSenseiRivalBatteryReply(batFrame.data);
+    return {
+      ok: true,
+      summary: `SR-02 connected=${String(conn)} | mouse=${bat.mousePercent ?? "SLEEP"}% (chg=${String(bat.isCharging)}) | baseSpare=${pid === 0x1880 ? (bat.chargerPercent ?? "N/A") : "N/A"}%`,
+      hex: toHex(batFrame.data, 10),
+    };
+  });
+}
+
+export async function runSenseiRivalDpiAndPerfReadTest(
+  _transport: ITransport,
+  gate: ChannelGate,
+): Promise<RunnerResult> {
+  return gate.runExclusive(async (session) => {
+    const dpiFrame = await session.sendAndAwait({
+      reportType: "output",
+      payload: new Uint8Array([0xb4]),
+      expectedOpcode: 0xb4,
+      timeoutMs: 2000,
+    });
+    const perfFrame = await session.sendAndAwait({
+      reportType: "output",
+      payload: new Uint8Array([0xad]),
+      expectedOpcode: 0xad,
+      timeoutMs: 2000,
+    });
+    const dpi = parseSenseiRivalDpiReply(dpiFrame.data);
+    const perf = parseSenseiRivalPerfReply(perfFrame.data);
+    const activeStage = dpi.stages[dpi.activeIndex];
+    const activePerf = perf.profiles[perf.activeIndex];
+    return {
+      ok: true,
+      summary: `SR-03 DPI[${dpi.activeIndex + 1}/${dpi.stages.length}]=${activeStage?.x}/${activeStage?.y} (LOD ${(activeStage?.lodTenthsMm ?? 10) / 10}mm, LAD ${(activeStage?.ladTenthsMm ?? 10) / 10}mm) | Perf[${perf.activeIndex + 1}/${perf.profiles.length}]=${activePerf?.pollingHz}/${activePerf?.reportHz}Hz`,
+      hex: `${toHex(dpiFrame.data, 12)} | ${toHex(perfFrame.data, 12)}`,
+    };
+  });
+}
+
+export async function runSenseiRivalSensorAndPowerReadTest(
+  _transport: ITransport,
+  gate: ChannelGate,
+): Promise<RunnerResult> {
+  return gate.runExclusive(async (session) => {
+    const q = async (op: number) =>
+      (
+        await session.sendAndAwait({
+          reportType: "output",
+          payload: new Uint8Array([op]),
+          expectedOpcode: op,
+          timeoutMs: 2000,
+        })
+      ).data;
+    const msync = parseSenseiRivalFlagReply(await q(0x98), 0x98);
+    const lan = parseSenseiRivalFlagReply(await q(0x9a), 0x9a);
+    const maxP = parseSenseiRivalFlagReply(await q(0x9b), 0x9b);
+    const clickMs = parseSenseiRivalClickResponseReply(await q(0x9c));
+    const sj = parseSenseiRivalScrollJumpReply(await q(0x96));
+    const he = parseSenseiRivalHighEfficiencyReply(await q(0x99));
+    const sleepMin = parseSenseiRivalSleepTimerReply(await q(0xa9));
+    const led = parseSenseiRivalLedIndicatorReply(await q(0xa5));
+    return {
+      ok: true,
+      summary: `SR-04 MotionSync=${String(msync)} LAN=${String(lan)} MaxPerf=${String(maxP)} Click=${clickMs}ms ScrollJump=${String(sj.enabled)}(${sj.delayMs}ms) LowPower=${he.batteryThresholdPercent}%/${he.rateCode} Sleep=${sleepMin}m LED=${led}`,
+    };
+  });
+}
+
+export async function runSenseiRivalLiveRamDpiTest(
+  _transport: ITransport,
+  gate: ChannelGate,
+): Promise<RunnerResult> {
+  return gate.runExclusive(async (session) => {
+    const origFrame = await session.sendAndAwait({
+      reportType: "output",
+      payload: new Uint8Array([0xb4]),
+      expectedOpcode: 0xb4,
+      timeoutMs: 2000,
+    });
+    const orig = parseSenseiRivalDpiReply(origFrame.data);
+    const targetDpi = orig.stages[orig.activeIndex]?.x === 3200 ? 1600 : 3200;
+    const patched = orig.stages.map((s, idx) =>
+      idx === orig.activeIndex ? { ...s, x: targetDpi, y: targetDpi } : s,
+    );
+    const writePkt = encodeSenseiRivalDpiPayload(patched, orig.activeIndex);
+    const restorePkt = encodeSenseiRivalDpiPayload(orig.stages, orig.activeIndex);
+
+    try {
+      await session.sendAndAwait({
+        reportType: "output",
+        payload: writePkt,
+        expectedOpcode: 0x34,
+        timeoutMs: 2000,
+      });
+      const verifyFrame = await session.sendAndAwait({
+        reportType: "output",
+        payload: new Uint8Array([0xb4]),
+        expectedOpcode: 0xb4,
+        timeoutMs: 2000,
+      });
+      const verified = parseSenseiRivalDpiReply(verifyFrame.data);
+      if (verified.stages[verified.activeIndex]?.x !== targetDpi) {
+        throw new Error(
+          `SR-05 readback mismatch: expected ${targetDpi} CPI, got ${verified.stages[verified.activeIndex]?.x}`,
+        );
+      }
+    } finally {
+      await session.sendAndAwait({
+        reportType: "output",
+        payload: restorePkt,
+        expectedOpcode: 0x34,
+        timeoutMs: 2000,
+      });
+    }
+
+    return {
+      ok: true,
+      summary: `SR-05 Live RAM 0x34 roundtrip verified (${targetDpi} CPI -> restored original, 0x09 Flash untouched).`,
+      hex: toHex(writePkt, 16),
+    };
+  });
 }

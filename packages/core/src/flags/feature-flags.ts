@@ -1,6 +1,7 @@
 export interface FeatureFlags {
   readonly labWriteUnlock: boolean;
   readonly aerox3ExperimentalWrites: boolean;
+  readonly senseiRivalProWrites: boolean;
   readonly apexGen3RamWrites: boolean;
   readonly apexGen3FlashNoOpWrite: boolean;
 }
@@ -11,6 +12,7 @@ export type WriteFeatureFlagKey = Exclude<FeatureFlagKey, "labWriteUnlock">;
 export const DEFAULT_FEATURE_FLAGS: FeatureFlags = {
   labWriteUnlock: false,
   aerox3ExperimentalWrites: false,
+  senseiRivalProWrites: false,
   apexGen3RamWrites: false,
   apexGen3FlashNoOpWrite: false,
 };

@@ -71,11 +71,21 @@ export {
   type QckPrismControlPanelProps,
 } from "./hardware/QckPrismControlPanel.js";
 export {
+  SenseiRivalProControlPanel,
+  type SenseiRivalProControlPanelProps,
+  type SenseiRivalStudioTabId,
+} from "./hardware/SenseiRivalProControlPanel.js";
+export {
+  computeMatchedDpi,
+  SenseiRivalProLabsTab,
+  type SenseiRivalProLabsTabProps,
+  transformTrackingDelta,
+} from "./hardware/SenseiRivalProLabsTab.js";
+export {
   Wave3StudioPreviewPanel,
   type Wave3StudioPreviewPanelProps,
 } from "./hardware/Wave3StudioPreviewPanel.js";
 export {
-  Card,
   CompatGlassPill,
   type CompatGlassPillProps,
   DeviceCategoryIcon,
@@ -95,7 +105,6 @@ export {
   RamDirtyBanner,
   type RamDirtyBannerProps,
   resolveDeviceCategory,
-  Separator,
   StatusPill,
   type StatusTone,
   StreamingPolicyBar,
@@ -103,7 +112,6 @@ export {
   StudioTabBar,
   type StudioTabBarProps,
   type StudioTabItem,
-  Surface,
   ThemeAndLocaleToolbar,
   TransportSwitchPill,
   type TransportSwitchPillProps,
@@ -112,3 +120,39 @@ export {
   type WebGGStageProps,
   type WebGGThemeMode,
 } from "./primitives/Primitives.js";
+export {
+  Accordion,
+  Alert,
+  type AlertProps,
+  type AlertStatus,
+  Button,
+  Card,
+  type CardProps,
+  Chip,
+  type ChipColor,
+  type ChipProps,
+  type ChipSize,
+  type ChipVariant,
+  cn,
+  Drawer,
+  Header,
+  Input,
+  Label,
+  ListBox,
+  Modal,
+  Select,
+  Separator,
+  Slider,
+  Surface,
+  type SurfaceProps,
+  Switch,
+  Tabs,
+  TextArea,
+  type UIButtonProps,
+  type UIButtonSize,
+  type UIButtonVariant,
+  type UIInputProps,
+  type UISelectProps,
+  type UITabsProps,
+  type UITextAreaProps,
+} from "./primitives/ui-kit.js";

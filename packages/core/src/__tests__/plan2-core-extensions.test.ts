@@ -49,11 +49,11 @@ function makeValidSchema19Blob(name: string, actuationTenths = 20): Uint8Array {
 }
 
 describe("Plan #2 @webgg/core v2 extensions", () => {
-  it("blocks all 9 verified SteelSeries bootloader PIDs in SafetyFirewall", () => {
+  it("blocks all 11 verified SteelSeries bootloader PIDs in SafetyFirewall", () => {
     const expectedBootPids = [
-      0x12e1, 0x150e, 0x1645, 0x1647, 0x1853, 0x1855, 0x1891, 0x1893, 0x1a06,
+      0x12e1, 0x150e, 0x1645, 0x1647, 0x1853, 0x1855, 0x1881, 0x1883, 0x1891, 0x1893, 0x1a06,
     ];
-    expect(BOOTLOADER_PIDS.size).toBe(9);
+    expect(BOOTLOADER_PIDS.size).toBe(11);
     const firewall = new SafetyFirewall();
 
     for (const pid of expectedBootPids) {

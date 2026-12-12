@@ -2,6 +2,8 @@ import "fake-indexeddb/auto";
 import {
   ChannelGate,
   computeCrc32Ieee,
+  encodeSenseiRivalDpiPayload,
+  encodeSenseiRivalPerfPayload,
   PacketDemuxer,
   SafetyFirewall,
   SCHEMA19_BLOCK_COUNT,
@@ -22,6 +24,11 @@ import {
   runApexReadSlot2AndBackup,
   runNovaProStatusTest,
   runNovaProVolumeTest,
+  runSenseiRivalBatteryTest,
+  runSenseiRivalDpiAndPerfReadTest,
+  runSenseiRivalIdentityTest,
+  runSenseiRivalLiveRamDpiTest,
+  runSenseiRivalSensorAndPowerReadTest,
 } from "../lab/phase0-runners.js";
 
 function makeSchema19Profile(options?: {
@@ -463,6 +470,100 @@ describe("Phase 0 hardware runners contract tests", () => {
     expect(result.summary).toContain("headsetBat=7");
     expect(result.summary).toContain("dockBat=8");
     expect(result.summary).toContain("power=0x8");
+    demuxer.dispose();
+  });
+
+  it("executes Sensei/Rival Pro 8K SR-01..SR-05 diagnostic runners with RAM-only 0x34 roundtrip and zero 0x09 flash writes", async () => {
+    const transport = createHardwareFixtureTransport("sensei-pro-base");
+    await transport.open();
+    let stages = [
+      { x: 800, y: 800, lodTenthsMm: 10, ladTenthsMm: 10 },
+      { x: 1600, y: 1600, lodTenthsMm: 8, ladTenthsMm: 12 },
+    ];
+    let activeIdx = 1;
+
+    transport.setAutoResponder((report, emit) => {
+      const op = report.payload[0] ?? 0;
+      const out = new Uint8Array(64);
+      out[0] = op;
+      out[1] = 0;
+      if (op === 0xc4) out[2] = 0;
+      else if (op === 0xc3) out[2] = 0;
+      else if (op === 0x90) {
+        out.set(new TextEncoder().encode("2.15.1"), 2);
+        out.set(new TextEncoder().encode("2.16.0"), 32);
+      } else if (op === 0xb0) {
+        out.set(
+          new TextEncoder().encode((report.payload[1] ?? 0) === 0 ? "SS-EP-01" : "SS-MS-01"),
+          2,
+        );
+      } else if (op === 0xbc) out[2] = 1;
+      else if (op === 0x92) {
+        out[2] = 92;
+        out[3] = 0;
+        out[4] = 100;
+      } else if (op === 0xb4) {
+        const enc = encodeSenseiRivalDpiPayload(stages, activeIdx);
+        out.set(enc.subarray(1), 2);
+      } else if (op === 0x34) {
+        const count = report.payload[1] ?? 2;
+        activeIdx = report.payload[2] ?? 0;
+        const view = new DataView(
+          report.payload.buffer,
+          report.payload.byteOffset,
+          report.payload.byteLength,
+        );
+        const next = [];
+        for (let i = 0; i < count; i++) {
+          const b = 3 + i * 6;
+          next.push({
+            x: view.getUint16(b, true),
+            y: view.getUint16(b + 2, true),
+            lodTenthsMm: 7 + (report.payload[b + 4] ?? 3),
+            ladTenthsMm: 7 + (report.payload[b + 5] ?? 3),
+          });
+        }
+        stages = next;
+      } else if (op === 0xad) {
+        const enc = encodeSenseiRivalPerfPayload([{ pollingHz: 8000, reportHz: 8000 }], 0);
+        out.set(enc.subarray(1), 2);
+      } else if (op === 0x98 || op === 0x9b) out[2] = 1;
+      else if (op === 0x9a) out[2] = 0;
+      else if (op === 0x9c) new DataView(out.buffer).setUint32(2, 2, true);
+      else if (op === 0x96) {
+        out[3] = 1;
+        new DataView(out.buffer).setUint16(4, 500, true);
+      } else if (op === 0x99) {
+        out[3] = 10;
+        out[4] = 6;
+      } else if (op === 0xa9) new DataView(out.buffer).setUint32(2, 300_000, true);
+      else if (op === 0xa5) out[2] = 0;
+      emit(0x00, out);
+    });
+
+    const demuxer = new PacketDemuxer(transport);
+    const gate = new ChannelGate(transport, demuxer, new SafetyFirewall(), { minIntervalMs: 0 });
+
+    const r1 = await runSenseiRivalIdentityTest(transport, gate);
+    expect(r1.ok).toBe(true);
+    expect(r1.summary).toContain("Sensei Pro (Black)");
+
+    const r2 = await runSenseiRivalBatteryTest(transport, gate);
+    expect(r2.ok).toBe(true);
+    expect(r2.summary).toContain("baseSpare=100%");
+
+    const r3 = await runSenseiRivalDpiAndPerfReadTest(transport, gate);
+    expect(r3.ok).toBe(true);
+    expect(r3.summary).toContain("8000/8000Hz");
+
+    const r4 = await runSenseiRivalSensorAndPowerReadTest(transport, gate);
+    expect(r4.ok).toBe(true);
+    expect(r4.summary).toContain("MotionSync=true");
+
+    const r5 = await runSenseiRivalLiveRamDpiTest(transport, gate);
+    expect(r5.ok).toBe(true);
+    expect(stages[1]?.x).toBe(1600);
+    expect(transport.sentOutputs.some((s) => s.payload[0] === 0x09)).toBe(false);
     demuxer.dispose();
   });
 });

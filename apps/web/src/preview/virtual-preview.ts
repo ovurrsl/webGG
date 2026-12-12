@@ -1,8 +1,19 @@
 import {
   computeCrc32Ieee,
+  DEFAULT_SENSEI_RIVAL_BUTTON_SLOTS,
+  DEFAULT_SENSEI_RIVAL_DPI_STAGES,
+  DEFAULT_SENSEI_RIVAL_PERF_PROFILES,
+  encodeSenseiRivalDpiPayload,
+  encodeSenseiRivalPerfPayload,
+  parseSenseiRivalDpiReply,
+  parseSenseiRivalPerfReply,
   SCHEMA19_BODY_END,
   SCHEMA19_BODY_START,
   SCHEMA19_PROFILE_SIZE,
+  type SenseiRivalColorCode,
+  type SenseiRivalDpiStage,
+  type SenseiRivalModelCode,
+  type SenseiRivalPerfProfile,
 } from "@webgg/core";
 import { createHardwareFixtureTransport, type MockTransport } from "@webgg/transport";
 
@@ -41,35 +52,207 @@ function makeAerox3DpiReply(
   return out;
 }
 
-/**
- * Opt-in `?preview=ui` virtual SteelSeries devices backed by clean in-memory MockTransports
- * so mobile/tablet browsers (which lack WebHID) can explore all hardware studios cleanly.
- */
+function attachSenseiRivalVirtualResponder(
+  mock: MockTransport,
+  initial: {
+    readonly modelCode: SenseiRivalModelCode;
+    readonly colorCode: SenseiRivalColorCode;
+    readonly endpointFw: string;
+    readonly mouseFw: string;
+    readonly endpointSerial: string;
+    readonly mouseSerial: string;
+    readonly mouseBattery: number;
+    readonly chargerBattery: number;
+    readonly activePerfIndex: number;
+  },
+): void {
+  const modelCode = initial.modelCode;
+  const colorCode = initial.colorCode;
+  let dpiStages: readonly SenseiRivalDpiStage[] = DEFAULT_SENSEI_RIVAL_DPI_STAGES;
+  let activeDpiIdx = 1;
+  let perfProfiles: readonly SenseiRivalPerfProfile[] = DEFAULT_SENSEI_RIVAL_PERF_PROFILES;
+  let activePerfIdx = initial.activePerfIndex;
+  const buttonBytes = new Uint8Array(40);
+  for (let i = 0; i < DEFAULT_SENSEI_RIVAL_BUTTON_SLOTS.length; i++) {
+    buttonBytes[i * 5] = DEFAULT_SENSEI_RIVAL_BUTTON_SLOTS[i]?.actionCode ?? 0;
+  }
+  let motionSync = true;
+  let lanMode = false;
+  let maxPerf = initial.activePerfIndex === 3;
+  let clickMs = initial.activePerfIndex === 3 ? 1 : 4;
+  let scrollJumpEn = true;
+  let scrollJumpMs = 500;
+  let highEffThresh = 10;
+  let highEffRate = 6;
+  let sleepMs = 300_000;
+  let ledMode = 0;
+
+  mock.setAutoResponder((report, emit) => {
+    const op = report.payload[0] ?? 0;
+    const out = new Uint8Array(64);
+    out[0] = op;
+    out[1] = 0x00;
+
+    switch (op) {
+      case 0xc4:
+        out[2] = modelCode;
+        break;
+      case 0xc3:
+        out[2] = colorCode;
+        break;
+      case 0x90:
+        out.set(new TextEncoder().encode(initial.endpointFw), 2);
+        out.set(new TextEncoder().encode(initial.mouseFw), 32);
+        break;
+      case 0xb0: {
+        const fsId = report.payload[1] ?? 0;
+        out.set(
+          new TextEncoder().encode(fsId === 0 ? initial.endpointSerial : initial.mouseSerial),
+          2,
+        );
+        break;
+      }
+      case 0xbc:
+        out[2] = 1;
+        break;
+      case 0x92:
+        out[2] = initial.mouseBattery;
+        out[3] = 0;
+        out[4] = initial.chargerBattery;
+        break;
+      case 0xb4: {
+        const encoded = encodeSenseiRivalDpiPayload(dpiStages, activeDpiIdx);
+        out.set(encoded.subarray(1), 2);
+        break;
+      }
+      case 0x34: {
+        const fakeReply = new Uint8Array(64);
+        fakeReply[0] = 0xb4;
+        fakeReply.set(report.payload.subarray(1, 33), 2);
+        const parsed = parseSenseiRivalDpiReply(fakeReply);
+        dpiStages = parsed.stages;
+        activeDpiIdx = parsed.activeIndex;
+        break;
+      }
+      case 0xad: {
+        const encoded = encodeSenseiRivalPerfPayload(perfProfiles, activePerfIdx);
+        out.set(encoded.subarray(1), 2);
+        break;
+      }
+      case 0x2d: {
+        const fakeReply = new Uint8Array(64);
+        fakeReply[0] = 0xad;
+        fakeReply.set(report.payload.subarray(1, 13), 2);
+        const parsed = parseSenseiRivalPerfReply(fakeReply);
+        perfProfiles = parsed.profiles;
+        activePerfIdx = parsed.activeIndex;
+        break;
+      }
+      case 0xaa:
+        out.set(buttonBytes, 2);
+        break;
+      case 0x2a:
+        buttonBytes.set(report.payload.subarray(1, 41));
+        break;
+      case 0x98:
+        out[2] = motionSync ? 1 : 0;
+        break;
+      case 0x18:
+        motionSync = (report.payload[1] ?? 0) !== 0;
+        break;
+      case 0x9a:
+        out[2] = lanMode ? 1 : 0;
+        break;
+      case 0x1a:
+        lanMode = (report.payload[1] ?? 0) !== 0;
+        break;
+      case 0x9b:
+        out[2] = maxPerf ? 1 : 0;
+        break;
+      case 0x1b:
+        maxPerf = (report.payload[1] ?? 0) !== 0;
+        break;
+      case 0x9c:
+        new DataView(out.buffer).setUint32(2, clickMs, true);
+        break;
+      case 0x1c:
+        clickMs = new DataView(
+          report.payload.buffer,
+          report.payload.byteOffset,
+          report.payload.byteLength,
+        ).getUint32(1, true);
+        break;
+      case 0x96:
+        out[2] = 0;
+        out[3] = scrollJumpEn ? 1 : 0;
+        new DataView(out.buffer).setUint16(4, scrollJumpMs, true);
+        break;
+      case 0x16:
+        scrollJumpEn = (report.payload[1] ?? 0) !== 0;
+        scrollJumpMs = new DataView(
+          report.payload.buffer,
+          report.payload.byteOffset,
+          report.payload.byteLength,
+        ).getUint16(2, true);
+        break;
+      case 0x99:
+        out[2] = 0;
+        out[3] = highEffThresh;
+        out[4] = highEffRate;
+        break;
+      case 0x19:
+        highEffThresh = report.payload[2] ?? highEffThresh;
+        highEffRate = report.payload[3] ?? highEffRate;
+        break;
+      case 0xa9:
+        new DataView(out.buffer).setUint32(2, sleepMs, true);
+        break;
+      case 0x29:
+        sleepMs = new DataView(
+          report.payload.buffer,
+          report.payload.byteOffset,
+          report.payload.byteLength,
+        ).getUint32(1, true);
+        break;
+      case 0xa5:
+        out[2] = ledMode;
+        break;
+      case 0x25:
+        ledMode = report.payload[1] ?? ledMode;
+        break;
+    }
+    emit(0x00, out);
+  });
+}
+
 export function createVirtualPreviewTransports(): readonly MockTransport[] {
-  let apexSlot = 1;
   const apexBlobs = new Map<number, Uint8Array>([
-    [0, makePreviewSchema19Blob("Default 1")],
-    [1, makePreviewSchema19Blob("Valorant FPS")],
-    [2, makePreviewSchema19Blob("CS2 Precision")],
-    [3, makePreviewSchema19Blob("Work")],
-    [4, makePreviewSchema19Blob("Night")],
+    [1, makePreviewSchema19Blob("FPS Competitive")],
+    [2, makePreviewSchema19Blob("Default 1")],
+    [3, makePreviewSchema19Blob("Productivity")],
+    [4, makePreviewSchema19Blob("Rapid Tap CS2")],
+    [5, makePreviewSchema19Blob("Silent Night")],
   ]);
+  let apexSlot = 2;
 
   const apexMock = createHardwareFixtureTransport("apex-pro-gen3-dongle");
   apexMock.setAutoResponder((report, emit) => {
     const op = report.payload[0] ?? 0;
-    if (op === 0xbc) {
-      emit(0x00, new Uint8Array([0xbc, 0x01]));
-    } else if (op === 0xd2) {
-      emit(0x00, new Uint8Array([0xd2, 0x11]));
-    } else if (op === 0x83) {
-      const slot = Math.min(4, Math.max(0, report.payload[1] ?? apexSlot));
+    if (report.kind === "output") {
+      if (op === 0xbc) emit(0x00, new Uint8Array([0xbc, 0x01]));
+      else if (op === 0xd2) emit(0x00, new Uint8Array([0xd2, 0x12]));
+      else if (op === 0x42 || op === 0x02 || op === 0xe6) emit(0x00, new Uint8Array([op, 0x00]));
+      return;
+    }
+    if (op === 0x83) {
+      const fileId = report.payload[2] ?? 12;
+      const slot = fileId >= 11 ? fileId - 10 : apexSlot;
       const offset = new DataView(
         report.payload.buffer,
         report.payload.byteOffset,
         report.payload.byteLength,
       ).getUint32(5, true);
-      const blob = apexBlobs.get(slot) ?? makePreviewSchema19Blob(`Slot ${slot + 1}`);
+      const blob = apexBlobs.get(slot) ?? makePreviewSchema19Blob(`Slot ${slot}`);
       const feat = new Uint8Array(641);
       feat[0] = 0x83;
       feat[1] = 0x00;
@@ -82,6 +265,32 @@ export function createVirtualPreviewTransports(): readonly MockTransport[] {
     } else {
       emit(0x00, new Uint8Array([op, 0x00]));
     }
+  });
+
+  const senseiProMock = createHardwareFixtureTransport("sensei-pro-base");
+  attachSenseiRivalVirtualResponder(senseiProMock, {
+    modelCode: 0,
+    colorCode: 0,
+    endpointFw: "2.15.1",
+    mouseFw: "2.16.0",
+    endpointSerial: "SS-UWB-BASE01",
+    mouseSerial: "SS-SENSEI-8K01",
+    mouseBattery: 94,
+    chargerBattery: 100,
+    activePerfIndex: 3, // 8000 Hz UWB / 8000 Hz Sensor
+  });
+
+  const rivalProMock = createHardwareFixtureTransport("rival-pro-dongle");
+  attachSenseiRivalVirtualResponder(rivalProMock, {
+    modelCode: 2,
+    colorCode: 1,
+    endpointFw: "2.15.1",
+    mouseFw: "2.16.0",
+    endpointSerial: "SS-UWB-DONGLE02",
+    mouseSerial: "SS-RIVAL-8K02",
+    mouseBattery: 88,
+    chargerBattery: 255,
+    activePerfIndex: 2, // 4000 Hz UWB / 2000 Hz Sensor
   });
 
   const aerox3Mock = createHardwareFixtureTransport("aerox-3-gen2-dongle");
@@ -189,5 +398,14 @@ export function createVirtualPreviewTransports(): readonly MockTransport[] {
     }
   });
 
-  return [apexMock, aerox3Mock, aerox5Mock, novaMock, qckMock, arenaMock];
+  return [
+    senseiProMock,
+    rivalProMock,
+    apexMock,
+    aerox3Mock,
+    aerox5Mock,
+    novaMock,
+    qckMock,
+    arenaMock,
+  ];
 }

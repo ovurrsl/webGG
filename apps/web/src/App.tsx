@@ -1,17 +1,25 @@
-import { Alert, Button } from "@heroui/react";
-import { ISO_UK_TKL_88_KEYS } from "@webgg/drivers";
+import {
+  DEFAULT_SENSEI_RIVAL_BUTTON_SLOTS,
+  DEFAULT_SENSEI_RIVAL_DPI_STAGES,
+  DEFAULT_SENSEI_RIVAL_PERF_PROFILES,
+  resolveSenseiRivalIdentity,
+} from "@webgg/core";
+import { DEFAULT_SENSEI_RIVAL_SETTINGS, ISO_UK_TKL_88_KEYS } from "@webgg/drivers";
 import { isWebHidSupported } from "@webgg/transport";
 import {
+  Alert,
   ApexAnalogAndOledPanel,
   Arena9ControlPanel,
   AuditDiffUndoDrawer,
   BentoOverviewGrid,
+  Button,
   type CockpitNavSection,
   DeviceFocusLayout,
   MouseControlPanel,
   NovaProControlPanel,
   OnboardingHero,
   QckPrismControlPanel,
+  SenseiRivalProControlPanel,
   UnsupportedBrowserView,
   WebGGStage,
 } from "@webgg/ui";
@@ -137,6 +145,71 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
             onReleaseTemporaryRgb={() => void store.releaseApexTemporaryRgb()}
             onChangeStreamingPolicy={store.setStreamingPolicy}
             onToggleStreaming={(active) => void store.toggleStreaming(active)}
+          />
+        );
+      }
+      case "mouse-sensei-pro":
+      case "mouse-rival-pro": {
+        const sr = store.activeShadow?.senseiRivalSettings ?? {
+          ...DEFAULT_SENSEI_RIVAL_SETTINGS,
+          modelCode: focusedDevice.family === "mouse-rival-pro" ? 2 : 0,
+        };
+        const identity = resolveSenseiRivalIdentity(sr.modelCode, sr.colorCode);
+        return (
+          <SenseiRivalProControlPanel
+            locale={store.locale}
+            family={focusedDevice.family}
+            identity={identity}
+            endpointFirmware={sr.endpointFirmware ?? store.activeFirmware}
+            mouseFirmware={sr.mouseFirmware ?? store.activeFirmware}
+            endpointSerial={sr.endpointSerial ?? null}
+            mouseSerial={sr.mouseSerial ?? null}
+            supportsChargerBattery={focusedDevice.activeMode === "baseStation"}
+            battery={store.activeBattery}
+            dpiStages={sr.dpiStages.length > 0 ? sr.dpiStages : DEFAULT_SENSEI_RIVAL_DPI_STAGES}
+            activeDpiIndex={sr.activeDpiIndex}
+            perfProfiles={
+              sr.perfProfiles.length > 0 ? sr.perfProfiles : DEFAULT_SENSEI_RIVAL_PERF_PROFILES
+            }
+            activePerfIndex={sr.activePerfIndex}
+            buttonSlots={store.activeButtons ?? DEFAULT_SENSEI_RIVAL_BUTTON_SLOTS}
+            motionSyncEnabled={sr.motionSyncEnabled}
+            lanModeEnabled={sr.lanModeEnabled}
+            maxPerformanceEnabled={sr.maxPerformanceEnabled}
+            clickResponseMs={sr.clickResponseMs}
+            scrollJump={{
+              enabled: sr.scrollJumpEnabled,
+              delayMs: sr.scrollJumpDelayMs,
+            }}
+            highEfficiency={{
+              batteryThresholdPercent: sr.highEfficiencyThresholdPercent,
+              rateCode: sr.highEfficiencyRateCode,
+            }}
+            sleepMinutes={sr.sleepMinutes}
+            ledIndicatorMode={sr.ledIndicatorMode}
+            smartMenuDpiEnabled={sr.smartMenuDpiEnabled}
+            smartMenuDpiValue={sr.smartMenuDpiValue}
+            onWriteDpiAndLodStages={(stages, idx) =>
+              void store.writeSenseiRivalDpiStages(stages, idx)
+            }
+            onWritePerformanceProfiles={(profs, idx) =>
+              void store.writeSenseiRivalPerfProfiles(profs, idx)
+            }
+            onApplySuperSyncPreset={(preset) => void store.applySenseiRivalSuperSync(preset)}
+            onWriteButtonMap={(slots) => void store.writeSenseiRivalButtonMap(slots)}
+            onWriteMotionSync={(en) => void store.writeSenseiRivalMotionSync(en)}
+            onWriteLanMode={(en) => void store.writeSenseiRivalLanMode(en)}
+            onWriteMaxPerformance={(en) => void store.writeSenseiRivalMaxPerformance(en)}
+            onWriteClickResponseMs={(ms) => void store.writeSenseiRivalClickResponse(ms)}
+            onWriteScrollJump={(cfg) => void store.writeSenseiRivalScrollJump(cfg)}
+            onWriteHighEfficiency={(cfg) => void store.writeSenseiRivalHighEfficiency(cfg)}
+            onWriteSleepTimerMinutes={(min) => void store.writeSenseiRivalSleepMinutes(min)}
+            onWriteLedIndicatorMode={(mode) => void store.writeSenseiRivalLedMode(mode)}
+            onChangeSmartMenuDpi={(en, val) => void store.setSenseiRivalSmartMenuDpi(en, val)}
+            onPreviewSwitchVariant={
+              previewMode ? (m, c) => void store.setSenseiRivalPreviewVariant(m, c) : undefined
+            }
+            onCommitFlash={() => void store.commitSenseiRivalFlash()}
           />
         );
       }

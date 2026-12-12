@@ -4,11 +4,14 @@ import {
   ChannelGate,
   type ConnectionMode,
   DEFAULT_AEROX5_BUTTON_SLOTS,
+  DEFAULT_SENSEI_RIVAL_BUTTON_SLOTS,
+  DEFAULT_SENSEI_RIVAL_DPI_STAGES,
   type DeviceFamilyId,
   type DeviceShadowStateRecord,
   diffSchema19Profiles,
   exportSchema19BackupJson,
   exportShadowBackupJson,
+  isSenseiRivalProFamily,
   type Locale,
   LogicalDeviceManager,
   type MouseButtonSlotWriteInput,
@@ -19,9 +22,19 @@ import {
   parseAndVerifyBackupJson,
   requestPersistentStorage,
   resolveDeviceByPid,
+  resolveSenseiRivalIdentity,
   resolveSiblingModePid,
   SafetyFirewall,
   type Schema19VisualDiff,
+  type SenseiRivalColorCode,
+  type SenseiRivalDpiStage,
+  type SenseiRivalHighEfficiencyConfig,
+  type SenseiRivalLedIndicatorMode,
+  type SenseiRivalModelCode,
+  type SenseiRivalPerfProfile,
+  type SenseiRivalRateHz,
+  type SenseiRivalScrollJumpConfig,
+  type SenseiRivalSuperSyncPreset,
   SleepCommandQueue,
   type TimelineUndoEntry,
   TimelineUndoManager,
@@ -41,6 +54,7 @@ import {
   DEFAULT_ARENA9_RGB,
   DEFAULT_ARENA9_STATUS,
   DEFAULT_QCK_PRISM_RGB,
+  DEFAULT_SENSEI_RIVAL_SETTINGS,
   type DecodedSchema19KeyState,
   type DpiStage,
   decodeSchema19Profile,
@@ -54,6 +68,7 @@ import {
   QckPrismDriver,
   type RgbColor,
   type Schema19KeyBindingEntry,
+  SenseiRivalProDriver,
   ShadowConfirmationRequiredError,
 } from "@webgg/drivers";
 import {
@@ -409,7 +424,7 @@ function buildDeviceCards(): BentoDeviceCardItem[] {
       family,
       vendor: snap.catalog?.vendor ?? "steelseries",
       category: snap.catalog?.category ?? null,
-      imagePath: snap.catalog?.imagePath ?? null,
+      imagePath: snap.imagePath ?? snap.catalog?.imagePath ?? null,
       firmware: rt.firmware,
       activeMode: snap.activeMode,
       availableModes: snap.availableModes,
@@ -427,7 +442,7 @@ function buildDeviceCards(): BentoDeviceCardItem[] {
       requiresFirstWriteConfirm:
         family === "mouse-aerox5-wireless"
           ? true
-          : family === "mouse-aerox3-gen2"
+          : family === "mouse-aerox3-gen2" || isSenseiRivalProFamily(family)
             ? false
             : undefined,
       isWave3ReadOnly: snap.catalog?.wave === 3 && snap.catalog.family !== "audio-arena-9",
@@ -588,6 +603,30 @@ export interface WebAppState {
   setArena9LightingIdleTimeout(level: number): Promise<void>;
   writeArena9RgbZones(zones: readonly [RgbColor, RgbColor, RgbColor, RgbColor]): Promise<void>;
   saveArena9Onboard(): Promise<void>;
+  writeSenseiRivalDpiStages(
+    stages: readonly SenseiRivalDpiStage[],
+    activeIndex: number,
+  ): Promise<void>;
+  writeSenseiRivalPerfProfiles(
+    profiles: readonly SenseiRivalPerfProfile[],
+    activeIndex: number,
+  ): Promise<void>;
+  applySenseiRivalSuperSync(presetId: SenseiRivalSuperSyncPreset["id"]): Promise<void>;
+  writeSenseiRivalButtonMap(slots: readonly MouseButtonSlotWriteInput[]): Promise<void>;
+  writeSenseiRivalMotionSync(enabled: boolean): Promise<void>;
+  writeSenseiRivalLanMode(enabled: boolean): Promise<void>;
+  writeSenseiRivalMaxPerformance(enabled: boolean): Promise<void>;
+  writeSenseiRivalClickResponse(ms: number): Promise<void>;
+  writeSenseiRivalScrollJump(cfg: SenseiRivalScrollJumpConfig): Promise<void>;
+  writeSenseiRivalHighEfficiency(cfg: SenseiRivalHighEfficiencyConfig): Promise<void>;
+  writeSenseiRivalSleepMinutes(minutes: number): Promise<void>;
+  writeSenseiRivalLedMode(mode: SenseiRivalLedIndicatorMode): Promise<void>;
+  setSenseiRivalSmartMenuDpi(enabled: boolean, menuDpi: number): Promise<void>;
+  setSenseiRivalPreviewVariant(
+    modelCode: SenseiRivalModelCode,
+    colorCode: SenseiRivalColorCode,
+  ): Promise<void>;
+  commitSenseiRivalFlash(): Promise<void>;
   flushSleepQueue(logicalId: string): Promise<void>;
   resetForTests(dbName?: string): Promise<void>;
 }
@@ -596,6 +635,30 @@ function defaultShadowFor(
   logicalId: string,
   snapFamily: BentoDeviceCardItem["family"],
 ): DeviceShadowStateRecord {
+  if (isSenseiRivalProFamily(snapFamily)) {
+    const modelCode: SenseiRivalModelCode = snapFamily === "mouse-rival-pro" ? 2 : 0;
+    return {
+      logicalId,
+      deviceFamily: snapFamily,
+      firstWriteConfirmed: true,
+      confirmedAtUtc: null,
+      dpiStages: DEFAULT_SENSEI_RIVAL_DPI_STAGES.map((s) => ({
+        x: s.x,
+        y: s.y,
+        lod: s.lodTenthsMm,
+      })),
+      activeDpiIndex: 1,
+      pollingWirelessHz: 8000,
+      pollingWiredHz: 8000,
+      rgbZones: [],
+      buttonSlots: DEFAULT_SENSEI_RIVAL_BUTTON_SLOTS,
+      senseiRivalSettings: {
+        ...DEFAULT_SENSEI_RIVAL_SETTINGS,
+        modelCode,
+      },
+      updatedAtUtc: new Date().toISOString(),
+    };
+  }
   if (snapFamily === "mousemat-qck-prism") {
     return {
       logicalId,
@@ -1021,6 +1084,8 @@ export const useWebStore = create<WebAppState>((set, get) => {
       (driver instanceof Aerox3Gen2Driver || driver instanceof Aerox5Driver)
     ) {
       rt.battery = await driver.readBattery().catch(() => null);
+    } else if (isSenseiRivalProFamily(family) && driver instanceof SenseiRivalProDriver) {
+      rt.battery = await driver.readBattery().catch(() => null);
     } else if (family === "headset-nova-pro" && driver instanceof NovaProDriver) {
       const hw = await driver.readStatus().catch(() => null);
       if (hw) {
@@ -1146,6 +1211,26 @@ export const useWebStore = create<WebAppState>((set, get) => {
               };
             }
           }
+        }
+      }
+    } else if (isSenseiRivalProFamily(family) && driver instanceof SenseiRivalProDriver) {
+      const existingShadow = await localStore.getDeviceShadow(logicalId).catch(() => null);
+      if (!rt.mouseShadow) {
+        rt.mouseShadow = existingShadow ?? defaultShadowFor(logicalId, family);
+      }
+      rt.battery = await driver.readBattery().catch(() => rt.battery);
+      if (rt.battery?.connectionState !== "connected_sleeping") {
+        const hw = await driver.readFullSnapshot().catch(() => null);
+        if (hw) {
+          logicalManager.updateResolvedIdentity(logicalId, {
+            displayName: hw.identity.modelName,
+            imagePath: hw.identity.imagePath,
+          });
+          rt.firmware = hw.firmware.mouseFirmware || hw.firmware.endpointFirmware || rt.firmware;
+          rt.battery = hw.battery;
+          rt.mouseButtons = hw.buttons;
+          rt.mouseShadow =
+            (await localStore.getDeviceShadow(logicalId).catch(() => null)) ?? rt.mouseShadow;
         }
       }
     } else if (family === "headset-nova-pro" && driver instanceof NovaProDriver) {
@@ -1286,6 +1371,65 @@ export const useWebStore = create<WebAppState>((set, get) => {
       });
       asyncUnsubscribers.set(family, unsub);
       asyncSubscribedTransportIds.set(family, asyncTransport.id);
+    } else if (driver instanceof SenseiRivalProDriver) {
+      const unsub = driver.subscribeAsyncEvents((ev) => {
+        const rt = getOrCreateLogicalRuntime(family);
+        const snap = logicalManager.getLogicalDevice(family);
+        if (ev.kind === "battery") {
+          const charger = driver.supportsChargerBattery ? ev.chargerPercent : null;
+          rt.battery = {
+            connectionState: ev.sleeping ? "connected_sleeping" : "connected",
+            percent: ev.sleeping ? null : ev.mousePercent,
+            isCharging: ev.isCharging,
+            rawStatus: ev.mousePercent ?? 255,
+            dockBatteryBars:
+              charger !== null ? Math.max(0, Math.min(3, Math.round((charger / 100) * 3))) : null,
+            chargerBatteryPercent: charger,
+          };
+          syncViewState();
+        } else if (ev.kind === "dpiStageChanged") {
+          const baseShadow = rt.mouseShadow ?? defaultShadowFor(family, family);
+          const sr = baseShadow.senseiRivalSettings ?? DEFAULT_SENSEI_RIVAL_SETTINGS;
+          const clamped = Math.max(0, Math.min(sr.dpiStages.length - 1, ev.activeIndex));
+          rt.mouseShadow = {
+            ...baseShadow,
+            activeDpiIndex: clamped,
+            senseiRivalSettings: { ...sr, activeDpiIndex: clamped },
+          };
+          syncViewState();
+        } else if (ev.kind === "perfProfileChanged") {
+          const baseShadow = rt.mouseShadow ?? defaultShadowFor(family, family);
+          const sr = baseShadow.senseiRivalSettings ?? DEFAULT_SENSEI_RIVAL_SETTINGS;
+          const clamped = Math.max(0, Math.min(sr.perfProfiles.length - 1, ev.activeIndex));
+          const activePerf = sr.perfProfiles[clamped] ?? { pollingHz: 1000, reportHz: 1000 };
+          rt.mouseShadow = {
+            ...baseShadow,
+            pollingWirelessHz: activePerf.pollingHz,
+            pollingWiredHz: activePerf.pollingHz,
+            senseiRivalSettings: { ...sr, activePerfIndex: clamped },
+          };
+          syncViewState();
+        } else if (ev.kind === "wirelessConnection") {
+          if (ev.connected) {
+            void (async () => {
+              await rt.sleepQueue.flush().catch(() => undefined);
+              await refreshDeviceState(family);
+            })();
+          } else if (snap?.activeMode !== "wired") {
+            rt.battery = {
+              connectionState: "connected_sleeping",
+              percent: null,
+              isCharging: false,
+              rawStatus: 0xff,
+              dockBatteryBars: rt.battery?.dockBatteryBars ?? null,
+              chargerBatteryPercent: rt.battery?.chargerBatteryPercent ?? null,
+            };
+            syncViewState();
+          }
+        }
+      });
+      asyncUnsubscribers.set(family, unsub);
+      asyncSubscribedTransportIds.set(family, asyncTransport.id);
     } else if (driver instanceof NovaProDriver) {
       const unsub = driver.subscribeSyncEvents((event) => {
         const rt = getOrCreateLogicalRuntime(family);
@@ -1316,7 +1460,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
 
   const ingestTransport = async (transport: ITransport): Promise<void> => {
     const summary = transport.getSummary();
-    const match = resolveDeviceByPid(summary.productId);
+    const match = resolveDeviceByPid(summary.productId, summary.productName);
     if ((summary.channel === "asyncEvent" || summary.channel === "novaSync") && match) {
       if (!transport.isOpen()) await transport.open();
       const family = match.entry.family;
@@ -1922,6 +2066,34 @@ export const useWebStore = create<WebAppState>((set, get) => {
                   rt.mouseShadow = await driver.writeDimTimerSeconds(30);
                 }
                 rt.mouseShadow = await driver.writeZoneRgb(dimZones);
+              },
+            );
+          }
+        } else if (isSenseiRivalProFamily(family) && driver instanceof SenseiRivalProDriver) {
+          if (presetId === "fps") {
+            await runPresetDeviceStep(snap, rt, "preset-sr-fps", "8K FPS Sahnesi", async () => {
+              rt.mouseShadow = await driver.applySuperSyncPreset("esports-8k");
+            });
+          } else if (presetId === "productivity") {
+            await runPresetDeviceStep(
+              snap,
+              rt,
+              "preset-sr-prod",
+              "Üretkenlik Sahnesi",
+              async () => {
+                await driver.applySuperSyncPreset("endurance-1k");
+                rt.mouseShadow = await driver.writeScrollJump({ enabled: true, delayMs: 500 });
+              },
+            );
+          } else {
+            await runPresetDeviceStep(
+              snap,
+              rt,
+              "preset-sr-silent",
+              "Sessiz Gece Sahnesi",
+              async () => {
+                await driver.applySuperSyncPreset("endurance-1k");
+                rt.mouseShadow = await driver.writeLedIndicatorMode(2);
               },
             );
           }
@@ -2768,6 +2940,26 @@ export const useWebStore = create<WebAppState>((set, get) => {
           }
         }, "Shadow yedeği fareye uygulandı");
         set({ parsedIncoming: null, schemaDiff: null });
+      } else if (driver instanceof SenseiRivalProDriver) {
+        await runSafeAction(async () => {
+          if (restoredShadow.dpiStages.length > 0) {
+            rt.mouseShadow = await driver.writeDpiAndLodStages(
+              restoredShadow.dpiStages.map((s) => ({
+                x: s.x,
+                y: s.y,
+                lodTenthsMm: Math.max(7, Math.min(17, s.lod || 10)),
+                ladTenthsMm: Math.max(7, Math.min(17, s.lod || 10)),
+              })),
+              restoredShadow.activeDpiIndex,
+            );
+          }
+          const hz = restoredShadow.pollingWirelessHz as SenseiRivalRateHz;
+          rt.mouseShadow = await driver.writePerformanceProfiles(
+            [{ pollingHz: hz, reportHz: hz }],
+            0,
+          );
+        }, "Sensei/Rival Pro 8K profil yedeği RAM'e uygulandı");
+        set({ parsedIncoming: null, schemaDiff: null });
       } else if (driver instanceof QckPrismDriver && restoredShadow.rgbZones.length >= 2) {
         const pair: readonly [RgbColor, RgbColor] = [
           restoredShadow.rgbZones[0] ?? DEFAULT_QCK_PRISM_RGB[0],
@@ -3327,6 +3519,221 @@ export const useWebStore = create<WebAppState>((set, get) => {
       await runSafeAction(
         () => driver.saveOnboard(),
         "Arena 9 ayarları donanıma kaydedildi (0x09)",
+      );
+    },
+
+    writeSenseiRivalDpiStages: async (stages, activeIndex) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof SenseiRivalProDriver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await runQueueableAction(rt, "sr-dpi", `65K CPI Stage #${activeIndex + 1}`, async () => {
+        rt.mouseShadow = await driver.writeDpiAndLodStages(stages, activeIndex);
+      });
+      syncViewState();
+    },
+
+    writeSenseiRivalPerfProfiles: async (profiles, activeIndex) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof SenseiRivalProDriver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      const active = profiles[activeIndex] ?? profiles[0] ?? { pollingHz: 8000, reportHz: 8000 };
+      await runQueueableAction(
+        rt,
+        "sr-perf",
+        `UWB ${active.pollingHz}/${active.reportHz} Hz`,
+        async () => {
+          rt.mouseShadow = await driver.writePerformanceProfiles(profiles, activeIndex);
+        },
+      );
+      syncViewState();
+    },
+
+    applySenseiRivalSuperSync: async (presetId) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof SenseiRivalProDriver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await runQueueableAction(rt, "sr-supersync", `SuperSync ${presetId}`, async () => {
+        rt.mouseShadow = await driver.applySuperSyncPreset(presetId);
+      });
+      syncViewState(`SuperSync (${presetId}) RAM'e uygulandı`);
+    },
+
+    writeSenseiRivalButtonMap: async (slots) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof SenseiRivalProDriver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await runQueueableAction(rt, "sr-buttons", "Sensei/Rival Button Map (0x2A)", async () => {
+        rt.mouseShadow = await driver.writeButtonMap(slots);
+        rt.mouseButtons = rt.mouseShadow.buttonSlots ?? null;
+      });
+      syncViewState();
+    },
+
+    writeSenseiRivalMotionSync: async (enabled) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof SenseiRivalProDriver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await runQueueableAction(
+        rt,
+        "sr-msync",
+        `Motion Sync ${enabled ? "ON" : "OFF"}`,
+        async () => {
+          rt.mouseShadow = await driver.writeMotionSync(enabled);
+        },
+      );
+      syncViewState();
+    },
+
+    writeSenseiRivalLanMode: async (enabled) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof SenseiRivalProDriver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await runQueueableAction(rt, "sr-lan", `LAN Mode ${enabled ? "ON" : "OFF"}`, async () => {
+        rt.mouseShadow = await driver.writeLanMode(enabled);
+      });
+      syncViewState();
+    },
+
+    writeSenseiRivalMaxPerformance: async (enabled) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof SenseiRivalProDriver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await runQueueableAction(
+        rt,
+        "sr-maxperf",
+        `Max Performance ${enabled ? "ON" : "OFF"}`,
+        async () => {
+          rt.mouseShadow = await driver.writeMaxPerformance(enabled);
+        },
+      );
+      syncViewState();
+    },
+
+    writeSenseiRivalClickResponse: async (ms) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof SenseiRivalProDriver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await runQueueableAction(rt, "sr-click", `Click Response ${ms}ms`, async () => {
+        rt.mouseShadow = await driver.writeClickResponseMs(ms);
+      });
+      syncViewState();
+    },
+
+    writeSenseiRivalScrollJump: async (cfg) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof SenseiRivalProDriver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await runQueueableAction(rt, "sr-scrolljump", "Scroll Jump (0x16)", async () => {
+        rt.mouseShadow = await driver.writeScrollJump(cfg);
+      });
+      syncViewState();
+    },
+
+    writeSenseiRivalHighEfficiency: async (cfg) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof SenseiRivalProDriver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await runQueueableAction(rt, "sr-he", "Low Power Guard (0x19)", async () => {
+        rt.mouseShadow = await driver.writeHighEfficiency(cfg);
+      });
+      syncViewState();
+    },
+
+    writeSenseiRivalSleepMinutes: async (minutes) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof SenseiRivalProDriver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await runQueueableAction(rt, "sr-sleep", `Sleep ${minutes}m`, async () => {
+        rt.mouseShadow = await driver.writeSleepTimerMinutes(minutes);
+      });
+      syncViewState();
+    },
+
+    writeSenseiRivalLedMode: async (mode) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof SenseiRivalProDriver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await runQueueableAction(rt, "sr-led", `Base LED Mode ${mode}`, async () => {
+        rt.mouseShadow = await driver.writeLedIndicatorMode(mode);
+      });
+      syncViewState();
+    },
+
+    setSenseiRivalSmartMenuDpi: async (enabled, menuDpi) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      const snap = logicalManager.getLogicalDevice(id);
+      const family = snap?.catalog?.family ?? "mouse-sensei-pro";
+      const base = rt.mouseShadow ?? defaultShadowFor(id, family);
+      const sr = base.senseiRivalSettings ?? DEFAULT_SENSEI_RIVAL_SETTINGS;
+      rt.mouseShadow = await localStore.saveDeviceShadow({
+        ...base,
+        senseiRivalSettings: {
+          ...sr,
+          smartMenuDpiEnabled: enabled,
+          smartMenuDpiValue: menuDpi,
+        },
+      });
+      syncViewState();
+    },
+
+    setSenseiRivalPreviewVariant: async (modelCode, colorCode) => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      const snap = logicalManager.getLogicalDevice(id);
+      const family = snap?.catalog?.family ?? "mouse-sensei-pro";
+      const identity = resolveSenseiRivalIdentity(modelCode, colorCode);
+      logicalManager.updateResolvedIdentity(id, {
+        displayName: identity.modelName,
+        imagePath: identity.imagePath,
+      });
+      const base = rt.mouseShadow ?? defaultShadowFor(id, family);
+      const sr = base.senseiRivalSettings ?? DEFAULT_SENSEI_RIVAL_SETTINGS;
+      rt.mouseShadow = await localStore.saveDeviceShadow({
+        ...base,
+        senseiRivalSettings: {
+          ...sr,
+          modelCode,
+          colorCode,
+        },
+      });
+      syncViewState();
+    },
+
+    commitSenseiRivalFlash: async () => {
+      const id = get().focusedLogicalId;
+      if (!id) return;
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof SenseiRivalProDriver)) return;
+      await runSafeAction(
+        () => driver.commitFlash(),
+        "Sensei/Rival Pro ayarları yerleşik belleğe kaydedildi (0x09)",
       );
     },
 

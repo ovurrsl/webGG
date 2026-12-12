@@ -180,24 +180,46 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
     expect(res.violations).toEqual([]);
   });
 
-  it("mounts 6 virtual SteelSeries devices only when ?preview=ui is requested (iPad/tablet preview)", async () => {
+  it("mounts 8 virtual SteelSeries devices (including twin Sensei Pro & Rival Pro 8K showcase cards) only when ?preview=ui is requested", async () => {
     window.history.replaceState({}, "", "/?preview=ui");
     try {
-      render(<App webHidSupportedOverride={false} />);
+      const view = render(<App webHidSupportedOverride={false} />);
       expect(screen.getByTestId("webgg-preview-banner")).toBeTruthy();
       await waitFor(
         () => {
-          expect(screen.getByText(/6 mantıksal cihaz bağlı/i)).toBeTruthy();
+          expect(screen.getByText(/8 mantıksal cihaz bağlı/i)).toBeTruthy();
         },
         { timeout: 6000 },
       );
+      expect(screen.getAllByText(/^Sensei Pro$/i).length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText(/^Rival Pro$/i).length).toBeGreaterThanOrEqual(1);
       expect(screen.getAllByText(/Apex Pro TKL Wireless Gen 3/i).length).toBeGreaterThanOrEqual(1);
       expect(screen.getAllByText(/Arctis Nova Pro Wireless/i).length).toBeGreaterThanOrEqual(1);
       expect(screen.getAllByText(/Arena 9/i).length).toBeGreaterThanOrEqual(1);
+
+      // Open Sensei Pro 8K Studio in ?preview=ui and verify 65K Overdrive + SuperSync + 4-Key Chord + axe-core
+      await act(async () => {
+        await useWebStore.getState().openFocus("mouse-sensei-pro");
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId("sensei-rival-studio-mouse-sensei-pro")).toBeTruthy();
+      });
+      expect(screen.getByText(/9K UWB OVERPOLLING/i)).toBeTruthy();
+      expect(screen.getByText(/Baz İstasyonu Yedek Pil: %100/i)).toBeTruthy();
+
+      fireEvent.click(screen.getByRole("button", { name: "65K" }));
+      await waitFor(() => {
+        expect(screen.getAllByText(/OVERDRIVE/i).length).toBeGreaterThan(0);
+      });
+
+      const res = await axe.run(view.container, {
+        rules: { "color-contrast": { enabled: false } },
+      });
+      expect(res.violations).toEqual([]);
     } finally {
       window.history.replaceState({}, "", "/");
     }
-  });
+  }, 15_000);
 
   it("navigates Bento -> Apex Pro ISO UK Focus Mode -> WASD 0.4mm RAM -> Undo -> Mouse Confirmation & Sleep Queue", async () => {
     const apexMock = new MockTransport({

@@ -48,6 +48,9 @@ export interface SaveDeviceShadowInput {
   readonly startupLighting?: number | undefined;
   readonly rainbowEnabled?: boolean | undefined;
   readonly novaSettings?: import("./migrations.js").NovaProPersistedSettings | undefined;
+  readonly senseiRivalSettings?:
+    | import("./migrations.js").SenseiRivalProPersistedSettings
+    | undefined;
 }
 
 export interface AppendAuditInput {
@@ -273,6 +276,7 @@ export class WebGGLocalStore {
     const startupLighting = input.startupLighting ?? existing?.startupLighting;
     const rainbowEnabled = input.rainbowEnabled ?? existing?.rainbowEnabled;
     const novaSettings = input.novaSettings ?? existing?.novaSettings;
+    const senseiRivalSettings = input.senseiRivalSettings ?? existing?.senseiRivalSettings;
 
     const record: DeviceShadowStateRecord = {
       logicalId: input.logicalId,
@@ -299,6 +303,9 @@ export class WebGGLocalStore {
       ...(startupLighting !== undefined ? { startupLighting } : {}),
       ...(rainbowEnabled !== undefined ? { rainbowEnabled } : {}),
       ...(novaSettings !== undefined ? { novaSettings: { ...novaSettings } } : {}),
+      ...(senseiRivalSettings !== undefined
+        ? { senseiRivalSettings: { ...senseiRivalSettings } }
+        : {}),
       updatedAtUtc: nowUtc,
     };
 

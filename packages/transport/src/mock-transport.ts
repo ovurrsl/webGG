@@ -188,6 +188,13 @@ export type HardwareFixtureName =
   | "apex-pro-gen3-wired"
   | "aerox-5-dongle"
   | "aerox-5-wired"
+  | "sensei-pro-base"
+  | "sensei-pro-dongle"
+  | "sensei-pro-wired"
+  | "sensei-pro-async"
+  | "rival-pro-base"
+  | "rival-pro-dongle"
+  | "rival-pro-wired"
   | "nova-pro-base"
   | "nova-pro-sync"
   | "arena-9-base"
@@ -254,6 +261,83 @@ const FIXTURES: Record<HardwareFixtureName, MockTransportConfig> = {
     vendorId: STEELSERIES_VENDOR_ID,
     productId: 0x1854,
     productName: "SteelSeries Aerox 5 Wireless",
+    channel: "control",
+    usagePage: HID_USAGE_PAGE.CONTROL,
+    usage: HID_USAGE_VENDOR_DEFAULT,
+    input: { reportId: 0x00, byteLength: 64 },
+    output: { reportId: 0x00, byteLength: 64 },
+    feature: { reportId: 0x00, byteLength: 512 },
+  },
+  "sensei-pro-base": {
+    vendorId: STEELSERIES_VENDOR_ID,
+    productId: 0x1880,
+    productName: "SteelSeries Sensei Pro Base Station",
+    channel: "control",
+    usagePage: HID_USAGE_PAGE.CONTROL,
+    usage: HID_USAGE_VENDOR_DEFAULT,
+    input: { reportId: 0x00, byteLength: 64 },
+    output: { reportId: 0x00, byteLength: 64 },
+    feature: { reportId: 0x00, byteLength: 512 },
+  },
+  "sensei-pro-dongle": {
+    vendorId: STEELSERIES_VENDOR_ID,
+    productId: 0x1882,
+    productName: "SteelSeries Sensei Pro 8K Dongle",
+    channel: "control",
+    usagePage: HID_USAGE_PAGE.CONTROL,
+    usage: HID_USAGE_VENDOR_DEFAULT,
+    input: { reportId: 0x00, byteLength: 64 },
+    output: { reportId: 0x00, byteLength: 64 },
+    feature: { reportId: 0x00, byteLength: 512 },
+  },
+  "sensei-pro-wired": {
+    vendorId: STEELSERIES_VENDOR_ID,
+    productId: 0x1884,
+    productName: "SteelSeries Sensei Pro",
+    channel: "control",
+    usagePage: HID_USAGE_PAGE.CONTROL,
+    usage: HID_USAGE_VENDOR_DEFAULT,
+    input: { reportId: 0x00, byteLength: 64 },
+    output: { reportId: 0x00, byteLength: 64 },
+    feature: { reportId: 0x00, byteLength: 512 },
+  },
+  "sensei-pro-async": {
+    vendorId: STEELSERIES_VENDOR_ID,
+    productId: 0x1880,
+    productName: "SteelSeries Sensei Pro Base Station",
+    channel: "asyncEvent",
+    usagePage: HID_USAGE_PAGE.ASYNC_EVENT,
+    usage: HID_USAGE_VENDOR_DEFAULT,
+    input: { reportId: 0x00, byteLength: 64 },
+    output: null,
+    feature: null,
+  },
+  "rival-pro-base": {
+    vendorId: STEELSERIES_VENDOR_ID,
+    productId: 0x1880,
+    productName: "SteelSeries Rival Pro Base Station",
+    channel: "control",
+    usagePage: HID_USAGE_PAGE.CONTROL,
+    usage: HID_USAGE_VENDOR_DEFAULT,
+    input: { reportId: 0x00, byteLength: 64 },
+    output: { reportId: 0x00, byteLength: 64 },
+    feature: { reportId: 0x00, byteLength: 512 },
+  },
+  "rival-pro-dongle": {
+    vendorId: STEELSERIES_VENDOR_ID,
+    productId: 0x1882,
+    productName: "SteelSeries Rival Pro 8K Dongle",
+    channel: "control",
+    usagePage: HID_USAGE_PAGE.CONTROL,
+    usage: HID_USAGE_VENDOR_DEFAULT,
+    input: { reportId: 0x00, byteLength: 64 },
+    output: { reportId: 0x00, byteLength: 64 },
+    feature: { reportId: 0x00, byteLength: 512 },
+  },
+  "rival-pro-wired": {
+    vendorId: STEELSERIES_VENDOR_ID,
+    productId: 0x1884,
+    productName: "SteelSeries Rival Pro",
     channel: "control",
     usagePage: HID_USAGE_PAGE.CONTROL,
     usage: HID_USAGE_VENDOR_DEFAULT,

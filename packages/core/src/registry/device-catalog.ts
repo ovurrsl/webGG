@@ -4,6 +4,8 @@ export type DeviceFamilyId =
   | "mouse-aerox3-gen2"
   | "keyboard-apex-pro-gen3"
   | "mouse-aerox5-wireless"
+  | "mouse-sensei-pro"
+  | "mouse-rival-pro"
   | "headset-nova-pro"
   | "audio-arena-9"
   | "mousemat-qck-prism";
@@ -52,12 +54,50 @@ export const BOOTLOADER_PIDS: ReadonlySet<number> = new Set([
   0x1647, // Apex Pro TKL Gen 3 Wired Bootloader
   0x1853, // Aerox 5 Wireless Dongle Bootloader
   0x1855, // Aerox 5 Wireless Wired Bootloader
+  0x1881, // Sensei Pro / Rival Pro Base Station Bootloader
+  0x1883, // Sensei Pro / Rival Pro 8K Travel Dongle Bootloader
   0x1891, // Aerox 3 Wireless Gen 2 Dongle Bootloader
   0x1893, // Aerox 3 Wireless Gen 2 Wired Bootloader
   0x1a06, // Arena 9 Bootloader
 ]);
 
+export const SENSEI_RIVAL_PRO_PIDS: Readonly<Record<ConnectionMode, number>> = {
+  baseStation: 0x1880,
+  wireless: 0x1882,
+  wired: 0x1884,
+};
+
+export function isSenseiRivalProFamily(
+  family: string | null | undefined,
+): family is "mouse-sensei-pro" | "mouse-rival-pro" {
+  return family === "mouse-sensei-pro" || family === "mouse-rival-pro";
+}
+
 export const DEVICE_CATALOG: readonly DeviceCatalogEntry[] = [
+  {
+    family: "mouse-sensei-pro",
+    vendor: "steelseries",
+    category: "mouse",
+    displayName: "Sensei Pro",
+    imagePath: "/assets/devices/sensei-pro-black.webp",
+    wave: 2,
+    vendorId: STEELSERIES_VENDOR_ID,
+    pids: SENSEI_RIVAL_PRO_PIDS,
+    minCommandIntervalMs: 50,
+    hasReceiverCacheWarning: false,
+  },
+  {
+    family: "mouse-rival-pro",
+    vendor: "steelseries",
+    category: "mouse",
+    displayName: "Rival Pro",
+    imagePath: "/assets/devices/rival-pro-black.webp",
+    wave: 2,
+    vendorId: STEELSERIES_VENDOR_ID,
+    pids: SENSEI_RIVAL_PRO_PIDS,
+    minCommandIntervalMs: 50,
+    hasReceiverCacheWarning: false,
+  },
   {
     family: "mouse-aerox3-gen2",
     vendor: "steelseries",
@@ -172,8 +212,16 @@ export function getDeviceCatalogEntryByFamily(
   return DEVICE_CATALOG.find((entry) => entry.family === family) ?? null;
 }
 
-export function resolveDeviceByPid(productId: number): ResolvedPidMatch | null {
+const SIBLING_MODE_PRIORITY: readonly ConnectionMode[] = ["wired", "baseStation", "wireless"];
+
+export function resolveDeviceByPid(
+  productId: number,
+  productNameHint?: string,
+): ResolvedPidMatch | null {
+  const preferRival = Boolean(productNameHint && /\brival\b/i.test(productNameHint));
   for (const entry of DEVICE_CATALOG) {
+    if (entry.family === "mouse-sensei-pro" && preferRival) continue;
+    if (entry.family === "mouse-rival-pro" && !preferRival) continue;
     for (const [mode, pid] of Object.entries(entry.pids) as [ConnectionMode, number][]) {
       if (pid === productId) {
         return { entry, mode };
@@ -183,10 +231,14 @@ export function resolveDeviceByPid(productId: number): ResolvedPidMatch | null {
   return null;
 }
 
-export function resolveSiblingModePid(productId: number): SiblingPidInfo | null {
-  const match = resolveDeviceByPid(productId);
+export function resolveSiblingModePid(
+  productId: number,
+  productNameHint?: string,
+): SiblingPidInfo | null {
+  const match = resolveDeviceByPid(productId, productNameHint);
   if (!match) return null;
-  for (const [mode, pid] of Object.entries(match.entry.pids) as [ConnectionMode, number][]) {
+  for (const mode of SIBLING_MODE_PRIORITY) {
+    const pid = match.entry.pids[mode];
     if (mode !== match.mode && pid !== undefined) {
       return {
         entry: match.entry,

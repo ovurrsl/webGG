@@ -272,6 +272,7 @@ export const useLabStore = create<LabState>((set, get) => ({
           flags: {
             labWriteUnlock: false,
             aerox3ExperimentalWrites: false,
+            senseiRivalProWrites: false,
             apexGen3RamWrites: false,
             apexGen3FlashNoOpWrite: false,
           },
