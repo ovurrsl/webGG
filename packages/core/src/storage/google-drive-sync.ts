@@ -558,35 +558,46 @@ export class GoogleDriveSyncProvider implements ISyncProvider {
   ): Promise<readonly GoogleDriveMediaFileRecord[]> {
     const folderId = await this.ensureMediaFolder(folder);
     const q = `'${escapeDriveQueryValue(folderId)}' in parents and trashed=false`;
-    const params = new URLSearchParams({
-      spaces: "drive",
-      orderBy: "modifiedTime desc",
-      pageSize: "25",
-      fields: "files(id,name,mimeType,size,modifiedTime,webViewLink)",
-      q,
-    });
-    const res = await this.authedFetch(`${GOOGLE_DRIVE_API_BASE}/files?${params.toString()}`);
-    if (!res.ok) {
-      throw new Error(`Google Drive media listing failed (HTTP ${res.status}).`);
+    const collected: GoogleDriveMediaFileRecord[] = [];
+    let pageToken: string | undefined;
+    for (let page = 0; page < 40; page++) {
+      const params = new URLSearchParams({
+        spaces: "drive",
+        orderBy: "modifiedTime desc",
+        pageSize: "100",
+        fields: "nextPageToken,files(id,name,mimeType,size,modifiedTime,webViewLink)",
+        q,
+      });
+      if (pageToken) params.set("pageToken", pageToken);
+      const res = await this.authedFetch(`${GOOGLE_DRIVE_API_BASE}/files?${params.toString()}`);
+      if (!res.ok) {
+        throw new Error(`Google Drive media listing failed (HTTP ${res.status}).`);
+      }
+      const body = (await res.json()) as {
+        readonly nextPageToken?: string;
+        readonly files?: readonly {
+          readonly id?: string;
+          readonly name?: string;
+          readonly mimeType?: string;
+          readonly size?: string;
+          readonly modifiedTime?: string;
+          readonly webViewLink?: string;
+        }[];
+      };
+      for (const f of body.files ?? []) {
+        collected.push({
+          id: f.id ?? "",
+          name: f.name ?? "unnamed",
+          mimeType: f.mimeType ?? "application/octet-stream",
+          sizeBytes: Number.parseInt(f.size ?? "0", 10) || 0,
+          modifiedTime: f.modifiedTime ?? "",
+          webViewLink: f.webViewLink ?? null,
+          folder,
+        });
+      }
+      if (!body.nextPageToken) break;
+      pageToken = body.nextPageToken;
     }
-    const body = (await res.json()) as {
-      readonly files?: readonly {
-        readonly id?: string;
-        readonly name?: string;
-        readonly mimeType?: string;
-        readonly size?: string;
-        readonly modifiedTime?: string;
-        readonly webViewLink?: string;
-      }[];
-    };
-    return (body.files ?? []).map((f) => ({
-      id: f.id ?? "",
-      name: f.name ?? "unnamed",
-      mimeType: f.mimeType ?? "application/octet-stream",
-      sizeBytes: Number.parseInt(f.size ?? "0", 10) || 0,
-      modifiedTime: f.modifiedTime ?? "",
-      webViewLink: f.webViewLink ?? null,
-      folder,
-    }));
+    return collected;
   }
 }
