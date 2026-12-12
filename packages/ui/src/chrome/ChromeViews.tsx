@@ -2775,7 +2775,6 @@ export function BentoOverviewGrid({
                     {visibleGridDevices.map((dev) => {
                       const novaHeadsetOff =
                         dev.family === "headset-nova-pro" &&
-                        dev.sleeping &&
                         (dev.batteryPercent === null || dev.batteryPercent === 0);
                       const lowBat =
                         !novaHeadsetOff &&

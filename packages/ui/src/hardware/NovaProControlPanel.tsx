@@ -423,8 +423,17 @@ export function NovaProControlPanel({
     commitOledBuffer(buf);
   };
 
+  const hasNonZeroEqBands = status.eqBandsDb.some((b) => Math.abs(b) > 0.05);
+  const effectiveEqPresetIdx =
+    status.eqPreset === 0 && hasNonZeroEqBands
+      ? 4
+      : NOVA_EQ_PRESETS.some((p) => p.idx === status.eqPreset)
+        ? status.eqPreset
+        : hasNonZeroEqBands
+          ? 4
+          : 0;
   const activePresetMeta =
-    NOVA_EQ_PRESETS.find((p) => p.idx === status.eqPreset) ?? NOVA_EQ_PRESETS[0];
+    NOVA_EQ_PRESETS.find((p) => p.idx === effectiveEqPresetIdx) ?? NOVA_EQ_PRESETS[0];
   const dockBatteryPct = Math.round((status.dockBatteryBars / 8) * 100);
 
   const subTabs: readonly {
@@ -520,7 +529,7 @@ export function NovaProControlPanel({
             centerPills={
               <div className="flex flex-wrap items-center gap-1.5">
                 {NOVA_EQ_PRESETS.map((preset) => {
-                  const active = status.eqPreset === preset.idx;
+                  const active = effectiveEqPresetIdx === preset.idx;
                   return (
                     <button
                       key={preset.idx}
@@ -615,11 +624,7 @@ export function NovaProControlPanel({
                     fullWidth
                     variant="secondary"
                     aria-label={locale === "tr" ? "EQ Ön Ayarları" : "EQ Presets"}
-                    value={String(
-                      status.eqPreset !== undefined && [0, 1, 2, 3, 4].includes(status.eqPreset)
-                        ? status.eqPreset
-                        : 0,
-                    )}
+                    value={String(effectiveEqPresetIdx)}
                     onChange={(k) => {
                       if (k !== null) onSetEqPreset(Number(k));
                     }}
