@@ -32,6 +32,7 @@ import {
   parseSenseiRivalScrollJumpReply,
   parseSenseiRivalSerialReply,
   parseSenseiRivalSleepTimerReply,
+  isWirelessSleepNackFrame,
   resolveSenseiRivalIdentity,
   SENSEI_RIVAL_SUPERSYNC_PRESETS,
   type SenseiRivalAsyncEvent,
@@ -108,8 +109,14 @@ export class SenseiRivalProDriver implements SenseiRivalProDriverCapabilities {
       payload,
       expectedOpcode: opcode,
       timeoutMs: 2000,
-      matcher: (incoming) => incoming.reportId === expectedId && (incoming.data[0] ?? 0) === opcode,
+      matcher: (incoming) =>
+        incoming.reportId === expectedId &&
+        ((incoming.data[0] ?? 0) === opcode ||
+          (!this.isWired() && isWirelessSleepNackFrame(incoming, expectedId))),
     });
+    if (!this.isWired() && isWirelessSleepNackFrame(frame, expectedId)) {
+      throw new DeviceSleepError(this.family, "Sensei/Rival Pro is sleeping.");
+    }
     return frame.data;
   }
 
@@ -124,7 +131,14 @@ export class SenseiRivalProDriver implements SenseiRivalProDriverCapabilities {
       payload,
       expectedOpcode: opcode,
       timeoutMs: 2000,
-      matcher: (incoming) => incoming.reportId === expectedId && (incoming.data[0] ?? 0) === opcode,
+      matcher: (incoming) =>
+        incoming.reportId === expectedId &&
+        ((incoming.data[0] ?? 0) === opcode ||
+          (!this.isWired() && isWirelessSleepNackFrame(incoming, expectedId))),
+    }).then((frame) => {
+      if (!this.isWired() && isWirelessSleepNackFrame(frame, expectedId)) {
+        throw new DeviceSleepError(this.family, "Sensei/Rival Pro is sleeping.");
+      }
     });
     if (options?.settleMs && options.settleMs > 0) {
       await sleep(options.settleMs);
