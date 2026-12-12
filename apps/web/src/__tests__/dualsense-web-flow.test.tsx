@@ -165,6 +165,7 @@ describe("DualSense @webgg/web end-to-end store & UI flow", () => {
     expect(useWebStore.getState().focusedLogicalId).toBeNull();
 
     const { rerender } = render(<App webHidSupportedOverride={true} />);
+    fireEvent.click(screen.getByRole("button", { name: /Profil ve Hızlı Araçlar/i }));
     fireEvent.click(screen.getByRole("button", { name: "Aim Tools" }));
     expect(await screen.findByTestId("dualsense-gyro-aim-arena")).toBeTruthy();
 

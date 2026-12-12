@@ -506,9 +506,9 @@ export function MouseControlPanel({
                     type="button"
                     data-active={activeProfilePill === p.id ? "true" : "false"}
                     onClick={() => setActiveProfilePill(p.id)}
-                    className={`h-7 px-2.5 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${
+                    className={`h-7 px-3 rounded-full border text-[11px] font-medium transition-colors cursor-pointer ${
                       activeProfilePill === p.id
-                        ? "border-[#FF5200]/75 bg-[#FF5200]/15 text-foreground"
+                        ? "border-white/25 bg-white/14 text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
                         : "border-white/12 bg-white/[0.04] text-muted hover:text-foreground"
                     }`}
                   >
@@ -550,6 +550,7 @@ export function MouseControlPanel({
           />
 
           <SpatialHardwareStage
+            ambientRgb={`${rgbZones[0].r}, ${rgbZones[0].g}, ${rgbZones[0].b}`}
             leaders={
               <SpatialLeaderOverlay
                 variant={isAerox5 ? "mouseButtonMap9" : "mouseButtonMap6"}
@@ -738,6 +739,7 @@ export function MouseControlPanel({
                           max={maxDpi}
                           step={50}
                           value={activeStage.x}
+                          ticks={9}
                           displayValue={`${activeStage.x}`}
                           onChange={(val) => {
                             const updated = dpiStages.map((s, sIdx) =>
@@ -1040,6 +1042,7 @@ export function MouseControlPanel({
                         max={1000}
                         step={125}
                         value={pollingWirelessHz}
+                        ticks={[125, 250, 500, 1000]}
                         displayValue={`${pollingWirelessHz} Hz`}
                         onChange={(hz) => {
                           const nearest =
@@ -1155,9 +1158,9 @@ export function MouseControlPanel({
                     type="button"
                     data-active={advMode === m.id ? "true" : "false"}
                     onClick={() => setAdvMode(m.id)}
-                    className={`h-7 px-2.5 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${
+                    className={`h-7 px-3 rounded-full border text-[11px] font-medium transition-colors cursor-pointer ${
                       advMode === m.id
-                        ? "border-[#FF5200]/75 bg-[#FF5200]/15 text-foreground"
+                        ? "border-white/25 bg-white/14 text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
                         : "border-white/12 bg-white/[0.04] text-muted hover:text-foreground"
                     }`}
                   >

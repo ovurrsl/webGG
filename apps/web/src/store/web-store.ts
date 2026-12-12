@@ -1454,9 +1454,12 @@ export const useWebStore = create<WebAppState>((set, get) => {
 
     if (family === "keyboard-apex-pro-gen3" && driver instanceof ApexProGen3Driver) {
       rt.battery = await driver.readConnectionAndBattery().catch(() => null);
-      if (rt.battery?.connectionState !== "connected_sleeping") {
+      if (
+        rt.battery?.connectionState !== "connected_sleeping" &&
+        (!rt.dirtyRam || !rt.workingBlob)
+      ) {
         const profile = await driver.readSlotProfile(rt.activeSlot).catch(() => null);
-        if (profile) {
+        if (profile && (!rt.dirtyRam || !rt.workingBlob)) {
           rt.profileName = profile.profileName;
           rt.baselineBlob = profile.rawBlob.slice();
           rt.workingBlob = profile.rawBlob.slice();

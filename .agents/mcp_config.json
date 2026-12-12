@@ -1,5 +1,11 @@
 {
   "mcpServers": {
+    "stitch": {
+      "disabled": true
+    },
+    "21st": {
+      "disabled": true
+    },
     "hostinger-hosting": {
       "disabled": true
     },

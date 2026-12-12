@@ -322,9 +322,9 @@ export function QckPrismControlPanel({
                       key={eff.id}
                       type="button"
                       onClick={() => setActiveEffect(eff.id)}
-                      className={`h-7 px-2.5 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${
+                      className={`h-7 px-3 rounded-full border text-[11px] font-medium transition-colors cursor-pointer ${
                         active
-                          ? "border-[#FF5200]/75 bg-[#FF5200]/15 text-foreground"
+                          ? "border-white/25 bg-white/14 text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
                           : "border-white/12 bg-white/[0.04] text-muted hover:text-foreground"
                       }`}
                     >
@@ -348,6 +348,7 @@ export function QckPrismControlPanel({
           />
 
           <SpatialHardwareStage
+            ambientRgb={`${zone0.r}, ${zone0.g}, ${zone0.b}`}
             leaders={
               <SpatialLeaderOverlay
                 variant="qckTwoZone"
@@ -433,9 +434,9 @@ export function QckPrismControlPanel({
                       locale === "tr" ? "Bölge 1'i İki Tarafa Eşitle" : "Sync Zone 1 to Both"
                     }
                     onClick={syncZonesBoth}
-                    className={`w-10 rounded-lg border flex items-center justify-center cursor-pointer transition-colors ${
+                    className={`w-10 rounded-full border flex items-center justify-center cursor-pointer transition-colors ${
                       zonesLinked
-                        ? "border-[#FF5200]/75 bg-[#FF5200]/15 text-foreground"
+                        ? "border-white/25 bg-white/14 text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
                         : "border-white/12 bg-white/[0.04] text-muted hover:text-foreground"
                     }`}
                   >
@@ -633,6 +634,7 @@ export function QckPrismControlPanel({
           />
 
           <SpatialHardwareStage
+            ambientRgb={`${zone0.r}, ${zone0.g}, ${zone0.b}`}
             leaders={<SpatialLeaderOverlay variant="mousepad" />}
             centerStage={centerMousepadStage}
             leftColumn={

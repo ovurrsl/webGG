@@ -52,6 +52,7 @@ import {
   DeviceProductImage,
   GlassBandHeader,
   HeroSwitch,
+  LiquidGlassPopoverMenu,
   RamDirtyBanner,
   resolveDeviceCategory,
   SecondaryContextCapsule,
@@ -596,7 +597,7 @@ export function ScenePresetsBar({
   onImportLoadouts,
   onStreamingPolicyChange,
   onConnectPrimary,
-  onOpenPairing,
+  onOpenPairing: _onOpenPairing,
 }: ScenePresetsBarProps) {
   const [internalLoadouts, setInternalLoadouts] = useState<QuickSetLoadoutRecord[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
@@ -860,7 +861,7 @@ export function ScenePresetsBar({
       {
         key: "desktop",
         presetId: "productivity",
-        label: locale === "tr" ? "Masaüstü Varsayılan" : "Desktop Default",
+        label: locale === "tr" ? "Masaüstü" : "Desktop",
       },
       { key: "cs2", presetId: "fps", label: "CS2" },
       { key: "valorant", presetId: "fps", label: "Valorant" },
@@ -869,113 +870,84 @@ export function ScenePresetsBar({
 
     return (
       <>
-        <SecondaryContextCapsule
-          leftBadge={
-            <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-foreground">
-              <Settings className="h-3.5 w-3.5 text-muted shrink-0" aria-hidden="true" />
-              <span className="text-muted">
-                {locale === "tr" ? "AKTİF QUICKSET:" : "ACTIVE QUICKSET:"}
+        <div
+          data-quickset-bar="v3"
+          className="w-full flex flex-wrap items-center justify-center gap-2.5 py-0.5 text-xs"
+        >
+          <span className="sr-only">
+            {locale === "tr" ? "AKTİF QUICKSET:" : "ACTIVE QUICKSET:"} {activeCapsuleLabel}
+          </span>
+          <div className="webgg-glass-pill webgg-top-tab-capsule flex-wrap justify-center">
+            {capsulePills.map((pill) => {
+              const isSelected =
+                (pill.key === "desktop" &&
+                  (activePreset === null ||
+                    activePreset === "productivity" ||
+                    capsuleSubSelection === "desktop")) ||
+                (pill.key !== "desktop" &&
+                  activePreset === pill.presetId &&
+                  capsuleSubSelection === pill.key);
+              return (
+                <button
+                  key={pill.key}
+                  type="button"
+                  data-active={isSelected ? "true" : "false"}
+                  onClick={() => {
+                    setCapsuleSubSelection(pill.key);
+                    onApplyScenePreset(pill.presetId);
+                  }}
+                  className="webgg-top-tab py-1! px-3! text-xs!"
+                >
+                  {pill.label}
+                </button>
+              );
+            })}
+
+            {effectiveLoadouts.map((loadout) => (
+              <span key={loadout.id} className="inline-flex items-center gap-0.5">
+                <button
+                  type="button"
+                  data-active={activePreset === loadout.id ? "true" : "false"}
+                  onClick={() => onApplyLoadout?.(loadout)}
+                  className="webgg-top-tab py-1! px-3! text-xs!"
+                >
+                  {loadout.name}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`${translate(locale, "quickset.deleteButton")}: ${loadout.name}`}
+                  onClick={() => handleDeleteLoadout(loadout.id)}
+                  className="h-6 w-6 rounded-full text-muted hover:text-danger inline-flex items-center justify-center bg-transparent border-0 cursor-pointer"
+                >
+                  <Trash2 className="h-3 w-3" aria-hidden="true" />
+                </button>
               </span>
-              <span className="text-foreground font-semibold">{activeCapsuleLabel}</span>
-            </span>
-          }
-          centerPills={
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[10px] font-bold tracking-wider text-muted mr-1">
-                {locale === "tr" ? "QUICKSET PROFİLLERİ" : "QUICKSET PROFILES"}
-              </span>
-              {capsulePills.map((pill) => {
-                const isSelected =
-                  (pill.key === "desktop" &&
-                    (activePreset === null ||
-                      activePreset === "productivity" ||
-                      capsuleSubSelection === "desktop")) ||
-                  (pill.key !== "desktop" &&
-                    activePreset === pill.presetId &&
-                    capsuleSubSelection === pill.key);
-                return (
-                  <button
-                    key={pill.key}
-                    type="button"
-                    data-active={isSelected ? "true" : "false"}
-                    onClick={() => {
-                      setCapsuleSubSelection(pill.key);
-                      onApplyScenePreset(pill.presetId);
-                    }}
-                    className={`h-7 px-2.5 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${
-                      isSelected
-                        ? "border-[#FF5200]/75 bg-[#FF5200]/15 text-foreground"
-                        : "border-white/12 bg-white/[0.04] text-muted hover:text-foreground hover:bg-white/[0.08]"
-                    }`}
-                  >
-                    {pill.label}
-                  </button>
-                );
-              })}
+            ))}
+          </div>
 
-              {effectiveLoadouts.map((loadout) => (
-                <span key={loadout.id} className="inline-flex items-center gap-1">
-                  <button
-                    type="button"
-                    data-active={activePreset === loadout.id ? "true" : "false"}
-                    onClick={() => onApplyLoadout?.(loadout)}
-                    className={`h-7 px-2.5 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${
-                      activePreset === loadout.id
-                        ? "border-[#FF5200]/75 bg-[#FF5200]/15 text-foreground"
-                        : "border-white/12 bg-white/[0.04] text-muted hover:text-foreground"
-                    }`}
-                  >
-                    {loadout.name}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`${translate(locale, "quickset.deleteButton")}: ${loadout.name}`}
-                    onClick={() => handleDeleteLoadout(loadout.id)}
-                    className="h-6 w-6 rounded-md text-muted hover:text-danger inline-flex items-center justify-center bg-transparent border-0 cursor-pointer"
-                  >
-                    <Trash2 className="h-3 w-3" aria-hidden="true" />
-                  </button>
-                </span>
-              ))}
+          {/* Isolated 1:1 Circular '+' QuickSet Creation Glass Button */}
+          <button
+            type="button"
+            aria-label={translate(locale, "quickset.createTitle")}
+            onClick={() => setCreateOpen(true)}
+            className="webgg-glass-circle h-9! w-9! min-h-9! min-w-9!"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+          </button>
 
-              <button
-                type="button"
-                aria-label={translate(locale, "quickset.createTitle")}
-                onClick={() => setCreateOpen(true)}
-                className="h-7 w-7 rounded-lg border border-white/12 bg-white/[0.04] text-muted hover:text-foreground hover:bg-white/[0.08] inline-flex items-center justify-center cursor-pointer"
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-
-              <button
-                type="button"
-                aria-label="QuickSet JSON"
-                onClick={() => {
-                  setJsonError(null);
-                  setJsonText(exportQuickSetLoadoutsJson(effectiveLoadouts));
-                  setJsonOpen(true);
-                }}
-                className="h-7 px-2 rounded-lg border border-white/10 bg-white/[0.03] text-muted hover:text-foreground inline-flex items-center gap-1 text-[11px] cursor-pointer"
-              >
-                <FileJson className="h-3 w-3" aria-hidden="true" />
-                <span>JSON</span>
-              </button>
-            </div>
-          }
-          rightAction={
-            (onOpenPairing || onConnectPrimary) && (
-              <Button
-                size="sm"
-                variant="secondary"
-                className="h-7 px-3 text-[11px] border-white/15 bg-white/[0.05]"
-                onPress={() => (onOpenPairing ?? onConnectPrimary)?.()}
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{locale === "tr" ? "WebHID Cihaz Eşleştir" : "Pair WebHID Device"}</span>
-              </Button>
-            )
-          }
-        />
+          <button
+            type="button"
+            aria-label="QuickSet JSON"
+            onClick={() => {
+              setJsonError(null);
+              setJsonText(exportQuickSetLoadoutsJson(effectiveLoadouts));
+              setJsonOpen(true);
+            }}
+            className="webgg-glass-circle h-9! w-9! min-h-9! min-w-9!"
+          >
+            <FileJson className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
         {quickSetModals}
       </>
     );
@@ -1390,6 +1362,7 @@ export function LockedModulePreviewCard({
 
 interface CockpitShellProps {
   readonly locale: Locale;
+  readonly theme: WebGGThemeMode;
   readonly devices: readonly BentoDeviceCardItem[];
   readonly activeNav: CockpitNavSection;
   readonly focusedLogicalId: string | null;
@@ -1397,12 +1370,18 @@ interface CockpitShellProps {
   readonly onSearchChange?: ((value: string) => void) | undefined;
   readonly onSelectNav: (section: CockpitNavSection) => void;
   readonly onSelectDevice: (logicalId: string) => void;
-  readonly topBar: ReactNode;
+  readonly onBack?: (() => void) | undefined;
+  readonly onOpenDrawer: () => void;
+  readonly onLocaleChange: (locale: Locale) => void;
+  readonly onThemeChange: (theme: WebGGThemeMode) => void;
+  readonly detailStatusStrip?: ReactNode | undefined;
+  readonly headingLabel: string;
   readonly children: ReactNode;
 }
 
 function CockpitShell({
   locale,
+  theme,
   devices,
   activeNav,
   focusedLogicalId,
@@ -1410,32 +1389,35 @@ function CockpitShell({
   onSearchChange,
   onSelectNav,
   onSelectDevice,
-  topBar,
+  onBack,
+  onOpenDrawer,
+  onLocaleChange,
+  onThemeChange,
+  detailStatusStrip,
+  headingLabel,
   children,
 }: CockpitShellProps) {
   const focusedDevice = focusedLogicalId
     ? devices.find((d) => d.logicalId === focusedLogicalId)
     : null;
 
+  const isDetailScreen = activeNav !== "overview" || focusedDevice !== null;
+
   const breadcrumb =
     activeNav === "settings"
       ? locale === "tr"
-        ? "Sistem Ayarları"
-        : "System Settings"
+        ? "Ayarlar"
+        : "Settings"
       : activeNav === "pairing"
         ? locale === "tr"
-          ? "WebHID Eşleştirme"
-          : "WebHID Pairing"
+          ? "WebHID"
+          : "WebHID"
         : activeNav === "controllerPreview"
-          ? "PlayStation DualSense"
+          ? "DualSense"
           : activeNav === "prism"
-            ? locale === "tr"
-              ? "Prism Mekansal 3D RGB"
-              : "Prism Spatial 3D RGB"
+            ? "Prism"
             : activeNav === "sonar"
-              ? locale === "tr"
-                ? "Sonar Ses Stüdyosu"
-                : "Sonar Audio Studio"
+              ? "Sonar"
               : activeNav === "aimTools"
                 ? "Aim Tools"
                 : activeNav === "moments"
@@ -1445,6 +1427,21 @@ function CockpitShell({
                     : locale === "tr"
                       ? "Donanım"
                       : "Hardware";
+
+  const titleIcon =
+    activeNav === "sonar" ? (
+      <AudioWaveform className="h-4 w-4" aria-hidden="true" />
+    ) : activeNav === "prism" ? (
+      <Palette className="h-4 w-4" aria-hidden="true" />
+    ) : activeNav === "settings" ? (
+      <Settings className="h-4 w-4" aria-hidden="true" />
+    ) : activeNav === "pairing" ? (
+      <Usb className="h-4 w-4" aria-hidden="true" />
+    ) : activeNav === "aimTools" ? (
+      <Crosshair className="h-4 w-4" aria-hidden="true" />
+    ) : activeNav === "moments" ? (
+      <Film className="h-4 w-4" aria-hidden="true" />
+    ) : undefined;
 
   const navTabs: readonly {
     readonly id: CockpitNavSection;
@@ -1478,116 +1475,128 @@ function CockpitShell({
     },
   ];
 
-  const avgBattery = useMemoBatterySummary(devices);
-
-  const statusBadges = (
-    <div className="flex items-center gap-1.5 shrink-0">
-      <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300 whitespace-nowrap">
-        <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" aria-hidden="true" />
-        <span>
-          {activeNav === "pairing"
-            ? locale === "tr"
-              ? "WebHID Tarama • Hazır"
-              : "WebHID Scan • Ready"
-            : activeNav === "prism"
-              ? locale === "tr"
-                ? `WebGPU 3D Sync • ${Math.max(devices.length, 4)} Cihaz`
-                : `WebGPU 3D Sync • ${Math.max(devices.length, 4)} Devices`
-              : activeNav === "devices"
-                ? `WebHID • ${devices.length}`
-                : `WebHID Connected • ${devices.length} ${locale === "tr" ? "Cihaz" : "Devices"}`}
-        </span>
-        <span className="sr-only">
-          {translate(locale, "device.connectedCount", { count: devices.length })}
-        </span>
-      </span>
-
-      {activeNav !== "devices" && (
-        <>
-          {activeNav !== "prism" && (
-            <span className="hidden xl:inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-medium text-muted whitespace-nowrap">
-              {activeNav === "pairing"
-                ? "Chromium HID API"
-                : activeNav === "settings"
-                  ? "WebGPU: 120 FPS"
-                  : "WebGPU 3D Active"}
-            </span>
-          )}
-          <span className="hidden 2xl:inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-mono text-muted whitespace-nowrap">
-            Firmware v2.4.1
-          </span>
-          {activeNav !== "pairing" && activeNav !== "settings" && (
-            <span className="hidden xl:inline-flex items-center gap-1 rounded-md border border-white/12 bg-white/[0.04] px-2 py-0.5 text-[11px] font-semibold tabular-nums text-foreground whitespace-nowrap">
-              <span
-                className="h-2 w-3 rounded-[2px] border border-emerald-400/80 bg-[#10B981]/80"
-                aria-hidden="true"
-              />
-              <span>%{avgBattery}</span>
-            </span>
-          )}
-        </>
-      )}
-    </div>
-  );
-
-  const compactLauncher = activeNav === "devices";
-  const utilityActions = (
-    <div className="flex items-center gap-1 shrink-0">
-      <Button
-        size="sm"
-        variant={activeNav === "aimTools" ? "primary" : "ghost"}
-        isIconOnly={compactLauncher}
-        aria-label="Aim Tools"
-        className={compactLauncher ? "h-7 w-7" : "h-7 px-2 text-[11px]"}
-        onPress={() => onSelectNav("aimTools")}
-      >
-        <Crosshair className="h-3.5 w-3.5" aria-hidden="true" />
-        {!compactLauncher && <span>Aim Tools</span>}
-      </Button>
-      <Button
-        size="sm"
-        variant={activeNav === "moments" ? "primary" : "ghost"}
-        isIconOnly={compactLauncher}
-        aria-label="Moments"
-        className={compactLauncher ? "h-7 w-7" : "h-7 px-2 text-[11px]"}
-        onPress={() => onSelectNav("moments")}
-      >
-        <Film className="h-3.5 w-3.5" aria-hidden="true" />
-        {!compactLauncher && <span>Moments</span>}
-      </Button>
-
+  // Trailing Shape 2: Strictly Icon-Only Liquid Glass Pill (ZERO text labels mixed with icons!)
+  const iconUtilityGroup = (
+    <>
       <button
         type="button"
         aria-label={locale === "tr" ? "Bildirimler" : "Notifications"}
         onClick={() => onSelectNav("settings")}
-        className="hidden 2xl:inline-flex h-7 w-7 rounded-lg border border-white/10 bg-white/[0.03] hover:bg-white/[0.08] items-center justify-center text-muted hover:text-foreground cursor-pointer"
+        className="h-8 w-8 rounded-full inline-flex items-center justify-center text-foreground/80 hover:text-foreground hover:bg-white/[0.08] bg-transparent border-0 transition-colors cursor-pointer"
       >
-        <Bell className="h-3.5 w-3.5" aria-hidden="true" />
+        <Bell className="h-4 w-4" aria-hidden="true" />
       </button>
+      <span className="h-4 w-px bg-white/10" aria-hidden="true" />
       <button
         type="button"
         aria-label={locale === "tr" ? "Yardım" : "Help"}
         onClick={() => onSelectNav("pairing")}
-        className="hidden 2xl:inline-flex h-7 w-7 rounded-lg border border-white/10 bg-white/[0.03] hover:bg-white/[0.08] items-center justify-center text-muted hover:text-foreground cursor-pointer"
+        className="h-8 w-8 rounded-full inline-flex items-center justify-center text-foreground/80 hover:text-foreground hover:bg-white/[0.08] bg-transparent border-0 transition-colors cursor-pointer"
       >
-        <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
+        <HelpCircle className="h-4 w-4" aria-hidden="true" />
       </button>
-      <span className="hidden 2xl:inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-full border border-white/10 bg-white/[0.04] text-[11px] font-medium text-foreground whitespace-nowrap">
-        <span className="h-5 w-5 rounded-full bg-gradient-to-br from-[#FF5200] to-[#6C63FF] text-[10px] font-bold text-white inline-flex items-center justify-center">
-          R
-        </span>
-        <span>Revor</span>
-      </span>
+    </>
+  );
 
-      {topBar}
-    </div>
+  // Trailing Shape 3: Status & Identity Capsule with Anchored `.regular` Liquid Glass Popover
+  const statusProfileGroup = (
+    <LiquidGlassPopoverMenu
+      placement="bottom end"
+      ariaLabel={locale === "tr" ? "Profil ve Hızlı Araçlar" : "Profile & Quick Utilities"}
+      className="min-w-[15rem] p-2"
+      trigger={
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label={locale === "tr" ? "Profil ve Hızlı Araçlar" : "Profile & Quick Utilities"}
+          className="h-8! min-h-8! px-0! gap-2.5 text-xs font-medium text-foreground hover:bg-transparent! rounded-full"
+        >
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <span className="h-2 w-2 rounded-full bg-[#30D158]" aria-hidden="true" />
+            <span className="tabular-nums">
+              {devices.length} {locale === "tr" ? "Cihaz" : "Devices"}
+            </span>
+            <span className="sr-only">
+              {translate(locale, "device.connectedCount", { count: devices.length })}
+            </span>
+          </span>
+          <span className="h-4 w-px bg-white/14" aria-hidden="true" />
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <span>Revor</span>
+            <span className="h-6 w-6 rounded-full bg-white/15 border border-white/20 text-[10px] font-bold text-foreground inline-flex items-center justify-center">
+              R
+            </span>
+            <ChevronDown className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
+          </span>
+        </Button>
+      }
+    >
+      {(close) => (
+        <div className="space-y-2 p-1 text-xs">
+          <div className="px-2 py-1 flex items-center justify-between text-[11px] text-muted border-b border-white/10">
+            <span>WebHID • WebGPU</span>
+            <span className="font-mono">FW v2.4.1</span>
+          </div>
+
+          <div className="space-y-0.5">
+            <button
+              type="button"
+              onClick={() => {
+                onSelectNav("aimTools");
+                close();
+              }}
+              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-left text-foreground/90 hover:bg-white/[0.08] bg-transparent border-0 cursor-pointer"
+            >
+              <Crosshair className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
+              <span>Aim Tools</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onSelectNav("moments");
+                close();
+              }}
+              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-left text-foreground/90 hover:bg-white/[0.08] bg-transparent border-0 cursor-pointer"
+            >
+              <Film className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
+              <span>Moments</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onOpenDrawer();
+                close();
+              }}
+              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-left text-foreground/90 hover:bg-white/[0.08] bg-transparent border-0 cursor-pointer"
+            >
+              <FileJson className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
+              <span>{translate(locale, "web.drawerToggle")}</span>
+            </button>
+          </div>
+
+          <div className="pt-1.5 border-t border-white/10 flex items-center justify-between gap-2 px-1">
+            <ThemeAndLocaleToolbar
+              locale={locale}
+              theme={theme}
+              onLocaleChange={onLocaleChange}
+              onThemeChange={onThemeChange}
+            />
+          </div>
+        </div>
+      )}
+    </LiquidGlassPopoverMenu>
   );
 
   return (
     <div className="min-h-dvh w-full flex flex-col text-foreground">
-      <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 pt-2.5 sticky top-0 z-30">
+      <h1 className="sr-only">{headingLabel}</h1>
+      <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 pt-3 sticky top-0 z-30">
         <TopDoubleRowCapsule
           breadcrumbRoot={activeNav === "devices" ? "Devices /" : "Engine /"}
+          titleIcon={titleIcon}
+          showBackButton={isDetailScreen}
+          backLabel={translate(locale, "web.navAllDevices")}
+          onBack={onBack ?? (() => onSelectNav("overview"))}
           breadcrumbTitle={
             activeNav === "devices" && focusedLogicalId && devices.length > 1 ? (
               <select
@@ -1597,7 +1606,7 @@ function CockpitShell({
                 className="max-w-[230px] xl:max-w-[260px] truncate bg-transparent border-0 p-0 text-xs sm:text-[13px] font-semibold text-foreground cursor-pointer focus:outline-none"
               >
                 {devices.map((d) => (
-                  <option key={d.logicalId} value={d.logicalId} className="bg-[#0e1322] text-white">
+                  <option key={d.logicalId} value={d.logicalId} className="bg-[#13161f] text-white">
                     {d.displayName}
                     {d.batteryPercent !== null ? ` (%${d.batteryPercent})` : ""}
                   </option>
@@ -1609,11 +1618,11 @@ function CockpitShell({
           }
           searchValue={searchQuery ?? ""}
           searchPlaceholder={
-            locale === "tr" ? "Cihaz veya profil ara..." : "Search devices or profiles..."
+            locale === "tr" ? "Cihaz veya ayar ara..." : "Search devices or settings..."
           }
           onSearchChange={onSearchChange}
-          statusBadges={statusBadges}
-          utilityActions={utilityActions}
+          iconUtilityGroup={iconUtilityGroup}
+          statusProfileGroup={statusProfileGroup}
           tabs={navTabs.map((t) => ({
             id: t.id,
             label: t.label,
@@ -1629,18 +1638,11 @@ function CockpitShell({
         <h2 className="sr-only">
           {locale === "tr" ? "Donanım Kontrol Paneli" : "Hardware Control Workspace"}
         </h2>
+        {detailStatusStrip}
         {children}
       </main>
     </div>
   );
-}
-
-function useMemoBatterySummary(devices: readonly BentoDeviceCardItem[]): number {
-  const bats = devices
-    .map((d) => d.batteryPercent)
-    .filter((b): b is number => typeof b === "number" && b > 0);
-  if (bats.length === 0) return 98;
-  return Math.max(...bats);
 }
 
 type PairingFilterId = "all" | "mouse" | "keyboard" | "headset" | "speaker";
@@ -2483,26 +2485,10 @@ export function BentoOverviewGrid({
     ? orderedGridDevices.filter((d) => d.displayName.toLowerCase().includes(trimmedQuery))
     : orderedGridDevices;
 
-  const topBar = (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <h1 className="sr-only">{translate(locale, "web.brandTitle")}</h1>
-      <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onPress={onOpenDrawer}>
-        {translate(locale, "web.drawerToggle")}
-      </Button>
-      <ThemeAndLocaleToolbar
-        locale={locale}
-        theme={theme}
-        accent={accent}
-        onLocaleChange={onLocaleChange}
-        onThemeChange={onThemeChange}
-        onAccentChange={onAccentChange}
-      />
-    </div>
-  );
-
   return (
     <CockpitShell
       locale={locale}
+      theme={theme}
       devices={sidebarDevices}
       activeNav={activeNav}
       focusedLogicalId={null}
@@ -2510,7 +2496,10 @@ export function BentoOverviewGrid({
       onSearchChange={setSearchQuery}
       onSelectNav={onSelectNav ?? (() => undefined)}
       onSelectDevice={onSelectDevice ?? onOpenFocus}
-      topBar={topBar}
+      onOpenDrawer={onOpenDrawer}
+      onLocaleChange={onLocaleChange}
+      onThemeChange={onThemeChange}
+      headingLabel={translate(locale, "web.brandTitle")}
     >
       {pendingSiblingPrompt && onAuthorizeSibling && onDismissSibling && (
         <SiblingCablePromptBanner
@@ -2731,8 +2720,11 @@ export function BentoOverviewGrid({
                             </div>
                           </div>
 
-                          <div
-                            className={`webgg-ov-media ${isNova ? "translate-x-4 scale-110" : ""}`}
+                          <button
+                            type="button"
+                            aria-label={`${dev.displayName} — ${translate(locale, "web.openFocus")}`}
+                            onClick={() => onOpenFocus(dev.logicalId)}
+                            className={`webgg-ov-media pointer-events-auto! bg-transparent border-0 cursor-pointer transition-transform duration-200 hover:scale-[1.03] ${isNova ? "translate-x-4 scale-110" : ""}`}
                           >
                             <DeviceProductImage
                               family={dev.family}
@@ -2746,7 +2738,7 @@ export function BentoOverviewGrid({
                               }
                               variant="floating"
                             />
-                          </div>
+                          </button>
 
                           <div className="space-y-1.5">
                             {dev.requiresFirstWriteConfirm === false && (
@@ -2805,27 +2797,59 @@ export function BentoOverviewGrid({
                             )}
 
                             <div className="flex items-center justify-between gap-2 pt-1">
-                              <button
-                                type="button"
-                                aria-label={`${dev.displayName} — ${translate(locale, "web.openFocus")}`}
-                                onClick={() => onOpenFocus(dev.logicalId)}
-                                className="h-8 px-3 rounded-lg border border-white/15 bg-white/[0.04] hover:bg-white/[0.09] hover:border-white/30 transition-colors inline-flex items-center gap-2 text-xs text-foreground cursor-pointer"
-                              >
-                                <span className="text-muted">
-                                  {locale === "tr" ? "Yapılandırma:" : "Config:"}
-                                </span>
-                                <span className="font-semibold">
-                                  {activeScenePreset
-                                    ? activeScenePreset.toLocaleUpperCase("en-US")
-                                    : isApex
-                                      ? "Default 1"
-                                      : "Default"}
-                                </span>
-                                <ChevronDown
-                                  className="h-3.5 w-3.5 text-muted shrink-0"
-                                  aria-hidden="true"
-                                />
-                              </button>
+                              <LiquidGlassPopoverMenu
+                                placement="bottom start"
+                                ariaLabel={`${dev.displayName} ${locale === "tr" ? "Yapılandırma Menüsü" : "Config Menu"}`}
+                                trigger={
+                                  <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    className="h-8! min-h-8! px-3! rounded-full! border-white/12! bg-white/[0.06]! hover:bg-white/[0.11]! text-xs text-foreground gap-1.5"
+                                  >
+                                    <span className="text-muted">
+                                      {locale === "tr" ? "Yapılandırma:" : "Config:"}
+                                    </span>
+                                    <span className="font-semibold">
+                                      {activeScenePreset
+                                        ? activeScenePreset.toLocaleUpperCase("en-US")
+                                        : isApex
+                                          ? "Default 1"
+                                          : "Default"}
+                                    </span>
+                                    <ChevronDown
+                                      className="h-3.5 w-3.5 text-muted shrink-0"
+                                      aria-hidden="true"
+                                    />
+                                  </Button>
+                                }
+                                items={[
+                                  {
+                                    id: "default",
+                                    label: isApex ? "Default 1" : "Default",
+                                    selected:
+                                      !activeScenePreset || activeScenePreset === "productivity",
+                                    onSelect: () => onApplyScenePreset?.("productivity"),
+                                  },
+                                  {
+                                    id: "fps",
+                                    label: "CS2 / Valorant (FPS)",
+                                    selected: activeScenePreset === "fps",
+                                    onSelect: () => onApplyScenePreset?.("fps"),
+                                  },
+                                  {
+                                    id: "silent",
+                                    label: "Apex Legends / Silent",
+                                    selected: activeScenePreset === "silent",
+                                    onSelect: () => onApplyScenePreset?.("silent"),
+                                  },
+                                  {
+                                    id: "open-studio",
+                                    label:
+                                      locale === "tr" ? "Stüdyoda Düzenle →" : "Open in Studio →",
+                                    onSelect: () => onOpenFocus(dev.logicalId),
+                                  },
+                                ]}
+                              />
 
                               {dev.sleeping && dev.queuedCount > 0 && (
                                 <Button
@@ -2953,7 +2977,7 @@ export function BentoOverviewGrid({
                                 if (rgbDev) onOpenFocus(rgbDev.logicalId);
                               }
                             }}
-                            className="h-8 px-3 rounded-lg border border-white/15 bg-white/[0.04] hover:bg-white/[0.09] hover:border-white/30 transition-colors inline-flex items-center gap-2 text-xs text-foreground cursor-pointer"
+                            className="h-8 px-3 rounded-full border border-white/15 bg-white/[0.06] hover:bg-white/[0.11] hover:border-white/30 transition-colors inline-flex items-center gap-2 text-xs text-foreground cursor-pointer"
                           >
                             <span className="text-muted">
                               {locale === "tr" ? "Yapılandırma:" : "Config:"}
@@ -3031,7 +3055,7 @@ export function BentoOverviewGrid({
                       else if (onSelectNav) onSelectNav("pairing");
                       else onConnectPrimary();
                     }}
-                    className="h-7 px-2.5 rounded-lg border border-white/12 bg-white/[0.04] hover:bg-white/[0.08] text-[11px] text-muted hover:text-foreground inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    className="h-8 px-3 rounded-full border border-white/12 bg-white/[0.05] hover:bg-white/[0.1] text-[11px] text-muted hover:text-foreground inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                   >
                     <Mouse className="h-3 w-3 shrink-0" aria-hidden="true" />
                     <span>
@@ -3049,7 +3073,7 @@ export function BentoOverviewGrid({
                     type="button"
                     aria-label={translate(locale, "web.scanGranted")}
                     onClick={onScanGranted}
-                    className="h-7 w-7 rounded-lg border border-white/12 bg-white/[0.04] hover:bg-white/[0.08] text-muted hover:text-foreground inline-flex items-center justify-center transition-colors cursor-pointer"
+                    className="h-8 w-8 rounded-full border border-white/12 bg-white/[0.05] hover:bg-white/[0.1] text-muted hover:text-foreground inline-flex items-center justify-center transition-colors cursor-pointer"
                   >
                     <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -3163,22 +3187,15 @@ export function DeviceFocusLayout({
     activeNav === "sonar" ||
     activeNav === "moments" ||
     activeNav === "aimTools";
-  const topBar = (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <h1 className="sr-only">{device.displayName}</h1>
-
-      {activeNav === "devices" && (
-        <>
-          <Button
-            size="sm"
-            variant="secondary"
-            className="h-7 px-2 text-[11px]"
-            onPress={onBackToBento}
-          >
-            <ArrowLeft className="h-3 w-3" aria-hidden="true" />
-            {translate(locale, "web.navAllDevices")}
-          </Button>
-
+  const detailStatusStrip =
+    activeNav === "devices" &&
+    (device.availableModes.length > 1 ||
+      device.ungrantedSiblingMode ||
+      device.sleeping ||
+      device.batteryPercent !== null ||
+      device.isCharging) ? (
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs px-1">
+        <div className="flex flex-wrap items-center gap-2">
           <TransportSwitchPill
             locale={locale}
             activeMode={device.activeMode}
@@ -3197,13 +3214,25 @@ export function DeviceFocusLayout({
             onSelectMode={onSelectTransportMode}
             onPairSibling={device.ungrantedSiblingMode ? onPairSibling : undefined}
           />
-
+          {device.sleeping && (
+            <div className="flex items-center gap-1.5">
+              <StatusPill tone="warn">
+                {translate(locale, "web.sleepQueueBadge", { count: device.queuedCount })}
+              </StatusPill>
+              {device.queuedCount > 0 && (
+                <Button size="sm" variant="secondary" onPress={onFlushQueue}>
+                  {translate(locale, "web.flushQueue")}
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
           {device.firmware && (
-            <span className="hidden 2xl:inline font-mono text-[11px] tabular-nums text-muted">
+            <span className="font-mono text-[11px] tabular-nums text-muted">
               FW {device.firmware}
             </span>
           )}
-
           {(device.batteryPercent !== null || device.isCharging) && (
             <StatusPill
               tone={
@@ -3217,44 +3246,25 @@ export function DeviceFocusLayout({
                 : `${translate(locale, "web.chargingLabel")} ⚡`}
             </StatusPill>
           )}
-
-          {device.sleeping && (
-            <div className="flex items-center gap-1">
-              <StatusPill tone="warn">
-                {translate(locale, "web.sleepQueueBadge", { count: device.queuedCount })}
-              </StatusPill>
-              {device.queuedCount > 0 && (
-                <Button size="sm" variant="secondary" onPress={onFlushQueue}>
-                  {translate(locale, "web.flushQueue")}
-                </Button>
-              )}
-            </div>
-          )}
-        </>
-      )}
-
-      <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onPress={onOpenDrawer}>
-        {translate(locale, "web.drawerToggle")}
-      </Button>
-      <ThemeAndLocaleToolbar
-        locale={locale}
-        theme={theme}
-        accent={accent}
-        onLocaleChange={onLocaleChange}
-        onThemeChange={onThemeChange}
-        onAccentChange={onAccentChange}
-      />
-    </div>
-  );
+        </div>
+      </div>
+    ) : null;
 
   return (
     <CockpitShell
       locale={locale}
+      theme={theme}
       devices={sidebarDevices}
       activeNav={activeNav}
       focusedLogicalId={device.logicalId}
       searchQuery={searchQuery}
       onSearchChange={setSearchQuery}
+      onBack={onBackToBento}
+      onOpenDrawer={onOpenDrawer}
+      onLocaleChange={onLocaleChange}
+      onThemeChange={onThemeChange}
+      detailStatusStrip={detailStatusStrip}
+      headingLabel={device.displayName}
       onSelectNav={
         onSelectNav ??
         ((sec) => {
@@ -3262,7 +3272,6 @@ export function DeviceFocusLayout({
         })
       }
       onSelectDevice={onSelectDevice ?? (() => undefined)}
-      topBar={topBar}
     >
       {pendingSiblingPrompt && onAuthorizeSibling && onDismissSibling && (
         <SiblingCablePromptBanner

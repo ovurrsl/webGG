@@ -8,6 +8,7 @@ import {
 import type { StreamingPolicyMode } from "@webgg/effects";
 import {
   Check,
+  ChevronLeft,
   Cpu,
   Gamepad2,
   Headphones,
@@ -17,13 +18,16 @@ import {
   Search,
   Sparkles,
   Speaker,
+  X,
 } from "lucide-react";
-import { type ReactNode, useEffect } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Button,
   Card,
   Chip,
+  DialogTrigger,
+  GlassPopover,
   Label,
   Modal,
   Separator,
@@ -234,13 +238,84 @@ export function CompatGlassPill({ badge = "UYUMLU", label }: CompatGlassPillProp
   );
 }
 
+export interface LiquidGlassPopoverItem {
+  readonly id: string;
+  readonly label: string;
+  readonly selected?: boolean | undefined;
+  readonly icon?: ReactNode | undefined;
+  readonly onSelect: () => void;
+}
+
+export interface LiquidGlassPopoverMenuProps {
+  readonly trigger: ReactNode;
+  readonly ariaLabel: string;
+  readonly items?: readonly LiquidGlassPopoverItem[] | undefined;
+  readonly children?: ((close: () => void) => ReactNode) | undefined;
+  readonly placement?: "bottom start" | "bottom end" | "bottom" | undefined;
+  readonly className?: string | undefined;
+}
+
+/**
+ * Anchored `.regular` Liquid Glass Popover (WWDC25 Rule 2), built on headless React Aria.
+ */
+export function LiquidGlassPopoverMenu({
+  trigger,
+  ariaLabel,
+  items,
+  children,
+  placement = "bottom start",
+  className = "",
+}: LiquidGlassPopoverMenuProps) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <DialogTrigger isOpen={open} onOpenChange={setOpen}>
+      {trigger}
+      <GlassPopover placement={placement} offset={8} className={className} aria-label={ariaLabel}>
+        <div role="dialog" aria-label={ariaLabel} className="space-y-0.5 text-xs outline-none">
+          {items?.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                item.onSelect();
+                setOpen(false);
+              }}
+              className={`w-full flex items-center justify-between gap-2.5 px-3 py-1.5 rounded-xl text-left transition-colors cursor-pointer border-0 ${
+                item.selected
+                  ? "bg-white/[0.14] text-foreground font-semibold"
+                  : "bg-transparent text-foreground/85 hover:bg-white/[0.08] hover:text-foreground"
+              }`}
+            >
+              <span className="inline-flex items-center gap-2 min-w-0 truncate">
+                {item.icon}
+                <span className="truncate">{item.label}</span>
+              </span>
+              {item.selected && (
+                <Check className="h-3.5 w-3.5 text-foreground shrink-0" aria-hidden="true" />
+              )}
+            </button>
+          ))}
+          {children?.(() => setOpen(false))}
+        </div>
+      </GlassPopover>
+    </DialogTrigger>
+  );
+}
+
 export interface TopDoubleRowCapsuleProps {
   readonly breadcrumbRoot: string; // e.g. "Engine /" | "Devices /"
   readonly breadcrumbTitle: ReactNode; // text or device-switcher <select>
-  readonly contextAction?: ReactNode | undefined; // e.g. "Prism Stüdyosuna Git ->"
+  readonly titleIcon?: ReactNode | undefined;
+  readonly showBackButton?: boolean | undefined;
+  readonly backLabel?: string | undefined;
+  readonly onBack?: (() => void) | undefined;
+  readonly contextAction?: ReactNode | undefined;
   readonly searchValue?: string | undefined;
   readonly searchPlaceholder?: string | undefined;
   readonly onSearchChange?: ((value: string) => void) | undefined;
+  readonly iconUtilityGroup?: ReactNode | undefined;
+  readonly statusProfileGroup?: ReactNode | undefined;
   readonly statusBadges?: ReactNode | undefined;
   readonly utilityActions?: ReactNode | undefined;
   readonly tabs: readonly {
@@ -253,86 +328,107 @@ export interface TopDoubleRowCapsuleProps {
   readonly onLogoClick?: (() => void) | undefined;
 }
 
+/**
+ * WWDC25 Liquid Glass v3.0 Floating Toolbar:
+ * - Leading: optional isolated 1:1 circular Back (`<`) button + Brand/Title capsule (12px gap)
+ * - Center: monochromatic floating Tab Bar capsule with sliding rim-lens active pill
+ * - Trailing: 3 separate floating Liquid Glass shapes (Morphing Search Circle | Icon-Only Capsule | Status & Profile Capsule)
+ */
 export function TopDoubleRowCapsule({
-  breadcrumbRoot,
   breadcrumbTitle,
+  titleIcon,
+  showBackButton = false,
+  backLabel = "Geri",
+  onBack,
   contextAction,
   searchValue,
-  searchPlaceholder = "Ara...",
+  searchPlaceholder = "Cihaz veya ayar ara...",
   onSearchChange,
+  iconUtilityGroup,
+  statusProfileGroup,
   statusBadges,
   utilityActions,
   tabs,
   onLogoClick,
 }: TopDoubleRowCapsuleProps) {
+  const [searchExpanded, setSearchExpanded] = useState(Boolean(searchValue));
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const hasSearch = onSearchChange !== undefined || searchValue !== undefined;
+
+  useEffect(() => {
+    if (searchExpanded) {
+      searchInputRef.current?.focus();
+    }
+  }, [searchExpanded]);
+
   return (
-    <header className="webgg-top-capsule webgg-liquid-chrome px-4 sm:px-5 pt-1.5 pb-0">
-      <div className="min-h-[46px] flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 pb-1.5 min-w-0">
-        <div className="flex items-center gap-2.5 shrink-0">
+    <header
+      data-liquid-toolbar="v3"
+      className="webgg-top-capsule w-full min-h-[46px] flex flex-wrap lg:flex-nowrap items-center justify-between gap-3 py-1"
+    >
+      {/* LEADING ZONE: Isolated 1:1 Circular Back Button (detail views) + Title/Brand Glass Pill */}
+      <div className="flex items-center gap-3 shrink-0 min-w-0">
+        {showBackButton && onBack && (
           <button
             type="button"
-            onClick={onLogoClick}
-            className="inline-flex items-center gap-2 text-left bg-transparent border-0 p-0 cursor-pointer shrink-0"
+            data-isolated-back="true"
+            aria-label={backLabel}
+            onClick={onBack}
+            className="webgg-glass-circle"
           >
-            <svg
-              viewBox="0 0 28 28"
-              className="h-7 w-7 text-foreground shrink-0"
-              aria-hidden="true"
-              fill="none"
-            >
-              <circle cx="14" cy="14" r="10.5" stroke="currentColor" strokeWidth="2.2" />
-              <circle cx="14" cy="14" r="3.4" fill="currentColor" />
-              <path
-                d="M14 2.5V5.5M14 22.5V25.5M2.5 14H5.5M22.5 14H25.5"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-              />
-            </svg>
-            <span className="flex flex-col leading-none">
-              <span className="text-[10px] text-muted font-medium tracking-wide">steelseries</span>
-              <span className="text-[15px] font-bold tracking-tight text-foreground">engine</span>
-            </span>
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           </button>
+        )}
 
-          <span className="h-6 w-px bg-white/10 shrink-0" aria-hidden="true" />
-
-          <div className="flex flex-col leading-tight shrink-0">
-            <span className="text-[10px] text-muted whitespace-nowrap">{breadcrumbRoot}</span>
-            <div className="text-xs sm:text-[13px] font-semibold text-foreground whitespace-nowrap flex items-center gap-2">
+        <div className="webgg-glass-pill h-10 px-4 inline-flex items-center gap-2.5 shrink-0 min-w-0">
+          {!showBackButton ? (
+            <>
+              <button
+                type="button"
+                onClick={onLogoClick}
+                className="inline-flex items-center gap-2 text-left bg-transparent border-0 p-0 cursor-pointer shrink-0"
+              >
+                <svg
+                  viewBox="0 0 28 28"
+                  className="h-5 w-5 text-foreground shrink-0"
+                  aria-hidden="true"
+                  fill="none"
+                >
+                  <circle cx="14" cy="14" r="10.5" stroke="currentColor" strokeWidth="2.2" />
+                  <circle cx="14" cy="14" r="3.4" fill="currentColor" />
+                  <path
+                    d="M14 2.5V5.5M14 22.5V25.5M2.5 14H5.5M22.5 14H25.5"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <span className="text-[14px] font-bold tracking-tight text-foreground lowercase">
+                  steelseries
+                </span>
+              </button>
+              <span className="h-4 w-px bg-white/15 shrink-0" aria-hidden="true" />
+              <div className="text-[13px] font-medium text-muted whitespace-nowrap flex items-center gap-1.5">
+                {breadcrumbTitle}
+              </div>
+            </>
+          ) : (
+            <div className="text-[13px] font-semibold text-foreground whitespace-nowrap flex items-center gap-2 min-w-0">
+              {titleIcon && <span className="text-foreground/85 shrink-0">{titleIcon}</span>}
               {breadcrumbTitle}
             </div>
-          </div>
-
+          )}
           {contextAction && (
             <div className="hidden md:flex items-center shrink-0">{contextAction}</div>
           )}
         </div>
-
-        {(onSearchChange !== undefined || searchValue !== undefined) && (
-          <div className="hidden xl:flex items-center gap-2 h-8 w-36 2xl:w-44 px-2.5 rounded-lg border border-white/12 bg-white/[0.04] focus-within:border-[#6C63FF]/70 transition-colors shrink-0">
-            <Search className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
-            <input
-              type="search"
-              aria-label={searchPlaceholder}
-              placeholder={searchPlaceholder}
-              value={searchValue ?? ""}
-              onChange={(e) => onSearchChange?.(e.target.value)}
-              className="w-full min-w-0 bg-transparent border-0 text-xs text-foreground placeholder:text-muted/70 focus:outline-none"
-            />
-          </div>
-        )}
-
-        <div className="flex flex-wrap lg:flex-nowrap items-center gap-1.5 shrink-0">
-          {statusBadges}
-          {utilityActions}
-        </div>
       </div>
 
-      <div className="border-t border-separator min-h-[36px] flex items-center justify-center">
+      {/* CENTER ZONE: Monochromatic Floating Liquid Glass Tab Bar Pill */}
+      {tabs.length > 0 && (
         <nav
           aria-label="Ana Modüller"
-          className="flex flex-wrap items-center justify-center gap-1 sm:gap-2"
+          className="webgg-glass-pill webgg-top-tab-capsule order-3 lg:order-2 mx-auto"
         >
           {tabs.map((tab) => (
             <button
@@ -348,6 +444,93 @@ export function TopDoubleRowCapsule({
             </button>
           ))}
         </nav>
+      )}
+
+      {/* TRAILING ZONE: 3 Strictly Separated Liquid Glass Shapes (Search Circle | Icon-Only Pill | Status & Profile Pill) */}
+      <div className="flex items-center gap-2.5 shrink-0 order-2 lg:order-3">
+        {/* Shape 1: GlassEffectContainer Metaball Morphing Circular Search */}
+        {hasSearch && (
+          <div
+            data-morph-search="true"
+            data-expanded={searchExpanded ? "true" : "false"}
+            className="webgg-glass-pill webgg-morph-search shrink-0"
+          >
+            {searchExpanded ? (
+              <>
+                <Search className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+                <input
+                  ref={searchInputRef}
+                  type="search"
+                  aria-label={searchPlaceholder}
+                  placeholder={searchPlaceholder}
+                  value={searchValue ?? ""}
+                  onChange={(e) => onSearchChange?.(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      onSearchChange?.("");
+                      setSearchExpanded(false);
+                    }
+                  }}
+                  onBlur={() => {
+                    if (!(searchValue ?? "").trim()) {
+                      setSearchExpanded(false);
+                    }
+                  }}
+                  className="w-full min-w-0 bg-transparent border-0 text-xs text-foreground placeholder:text-muted/75 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  aria-label="Aramayı Kapat"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    onSearchChange?.("");
+                    setSearchExpanded(false);
+                  }}
+                  className="h-5 w-5 rounded-full inline-flex items-center justify-center text-muted hover:text-foreground bg-transparent border-0 cursor-pointer shrink-0"
+                >
+                  <X className="h-3 w-3" aria-hidden="true" />
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                aria-label={searchPlaceholder}
+                onClick={() => setSearchExpanded(true)}
+                className="h-full w-full inline-flex items-center justify-center bg-transparent border-0 text-foreground/90 hover:text-foreground cursor-pointer"
+              >
+                <Search className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Shape 2: Strictly Icon-Only Liquid Glass Capsule (ZERO mixed text labels) */}
+        {iconUtilityGroup && (
+          <div
+            data-toolbar-group="icons"
+            className="webgg-glass-pill h-10 px-1.5 inline-flex items-center gap-0.5 shrink-0"
+          >
+            {iconUtilityGroup}
+          </div>
+        )}
+
+        {/* Shape 3: Status & Identity Liquid Glass Capsule */}
+        {statusProfileGroup && (
+          <div
+            data-toolbar-group="identity"
+            className="webgg-glass-pill h-10 px-3 inline-flex items-center gap-2.5 shrink-0"
+          >
+            {statusProfileGroup}
+          </div>
+        )}
+
+        {/* Backward-compatible fallback if a caller passes legacy statusBadges/utilityActions */}
+        {!iconUtilityGroup && !statusProfileGroup && (statusBadges || utilityActions) && (
+          <div className="flex items-center gap-2 shrink-0">
+            {statusBadges}
+            {utilityActions}
+          </div>
+        )}
       </div>
     </header>
   );
@@ -463,6 +646,7 @@ export interface SpatialHardwareStageProps {
   readonly centerStage: ReactNode;
   readonly rightColumn: ReactNode;
   readonly leaders?: ReactNode | undefined;
+  readonly ambientRgb?: string | undefined; // e.g. "255, 138, 44" for ambient RGB color spill (Rule 4)
   readonly className?: string | undefined;
 }
 
@@ -471,10 +655,18 @@ export function SpatialHardwareStage({
   centerStage,
   rightColumn,
   leaders,
+  ambientRgb,
   className = "",
 }: SpatialHardwareStageProps) {
+  const stageStyle = ambientRgb
+    ? ({ "--webgg-ambient-rgb": ambientRgb } as CSSProperties)
+    : undefined;
   return (
-    <div className={`webgg-spatial-workspace ${className}`.trim()}>
+    <div
+      data-ambient-spill={ambientRgb ? "true" : undefined}
+      style={stageStyle}
+      className={`webgg-spatial-workspace ${className}`.trim()}
+    >
       <div className="webgg-spatial-col-left">{leftColumn}</div>
       <div className="webgg-spatial-center-stage">
         <div className="webgg-hero-core" aria-hidden="true" />
@@ -1097,7 +1289,12 @@ export function AngleProtractorWidget({
         max={45}
         step={1}
         value={clamped}
-        displayValue={`${clamped}°`}
+        displayValue={`${clamped > 0 ? `+${clamped}` : clamped}°`}
+        neutralValue={0}
+        neutralLabel="0°"
+        ticks={9}
+        minLabel="-45°"
+        maxLabel="+45°"
         isDisabled={!enabled}
         onChange={onChangeAngle}
       />
@@ -1225,11 +1422,19 @@ export interface HeroSliderProps {
   readonly displayValue?: string | undefined;
   readonly onChange: (value: number) => void;
   readonly isDisabled?: boolean | undefined;
+  readonly ticks?: number | readonly number[] | undefined;
+  readonly neutralValue?: number | undefined;
+  readonly neutralLabel?: string | undefined;
+  readonly minLabel?: string | undefined;
+  readonly maxLabel?: string | undefined;
   readonly className?: string | undefined;
 }
 
 /**
- * Pure React Aria + Tailwind v4 Slider wrapping Label, Slider.Output, Slider.Track, Slider.Fill, Slider.Thumb.
+ * Pure React Aria + Tailwind v4 WWDC25 Liquid Glass Slider:
+ * - Oblong pill thumb (matte white idle -> 1.15x transparent optical-lens Liquid Glass on active/drag)
+ * - Optional discrete `SliderTick` notches (`ticks`)
+ * - Optional bipolar `neutralValue` center-origin fill + neutral anchor caption
  */
 export function HeroSlider({
   label,
@@ -1240,8 +1445,19 @@ export function HeroSlider({
   displayValue,
   onChange,
   isDisabled = false,
+  ticks,
+  neutralValue,
+  neutralLabel,
+  minLabel,
+  maxLabel,
   className = "w-full",
 }: HeroSliderProps) {
+  const showFooterScale = Boolean(minLabel || maxLabel || neutralLabel);
+  const neutralPct =
+    neutralValue !== undefined && max > min
+      ? Math.max(0, Math.min(100, ((neutralValue - min) / (max - min)) * 100))
+      : 50;
+
   return (
     <Slider
       className={className}
@@ -1256,15 +1472,30 @@ export function HeroSlider({
       }}
     >
       <div className="flex items-center justify-between gap-2 text-xs">
-        <Label className="text-xs font-semibold">{label}</Label>
-        <Slider.Output className="font-mono text-xs tabular-nums">
+        <Label className="text-xs font-medium text-foreground/90">{label}</Label>
+        <Slider.Output className="font-mono text-xs font-semibold tabular-nums text-foreground">
           {() => displayValue ?? String(value)}
         </Slider.Output>
       </div>
       <Slider.Track>
-        <Slider.Fill />
+        <Slider.Ticks ticks={ticks} neutralValue={neutralValue} />
+        <Slider.Fill neutralValue={neutralValue} />
         <Slider.Thumb aria-label={label} />
       </Slider.Track>
+      {showFooterScale && (
+        <div
+          className="relative flex items-center justify-between text-[10px] font-mono text-muted tabular-nums min-h-[14px]"
+          aria-hidden="true"
+        >
+          <span>{minLabel ?? ""}</span>
+          {neutralLabel && (
+            <span className="absolute -translate-x-1/2" style={{ left: `${neutralPct}%` }}>
+              {neutralLabel}
+            </span>
+          )}
+          <span>{maxLabel ?? ""}</span>
+        </div>
+      )}
     </Slider>
   );
 }

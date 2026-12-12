@@ -597,9 +597,13 @@ describe("@webgg/ui React Aria WCAG AA accessibility & component compliance", ()
     );
 
     // Scene Presets Bar (capsule variant in BentoOverviewGrid)
-    fireEvent.click(screen.getByRole("button", { name: /Masaüstü Varsayılan/i }));
+    const desktopPresetBtn = screen.getAllByRole("button", { name: /^Masaüstü$/i })[0];
+    expect(desktopPresetBtn).toBeTruthy();
+    if (desktopPresetBtn) fireEvent.click(desktopPresetBtn);
     expect(onApplyScenePreset).toHaveBeenCalledWith("productivity");
-    fireEvent.click(screen.getByRole("button", { name: /Apex Legends/i }));
+    const apexPresetBtn = screen.getAllByRole("button", { name: /Apex Legends/i })[0];
+    expect(apexPresetBtn).toBeTruthy();
+    if (apexPresetBtn) fireEvent.click(apexPresetBtn);
     expect(onApplyScenePreset).toHaveBeenCalledWith("silent");
 
     // StreamingPolicyBar all 3 modes + paused hint + start/stop + release
@@ -1074,5 +1078,131 @@ describe("@webgg/ui React Aria WCAG AA accessibility & component compliance", ()
       </WebGGStage>,
     );
     expect(screen.getByText(/Aşırı yüklü bir USB 2\.0 hub/i)).toBeTruthy();
+  });
+
+  it("enforces Apple WWDC25 Liquid Glass v3.0 architecture (ToolbarSpacer 3-shape group, isolated Back, morphing Search, anchored Popovers, bipolar SliderTicks)", async () => {
+    const onApplyScenePreset = vi.fn();
+    const onOpenFocus = vi.fn();
+    const onOpenAudit = vi.fn();
+    const onToggleTheme = vi.fn();
+    const onBack = vi.fn();
+
+    // 1. Home Overview: 3-shape trailing toolbar, morphing circular search, anchored Profile & Config popovers, matte cards
+    const homeView = render(
+      <WebGGStage theme="dark" accent="violet">
+        <BentoOverviewGrid
+          locale="tr"
+          theme="dark"
+          accent="violet"
+          devices={[SAMPLE_DEVICE]}
+          activeScenePreset="productivity"
+          onApplyScenePreset={onApplyScenePreset}
+          onLocaleChange={vi.fn()}
+          onThemeChange={onToggleTheme}
+          onAccentChange={vi.fn()}
+          onConnectPrimary={vi.fn()}
+          onScanGranted={vi.fn()}
+          onSelectTransportMode={vi.fn()}
+          onOpenFocus={onOpenFocus}
+          onOpenDrawer={onOpenAudit}
+          onFlushQueue={vi.fn()}
+        />
+      </WebGGStage>,
+    );
+
+    // Rule 1: 3 separated floating Liquid Glass shapes on trailing toolbar (Search Circle | [Bell | Help] | [Status | Profile])
+    const morphSearch = homeView.container.querySelector('[data-morph-search="true"]');
+    const iconGroup = homeView.container.querySelector('[data-toolbar-group="icons"]');
+    const identityGroup = homeView.container.querySelector('[data-toolbar-group="identity"]');
+    expect(morphSearch).toBeTruthy();
+    expect(iconGroup).toBeTruthy();
+    expect(identityGroup).toBeTruthy();
+    expect(iconGroup?.textContent?.trim()).toBe("");
+    // Home screen has NO isolated circular Back button
+    expect(homeView.container.querySelector('[data-isolated-back="true"]')).toBeNull();
+
+    // Rule 2a: Morphing circular Search expands horizontally on click and collapses on Escape
+    expect(morphSearch?.getAttribute("data-expanded")).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: /Cihaz veya ayar ara/i }));
+    expect(morphSearch?.getAttribute("data-expanded")).toBe("true");
+    const searchInput = screen.getByRole("searchbox", { name: /Cihaz veya ayar ara/i });
+    fireEvent.change(searchInput, { target: { value: "Apex" } });
+    expect((searchInput as HTMLInputElement).value).toBe("Apex");
+    fireEvent.keyDown(searchInput, { key: "Escape" });
+    expect(morphSearch?.getAttribute("data-expanded")).toBe("false");
+
+    // Rule 2b: Anchored .regular Liquid Glass Profile & Utilities Popover opens and triggers actions
+    fireEvent.click(screen.getByRole("button", { name: /Profil ve Hızlı Araçlar/i }));
+    expect(screen.getByRole("button", { name: /Audit · Yedek · Diff/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Audit · Yedek · Diff/i }));
+    expect(onOpenAudit).toHaveBeenCalledTimes(1);
+
+    // Rule 2c: Card "Yapılandırma: Default" anchored .regular Liquid Glass Popover
+    const configBtn = screen.getAllByRole("button", { name: /Yapılandırma:/i })[0];
+    expect(configBtn).toBeTruthy();
+    if (configBtn) fireEvent.click(configBtn);
+    fireEvent.click(screen.getByRole("button", { name: /Stüdyoda Düzenle/i }));
+    expect(onOpenFocus).toHaveBeenCalledWith(SAMPLE_DEVICE.logicalId);
+
+    await runAxe(homeView.container);
+    homeView.unmount();
+
+    // 2. Detail Screen + Bipolar SliderTicks: Isolated 1:1 circular Back button + neutralValue center-origin slider
+    const detailView = render(
+      <WebGGStage theme="light" accent="cyan">
+        <DeviceFocusLayout
+          locale="tr"
+          theme="light"
+          accent="cyan"
+          device={SAMPLE_DEVICE}
+          dirtyRam={true}
+          activeSlot={2}
+          canUndo={true}
+          onLocaleChange={vi.fn()}
+          onThemeChange={vi.fn()}
+          onAccentChange={vi.fn()}
+          onBackToBento={onBack}
+          onSelectTransportMode={vi.fn()}
+          onOpenDrawer={vi.fn()}
+          onUndo={vi.fn()}
+          onRevertRam={vi.fn()}
+          onCommitFlash={vi.fn()}
+          onFlushQueue={vi.fn()}
+        >
+          <HeroSlider
+            label="Bas"
+            value={-3}
+            min={-12}
+            max={12}
+            step={0.5}
+            displayValue="-3.0 dB"
+            ticks={13}
+            neutralValue={0}
+            neutralLabel="0 dB"
+            minLabel="-12 dB"
+            maxLabel="+12 dB"
+            onChange={vi.fn()}
+          />
+        </DeviceFocusLayout>
+      </WebGGStage>,
+    );
+
+    // Rule 1: Isolated circular Back button strictly outside the brand/title pill
+    const isolatedBack = detailView.container.querySelector('[data-isolated-back="true"]');
+    expect(isolatedBack).toBeTruthy();
+    if (isolatedBack) {
+      fireEvent.click(isolatedBack);
+    }
+    expect(onBack).toHaveBeenCalledTimes(1);
+
+    // Rule 3: Bipolar neutralValue fill + fine SliderTicks
+    expect(detailView.container.querySelector('[data-bipolar="true"]')).toBeTruthy();
+    expect(detailView.container.querySelector('[data-slider-neutral-anchor="true"]')).toBeTruthy();
+    expect(detailView.container.querySelectorAll(".slider__tick").length).toBeGreaterThanOrEqual(
+      11,
+    );
+
+    await runAxe(detailView.container);
+    detailView.unmount();
   });
 });

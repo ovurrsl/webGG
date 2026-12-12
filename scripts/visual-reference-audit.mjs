@@ -212,20 +212,69 @@ async function collectDomAudit(page, opts) {
       }
     }
 
-    const cards = Array.from(
-      document.querySelectorAll(".card, .webgg-ov-card, .webgg-glass-card, .webgg-top-capsule"),
-    );
-    const firstCard = cards[0] ?? null;
-    const cardStyle = firstCard ? getComputedStyle(firstCard) : null;
-    const backdropVal = cardStyle
-      ? cardStyle.backdropFilter || cardStyle.webkitBackdropFilter || ""
+    const glassPills = Array.from(
+      document.querySelectorAll(".webgg-glass-pill, .webgg-top-tab-capsule"),
+    ).filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    });
+    const firstPillStyle = glassPills[0] ? getComputedStyle(glassPills[0]) : null;
+    const pillBackdrop = firstPillStyle
+      ? firstPillStyle.backdropFilter || firstPillStyle.webkitBackdropFilter || ""
       : "";
-    const glassCards = Boolean(
-      cards.length > 0 &&
-        backdropVal.includes("blur") &&
-        cardStyle &&
-        cardStyle.boxShadow !== "none",
+    const liquidGlassChrome = Boolean(
+      glassPills.length > 0 &&
+        pillBackdrop.includes("blur") &&
+        firstPillStyle &&
+        firstPillStyle.boxShadow !== "none",
     );
+
+    const hasMorphSearch = Boolean(document.querySelector('[data-morph-search="true"]'));
+    const hasIconGroup = Boolean(document.querySelector('[data-toolbar-group="icons"]'));
+    const hasIdentityGroup = Boolean(document.querySelector('[data-toolbar-group="identity"]'));
+    const threeTrailingShapes = hasMorphSearch && hasIconGroup && hasIdentityGroup;
+    const isolatedBackPresent = Boolean(document.querySelector('[data-isolated-back="true"]'));
+    const isolatedBackOk = options.requireMatteHomeCards
+      ? !isolatedBackPresent
+      : isolatedBackPresent;
+
+    let glassCards = false;
+    let cardCount = 0;
+    if (options.requireMatteHomeCards) {
+      const ovCards = Array.from(document.querySelectorAll(".webgg-ov-card"));
+      cardCount = ovCards.length;
+      const ovStyle = ovCards[0] ? getComputedStyle(ovCards[0]) : null;
+      const ovBackdrop = ovStyle
+        ? ovStyle.backdropFilter || ovStyle.webkitBackdropFilter || ""
+        : "";
+      const matteOk =
+        ovCards.length > 0 &&
+        (ovBackdrop === "" || ovBackdrop === "none") &&
+        ovStyle?.borderRadius === "28px";
+      glassCards = liquidGlassChrome && matteOk && threeTrailingShapes;
+    } else {
+      const inspectorCards = Array.from(
+        document.querySelectorAll(".card, .webgg-glass-card"),
+      ).filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      });
+      cardCount = inspectorCards.length;
+      const firstCard = inspectorCards[0] ?? null;
+      const cardStyle = firstCard ? getComputedStyle(firstCard) : null;
+      const backdropVal = cardStyle
+        ? cardStyle.backdropFilter || cardStyle.webkitBackdropFilter || ""
+        : "";
+      glassCards = Boolean(
+        liquidGlassChrome &&
+          threeTrailingShapes &&
+          isolatedBackOk &&
+          inspectorCards.length > 0 &&
+          backdropVal.includes("blur") &&
+          cardStyle &&
+          cardStyle.boxShadow !== "none",
+      );
+    }
 
     const horizontalTracks = Array.from(document.querySelectorAll(".slider__track")).filter(
       (el) => {
@@ -321,7 +370,10 @@ async function collectDomAudit(page, opts) {
       capsuleAligned,
       capsuleDeltaPx: Number(capsuleDeltaPx.toFixed(1)),
       glassCards,
-      cardCount: cards.length,
+      cardCount,
+      liquidGlassChrome,
+      threeTrailingShapes,
+      isolatedBackOk,
       slimSliders,
       maxHorizontalTrackHeight: Number(maxHorizontalTrackHeight.toFixed(1)),
       verticalEqSliders,
@@ -454,14 +506,22 @@ async function main() {
         requireSlimSliders: false,
         requireVerticalEq: false,
         requireSpatialLeaders: false,
+        requireMatteHomeCards: true,
+        requireIsolatedBack: false,
       },
       results,
     });
 
     await page
+      .getByRole("button", { name: /Profil ve Hızlı Araçlar|Profile & Quick Utilities/i })
+      .first()
+      .click();
+    await page
       .getByRole("button", { name: /^Açık$/i })
       .first()
       .click();
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(150);
     await captureAndVerifyView({
       page,
       stitchPage,
@@ -472,17 +532,25 @@ async function main() {
         requireSlimSliders: false,
         requireVerticalEq: false,
         requireSpatialLeaders: false,
+        requireMatteHomeCards: true,
+        requireIsolatedBack: false,
       },
       results,
     });
     await page
+      .getByRole("button", { name: /Profil ve Hızlı Araçlar|Profile & Quick Utilities/i })
+      .first()
+      .click();
+    await page
       .getByRole("button", { name: /^Koyu$/i })
       .first()
       .click();
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(150);
 
-    // 1.2 WebHID Eşleştirme Modal
+    // 1.2 WebHID Eşleştirme
     await page
-      .getByRole("button", { name: /WebHID Cihaz Eşleştir/i })
+      .getByRole("button", { name: /Yeni Cihaz Bağla|WebHID Cihaz Eşleştir/i })
       .first()
       .click();
     await captureAndVerifyView({
@@ -495,10 +563,11 @@ async function main() {
         requireSlimSliders: false,
         requireVerticalEq: false,
         requireSpatialLeaders: true,
+        requireIsolatedBack: true,
       },
       results,
     });
-    await page.keyboard.press("Escape");
+    await page.locator('[data-isolated-back="true"]').first().click();
     await page.waitForTimeout(150);
 
     // 1.3 Prism 3D RGB

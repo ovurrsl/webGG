@@ -287,7 +287,10 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
 
     await expect(page.getByText(/Canlı RAM Önizleme Aktif/i)).toBeVisible();
 
-    // Timeline Undo & Drawer JSON Export / Visual Diff
+    // Timeline Undo & Drawer JSON Export / Visual Diff (via anchored Liquid Glass Profile Popover)
+    await page
+      .getByRole("button", { name: /Profil ve Hızlı Araçlar|Profile & Quick Utilities/i })
+      .click();
     await page.getByRole("button", { name: /Audit · Yedek · Diff/i }).click();
     await page.getByRole("button", { name: /JSON Yedek İndir/i }).click();
     await page.getByRole("button", { name: /Mevcut Dışa Aktarılanı Yükle/i }).click();
@@ -1332,13 +1335,20 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
     await expect(page.getByText(/Orijinallik/i)).toBeVisible();
     await expect(page.getByLabel(/circularity polar plot/i).first()).toBeVisible();
 
-    // Check Aim Tools Gyro & Flick Stick Arena
+    // Check Aim Tools Gyro & Flick Stick Arena (via anchored Liquid Glass Profile Popover)
+    await page
+      .getByRole("button", { name: /Profil ve Hızlı Araçlar|Profile & Quick Utilities/i })
+      .click();
     await page.getByRole("button", { name: "Aim Tools" }).click();
     await expect(page.getByTestId("dualsense-gyro-aim-arena")).toBeVisible();
 
-    // Switch EN + Light theme to verify Liquid Glass + Opaque cards crisp in both locales & themes
+    // Switch EN + Light theme via anchored Liquid Glass Profile Popover to verify both locales & themes
+    await page
+      .getByRole("button", { name: /Profil ve Hızlı Araçlar|Profile & Quick Utilities/i })
+      .click();
     await page.getByRole("button", { name: "EN", exact: true }).click();
     await page.getByRole("button", { name: "Light", exact: true }).click();
+    await page.keyboard.press("Escape");
     await expect(page.locator('html[data-theme="light"]')).toHaveAttribute("data-theme", "light");
 
     // Verify standalone OBS Overlay view (?overlay=dualsense&preview=ui&bg=transparent)
@@ -1650,7 +1660,10 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
     await page.getByRole("button", { name: /ClearCast AI Etkinleştir/i }).click();
     await expect(page.getByText(/ClearCast ONNX Aktif/i)).toBeVisible({ timeout: 15_000 });
 
-    // 4. Aim Tools top tab -> 66-game converter -> 1-click DPI push -> Aim Arena + 4000 Hz + DualSense Arena
+    // 4. Aim Tools via anchored Liquid Glass Profile Popover -> 66-game converter -> 1-click DPI push -> Aim Arena + 4000 Hz + DualSense Arena
+    await page
+      .getByRole("button", { name: /Profil ve Hızlı Araçlar|Profile & Quick Utilities/i })
+      .click();
     await page.getByRole("button", { name: "Aim Tools", exact: true }).click();
     await expect(page.getByTestId("dualsense-gyro-aim-arena")).toBeVisible();
     const sourceOptionsCount = await page.locator("select").first().locator("option").count();
@@ -1679,7 +1692,10 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
     });
     await page.getByRole("button", { name: /Durdur/i }).click();
 
-    // 5. Moments top tab -> synthetic stream Replay Buffer + ONNX CRNN highlight + trim export
+    // 5. Moments via anchored Liquid Glass Profile Popover -> synthetic stream Replay Buffer + ONNX CRNN highlight + trim export
+    await page
+      .getByRole("button", { name: /Profil ve Hızlı Araçlar|Profile & Quick Utilities/i })
+      .click();
     await page.getByRole("button", { name: "Moments", exact: true }).click();
     await page.getByRole("button", { name: /Sentetik Demo Akışı Başlat/i }).click();
     await expect(
@@ -1779,16 +1795,50 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
     await page.goto("/?preview=ui");
     await expect(page.getByText(/9 mantıksal cihaz bağlı/i)).toBeVisible();
 
+    // WWDC25 Liquid Glass v3.0 live Chromium checks: 3-shape trailing toolbar, morphing search, matte 28px home cards
+    await expect(page.locator('[data-morph-search="true"]')).toBeVisible();
+    await expect(page.locator('[data-toolbar-group="icons"]')).toBeVisible();
+    await expect(page.locator('[data-toolbar-group="identity"]')).toBeVisible();
+    const homeCardMatte = await page.evaluate(() => {
+      const card = document.querySelector(".webgg-ov-card");
+      if (!card) return null;
+      const st = getComputedStyle(card);
+      return {
+        backdrop: st.backdropFilter || "none",
+        radius: st.borderRadius,
+      };
+    });
+    expect(homeCardMatte).toEqual({ backdrop: "none", radius: "28px" });
+
+    // Morphing circular Search expands on click and collapses on Escape
+    await page.getByRole("button", { name: /Cihaz veya ayar ara/i }).click();
+    await expect(page.locator('[data-morph-search="true"]')).toHaveAttribute(
+      "data-expanded",
+      "true",
+    );
+    await page.keyboard.press("Escape");
+    await expect(page.locator('[data-morph-search="true"]')).toHaveAttribute(
+      "data-expanded",
+      "false",
+    );
+
     await page.getByRole("button", { name: "Sonar", exact: true }).click();
+    await expect(page.locator('[data-isolated-back="true"]')).toBeVisible();
     await page.getByRole("tab", { name: /^Oyun$/i }).click();
     await expect(page.getByText(/GG Fabrika EQ Kataloğu \(831\)/i)).toBeVisible();
 
     await page.getByRole("button", { name: "Prism", exact: true }).click();
     await expect(page.getByLabel(/2B Masa RGB Yerleşim Tuvali/i)).toBeVisible();
 
+    await page
+      .getByRole("button", { name: /Profil ve Hızlı Araçlar|Profile & Quick Utilities/i })
+      .click();
     await page.getByRole("button", { name: "Aim Tools", exact: true }).click();
     await expect(page.getByTestId("dualsense-gyro-aim-arena")).toBeVisible();
 
+    await page
+      .getByRole("button", { name: /Profil ve Hızlı Araçlar|Profile & Quick Utilities/i })
+      .click();
     await page.getByRole("button", { name: "Moments", exact: true }).click();
     await expect(page.getByText(/Moments — Tarayıcı Ekran & Klip Stüdyosu/i)).toBeVisible();
 

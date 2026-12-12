@@ -35,6 +35,7 @@ import {
   DeviceProductImage,
   HeroSlider,
   HeroSwitch,
+  LiquidGlassPopoverMenu,
   ParametricEqChart,
   SecondaryContextCapsule,
   SpatialHardwareStage,
@@ -731,9 +732,9 @@ export function SonarStudioView({
                         setChatMixBalance(scene.chatMix);
                         setMicVol(scene.mic);
                       }}
-                      className={`h-7 px-2.5 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${
+                      className={`h-7 px-3 rounded-full border text-[11px] font-medium transition-colors cursor-pointer ${
                         active
-                          ? "border-[#FF5200]/75 bg-[#FF5200]/15 text-foreground"
+                          ? "border-white/25 bg-white/14 text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
                           : "border-white/12 bg-white/[0.04] text-muted hover:text-foreground"
                       }`}
                     >
@@ -782,6 +783,7 @@ export function SonarStudioView({
           />
 
           <SpatialHardwareStage
+            ambientRgb="148, 163, 184"
             leaders={<SpatialLeaderOverlay variant="headset" />}
             centerStage={
               <div className="relative flex items-center justify-center w-full h-full pointer-events-none">
@@ -887,6 +889,9 @@ export function SonarStudioView({
                     max={100}
                     step={2}
                     value={chatMixBalance}
+                    neutralValue={0}
+                    neutralLabel="0"
+                    ticks={11}
                     displayValue={
                       chatMixBalance === 0
                         ? "50 / 50"
@@ -969,8 +974,8 @@ export function SonarStudioView({
                   <div className="grid grid-cols-1 gap-2">
                     <Button
                       size="sm"
-                      variant={mediaAdded ? "primary" : "secondary"}
-                      className="justify-between"
+                      variant="secondary"
+                      className={`justify-between ${mediaAdded ? "border-white/25! bg-white/15! text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]" : ""}`}
                       onPress={() => setMediaAdded((p) => !p)}
                     >
                       <span>
@@ -986,8 +991,8 @@ export function SonarStudioView({
                     </Button>
                     <Button
                       size="sm"
-                      variant={auxAdded ? "primary" : "secondary"}
-                      className="justify-between"
+                      variant="secondary"
+                      className={`justify-between ${auxAdded ? "border-white/25! bg-white/15! text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]" : ""}`}
                       onPress={() => setAuxAdded((p) => !p)}
                     >
                       <span>
@@ -1052,13 +1057,32 @@ export function SonarStudioView({
         <div role="tabpanel" aria-labelledby="sonar-tab-game" className="space-y-3">
           <SecondaryContextCapsule
             leftBadge={
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/35 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold">
-                <Gamepad2 className="h-3.5 w-3.5 text-[#10B981] shrink-0" aria-hidden="true" />
-                <span className="text-emerald-300">{locale === "tr" ? "ÖN AYAR:" : "PRESET:"}</span>
-                <span className="text-foreground truncate max-w-[160px]">
-                  {selectedPreset?.name ?? `${activeGameFav} / Custom`}
-                </span>
-              </span>
+              <LiquidGlassPopoverMenu
+                placement="bottom start"
+                ariaLabel={locale === "tr" ? "Sonar Oyun Ön Ayarı" : "Sonar Game Preset"}
+                trigger={
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="h-8! min-h-8! px-3! rounded-full! border-white/15! bg-white/[0.06]! text-xs font-semibold text-foreground gap-1.5"
+                  >
+                    <Gamepad2
+                      className="h-3.5 w-3.5 text-foreground/80 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span className="truncate max-w-[160px]">
+                      {selectedPreset?.name ?? activeGameFav}
+                    </span>
+                    <ChevronDown className="h-3.5 w-3.5 text-muted shrink-0" aria-hidden="true" />
+                  </Button>
+                }
+                items={GAME_FAVORITES.map((fav) => ({
+                  id: fav,
+                  label: fav,
+                  selected: activeGameFav === fav,
+                  onSelect: () => applyGameFavorite(fav),
+                }))}
+              />
             }
             centerPills={
               <div className="flex flex-wrap items-center gap-1.5">
@@ -1096,8 +1120,8 @@ export function SonarStudioView({
             rightAction={
               <Button
                 size="sm"
-                variant={dspRunning ? "primary" : "secondary"}
-                className="h-7 px-2.5 text-[11px]"
+                variant="secondary"
+                className={`h-7 px-2.5 text-[11px] ${dspRunning ? "border-white/25! bg-white/15! text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]" : ""}`}
                 onPress={() => void handleToggleWebAudio()}
               >
                 {dspRunning ? (
@@ -1119,6 +1143,7 @@ export function SonarStudioView({
           />
 
           <SpatialHardwareStage
+            ambientRgb="148, 163, 184"
             leaders={<SpatialLeaderOverlay variant="headset" />}
             centerStage={
               <div className="relative flex items-center justify-center w-full h-full pointer-events-none">
@@ -1213,15 +1238,18 @@ export function SonarStudioView({
                   />
                 </div>
 
-                {/* Bas / Ses / Tiz macro sliders */}
-                <div className="grid grid-cols-3 gap-2 py-0.5">
+                {/* Bipolar center-origin Bas / Ses / Tiz macro sliders (WWDC25 Rule 3) */}
+                <div className="space-y-2.5 pt-2 border-t border-white/[0.08]">
                   <HeroSlider
                     label={locale === "tr" ? "Bas" : "Bass"}
                     min={-12}
                     max={12}
                     step={0.5}
                     value={bassMacroDb}
-                    displayValue={`${bassMacroDb.toFixed(1)} dB`}
+                    neutralValue={0}
+                    neutralLabel="0 dB"
+                    ticks={13}
+                    displayValue={`${bassMacroDb > 0 ? `+${bassMacroDb.toFixed(1)}` : bassMacroDb.toFixed(1)} dB`}
                     onChange={setBassMacroDb}
                   />
                   <HeroSlider
@@ -1230,7 +1258,10 @@ export function SonarStudioView({
                     max={12}
                     step={0.5}
                     value={voiceMacroDb}
-                    displayValue={`${voiceMacroDb.toFixed(1)} dB`}
+                    neutralValue={0}
+                    neutralLabel="0 dB"
+                    ticks={13}
+                    displayValue={`${voiceMacroDb > 0 ? `+${voiceMacroDb.toFixed(1)}` : voiceMacroDb.toFixed(1)} dB`}
                     onChange={setVoiceMacroDb}
                   />
                   <HeroSlider
@@ -1239,7 +1270,10 @@ export function SonarStudioView({
                     max={12}
                     step={0.5}
                     value={trebleMacroDb}
-                    displayValue={`${trebleMacroDb.toFixed(1)} dB`}
+                    neutralValue={0}
+                    neutralLabel="0 dB"
+                    ticks={13}
+                    displayValue={`${trebleMacroDb > 0 ? `+${trebleMacroDb.toFixed(1)}` : trebleMacroDb.toFixed(1)} dB`}
                     onChange={setTrebleMacroDb}
                   />
                 </div>
@@ -1253,7 +1287,7 @@ export function SonarStudioView({
                     return (
                       <Slider
                         key={freq}
-                        className="w-full"
+                        className="w-full webgg-mini-slider"
                         value={val}
                         minValue={-10}
                         maxValue={10}
@@ -1326,8 +1360,12 @@ export function SonarStudioView({
                         <Button
                           key={ch.id}
                           size="sm"
-                          className="h-5 min-h-5 px-1.5 text-[9px]"
-                          variant={channelFilter === ch.id ? "primary" : "secondary"}
+                          className={`h-5 min-h-5 px-2 text-[9px] rounded-full! ${
+                            channelFilter === ch.id
+                              ? "border-white/25! bg-white/15! text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+                              : ""
+                          }`}
+                          variant="secondary"
                           onPress={() => setChannelFilter(ch.id)}
                         >
                           {ch.label}
@@ -1360,7 +1398,7 @@ export function SonarStudioView({
                               onClick={() => handleSelectPreset(preset)}
                               className={`w-full text-left px-2 py-0.5 rounded-lg border text-[10px] flex items-center justify-between gap-2 cursor-pointer ${
                                 active
-                                  ? "border-[#FF5200] bg-[#FF5200]/15 text-foreground"
+                                  ? "border-white/25 bg-white/14 text-foreground"
                                   : "border-white/10 bg-white/[0.02] hover:bg-white/[0.07] text-foreground"
                               }`}
                             >
@@ -1397,7 +1435,7 @@ export function SonarStudioView({
                   </span>
                   <Button
                     size="sm"
-                    variant="primary"
+                    variant="secondary"
                     className="h-7 min-h-7 px-2.5 text-[11px]"
                     isDisabled={!targetDevice}
                     onPress={handlePushToDac}
@@ -1454,12 +1492,14 @@ export function SonarStudioView({
 
                   <HeroSlider
                     label={
-                      locale === "tr" ? "Performans ↔ Sürükleyicilik" : "Performance ↔ Immersion"
+                      locale === "tr" ? "Performans — Sürükleyicilik" : "Performance — Immersion"
                     }
                     min={-1}
                     max={1}
                     step={0.1}
                     value={spatialPan}
+                    neutralValue={0}
+                    ticks={9}
                     displayValue={spatialPan.toFixed(1)}
                     isDisabled={!spatialEnabled}
                     onChange={(val) => {
@@ -1471,14 +1511,16 @@ export function SonarStudioView({
                   <HeroSlider
                     label={locale === "tr" ? "Mesafe" : "Distance"}
                     min={0}
-                    max={40}
-                    step={1}
-                    value={spatialDelayMs}
-                    displayValue={`${100 - spatialDelayMs}`}
+                    max={100}
+                    step={2}
+                    value={Math.max(0, Math.min(100, Math.round(100 - spatialDelayMs * 2.5)))}
+                    ticks={9}
+                    displayValue={`${Math.max(0, Math.min(100, Math.round(100 - spatialDelayMs * 2.5)))}`}
                     isDisabled={!spatialEnabled}
                     onChange={(val) => {
-                      setSpatialDelayMs(val);
-                      dspEngineRef.current?.applyConfig({ spatialDelayMs: val });
+                      const nextDelayMs = Math.round(((100 - val) / 100) * 40);
+                      setSpatialDelayMs(nextDelayMs);
+                      dspEngineRef.current?.applyConfig({ spatialDelayMs: nextDelayMs });
                     }}
                   />
 
@@ -1651,8 +1693,8 @@ export function SonarStudioView({
             rightAction={
               <Button
                 size="sm"
-                variant={dspRunning ? "primary" : "secondary"}
-                className="h-7 px-2.5 text-[11px]"
+                variant="secondary"
+                className={`h-7 px-2.5 text-[11px] ${dspRunning ? "border-white/25! bg-white/15! text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]" : ""}`}
                 onPress={() => void handleToggleWebAudio()}
               >
                 <Play className="h-3 w-3" aria-hidden="true" />
@@ -1662,6 +1704,7 @@ export function SonarStudioView({
           />
 
           <SpatialHardwareStage
+            ambientRgb="148, 163, 184"
             leaders={<SpatialLeaderOverlay variant="headset" />}
             centerStage={
               <div className="relative flex items-center justify-center w-full h-full pointer-events-none">
@@ -1956,6 +1999,7 @@ export function SonarStudioView({
           />
 
           <SpatialHardwareStage
+            ambientRgb="148, 163, 184"
             leaders={<SpatialLeaderOverlay variant="headset" />}
             centerStage={
               <div className="relative flex items-center justify-center w-full h-full pointer-events-none">

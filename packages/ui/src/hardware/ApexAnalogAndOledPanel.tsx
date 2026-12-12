@@ -595,8 +595,12 @@ export function ApexAnalogAndOledPanel({
             <Button
               key={slot}
               size="sm"
-              variant={activeSlot === slot ? "primary" : "secondary"}
-              className="h-7 px-2 text-xs tabular-nums"
+              variant="secondary"
+              className={`h-7 px-2.5 text-xs tabular-nums rounded-full! ${
+                activeSlot === slot
+                  ? "border-white/25! bg-white/15! text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+                  : ""
+              }`}
               onPress={() => onChangeSlot(slot)}
             >
               Slot {slot}
@@ -663,6 +667,7 @@ export function ApexAnalogAndOledPanel({
           />
 
           <SpatialHardwareStage
+            ambientRgb="255, 146, 48"
             className="min-h-[360px]! overflow-hidden"
             leaders={<SpatialLeaderOverlay variant="keyboard" />}
             leftColumn={
@@ -855,6 +860,7 @@ export function ApexAnalogAndOledPanel({
           />
 
           <SpatialHardwareStage
+            ambientRgb="255, 146, 48"
             className="min-h-[360px]! overflow-hidden"
             leaders={<SpatialLeaderOverlay variant="keyboard" />}
             leftColumn={
@@ -885,6 +891,9 @@ export function ApexAnalogAndOledPanel({
                       max={40}
                       step={1}
                       value={currentActuationTenthsMm}
+                      ticks={10}
+                      minLabel="0.1 mm"
+                      maxLabel="4.0 mm"
                       displayValue={`${(currentActuationTenthsMm / 10).toFixed(1)} mm`}
                       onChange={onChangeActuation}
                     />
@@ -1022,6 +1031,9 @@ export function ApexAnalogAndOledPanel({
                     max={40}
                     step={1}
                     value={currentRtTenthsMm}
+                    ticks={10}
+                    minLabel="0.1 mm"
+                    maxLabel="4.0 mm"
                     displayValue={`${(currentRtTenthsMm / 10).toFixed(1)} mm`}
                     onChange={(val) => onChangeRapidTrigger(true, val)}
                   />
@@ -1612,9 +1624,9 @@ export function ApexAnalogAndOledPanel({
                     key={tpl.id}
                     type="button"
                     onClick={() => handleOledTemplateSelect(tpl.id)}
-                    className={`h-7 px-2.5 rounded-lg border text-[11px] font-medium cursor-pointer ${
+                    className={`h-7 px-3 rounded-full border text-[11px] font-medium cursor-pointer ${
                       oledTemplate === tpl.id
-                        ? "border-[#FF5200]/75 bg-[#FF5200]/15 text-foreground"
+                        ? "border-white/25 bg-white/14 text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
                         : "border-white/12 bg-white/[0.04] text-muted hover:text-foreground"
                     }`}
                   >

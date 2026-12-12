@@ -1,6 +1,12 @@
 {
   "version": 1,
   "skills": {
+    "apple-design": {
+      "source": "dickwu/apple-design-skill",
+      "sourceType": "github",
+      "skillPath": "SKILL.md",
+      "computedHash": "28df5fa4367a7bd6965f4b9bacfd9260bd16eb3bcfae16425109792791c4e55f"
+    },
     "apple-liquid-glass": {
       "source": "xenitV1/liquid-glass-skill",
       "sourceType": "github",
@@ -18,6 +24,11 @@
       "sourceType": "github",
       "skillPath": ".agents/skills/impeccable/SKILL.md",
       "computedHash": "d0795055c0214d02589f82a790bed175df7823ce32c1093f4fe63acc95af5601"
+    },
+    "react-aria": {
+      "source": "react-aria.adobe.com",
+      "sourceType": "well-known",
+      "computedHash": "69a333ca4abfc4c5fd674ef3d505bc74014ee8b1be6e89b44eaa855c81536661"
     },
     "tailwind-design-system": {
       "source": "wshobson/agents",

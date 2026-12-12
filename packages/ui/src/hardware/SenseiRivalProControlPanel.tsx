@@ -457,9 +457,9 @@ export function SenseiRivalProControlPanel({
                 key={`cap-${STAGE_SLOT_KEYS[idx] ?? st.x}`}
                 type="button"
                 onClick={() => void onWriteDpiAndLodStages(stages, idx)}
-                className={`h-7 px-2.5 rounded-lg border text-[11px] font-mono font-medium transition-colors cursor-pointer ${
+                className={`h-7 px-3 rounded-full border text-[11px] font-mono font-medium transition-colors cursor-pointer ${
                   idx === safeDpiIdx
-                    ? "border-[#FF5200]/75 bg-[#FF5200]/15 text-foreground"
+                    ? "border-white/25 bg-white/14 text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
                     : "border-white/12 bg-white/[0.04] text-muted hover:text-foreground hover:bg-white/[0.08]"
                 }`}
               >

@@ -14,6 +14,8 @@ import {
   type ButtonProps as AriaButtonProps,
   Dialog as AriaDialog,
   type DialogProps as AriaDialogProps,
+  DialogTrigger as AriaDialogTrigger,
+  type DialogTriggerProps as AriaDialogTriggerProps,
   Disclosure as AriaDisclosure,
   DisclosureGroup as AriaDisclosureGroup,
   type DisclosureGroupProps as AriaDisclosureGroupProps,
@@ -400,21 +402,87 @@ function SliderTrack({ className, ...rest }: AriaSliderTrackProps) {
   );
 }
 
-function SliderFill({ className, style, ...rest }: HTMLAttributes<HTMLDivElement>) {
+export interface SliderFillProps extends HTMLAttributes<HTMLDivElement> {
+  readonly neutralValue?: number | undefined;
+}
+
+function SliderFill({ className, style, neutralValue, ...rest }: SliderFillProps) {
   const state = useContext(SliderStateContext);
   const pct = state ? Math.max(0, Math.min(100, state.getThumbPercent(0) * 100)) : 0;
   const isVertical = state?.orientation === "vertical";
+  const neutralPct =
+    state && neutralValue !== undefined
+      ? Math.max(0, Math.min(100, state.getValuePercent(neutralValue) * 100))
+      : null;
+
+  const computedStyle =
+    neutralPct !== null
+      ? isVertical
+        ? {
+            bottom: `${Math.min(neutralPct, pct)}%`,
+            height: `${Math.abs(pct - neutralPct)}%`,
+            top: "auto",
+            width: "100%",
+            ...style,
+          }
+        : {
+            left: `${Math.min(neutralPct, pct)}%`,
+            width: `${Math.abs(pct - neutralPct)}%`,
+            ...style,
+          }
+      : isVertical
+        ? { height: `${pct}%`, bottom: 0, top: "auto", width: "100%", ...style }
+        : { width: `${pct}%`, ...style };
+
   return (
     <div
       {...rest}
       aria-hidden="true"
+      data-bipolar={neutralPct !== null ? "true" : undefined}
       className={cn("slider__fill", className)}
-      style={
-        isVertical
-          ? { height: `${pct}%`, bottom: 0, top: "auto", width: "100%", ...style }
-          : { width: `${pct}%`, ...style }
-      }
+      style={computedStyle}
     />
+  );
+}
+
+export interface SliderTicksProps {
+  readonly ticks?: number | readonly number[] | undefined;
+  readonly neutralValue?: number | undefined;
+}
+
+function SliderTicks({ ticks, neutralValue }: SliderTicksProps) {
+  const state = useContext(SliderStateContext);
+  if (!state || (ticks === undefined && neutralValue === undefined)) return null;
+
+  const tickPcts: number[] = [];
+  if (typeof ticks === "number" && ticks >= 2) {
+    for (let i = 0; i < ticks; i++) {
+      tickPcts.push((i / (ticks - 1)) * 100);
+    }
+  } else if (Array.isArray(ticks)) {
+    for (const v of ticks) {
+      tickPcts.push(Math.max(0, Math.min(100, state.getValuePercent(v) * 100)));
+    }
+  }
+
+  const neutralPct =
+    neutralValue !== undefined
+      ? Math.max(0, Math.min(100, state.getValuePercent(neutralValue) * 100))
+      : null;
+
+  return (
+    <div className="slider__ticks" aria-hidden="true">
+      {tickPcts.map((p) => (
+        <span key={`tick-${p.toFixed(3)}`} className="slider__tick" style={{ left: `${p}%` }} />
+      ))}
+      {neutralPct !== null && (
+        <span
+          data-slider-neutral-anchor="true"
+          className="slider__neutral-anchor"
+          style={{ left: `${neutralPct}%` }}
+        />
+      )}
+    </div>
   );
 }
 
@@ -433,8 +501,32 @@ export const Slider = Object.assign(SliderRoot, {
   Output: SliderOutput,
   Track: SliderTrack,
   Fill: SliderFill,
+  Ticks: SliderTicks,
   Thumb: SliderThumb,
 });
+
+/* -------------------------------------------------------------------------- */
+/* Anchored .regular Liquid Glass Popover (WWDC25 Rule 2)                     */
+/* -------------------------------------------------------------------------- */
+
+export function DialogTrigger(props: AriaDialogTriggerProps) {
+  return <AriaDialogTrigger {...props} />;
+}
+
+export function GlassPopover({ className, offset = 8, ...rest }: AriaPopoverProps) {
+  return (
+    <AriaPopover
+      offset={offset}
+      {...rest}
+      className={(renderProps) =>
+        cn(
+          "webgg-glass-popover",
+          typeof className === "function" ? className(renderProps) : className,
+        )
+      }
+    />
+  );
+}
 
 /* -------------------------------------------------------------------------- */
 /* ListBox & Select                                                           */

@@ -1039,11 +1039,11 @@ export function DualSenseControlPanel({
       {/* Spatial HUD Top Tab Row + Compact Telemetry & Verification Pills */}
       <section aria-label="PlayStation DualSense Studio Bar" className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          {/* Headless ARIA TabList with Spatial HUD #FF5200 active underline */}
+          {/* Headless ARIA TabList — WWDC25 Monochromatic Liquid Glass Pill Bar */}
           <div
             role="tablist"
             aria-label={locale === "tr" ? "DualSense Kontrol Sekmeleri" : "DualSense Control Tabs"}
-            className="flex flex-wrap items-center gap-1 border-b border-slate-200 dark:border-white/[0.09]"
+            className="webgg-glass-pill webgg-top-tab-capsule inline-flex flex-wrap items-center gap-0.5 p-1"
           >
             {tabs.map((tab, idx) => {
               const selected = activeTab === tab.id;
@@ -1058,14 +1058,11 @@ export function DualSenseControlPanel({
                   role="tab"
                   aria-selected={selected}
                   aria-controls={`${baseId}-panel-${tab.id}`}
+                  data-active={selected ? "true" : "false"}
                   tabIndex={selected ? 0 : -1}
                   onKeyDown={(e) => handleTabKeyDown(e, idx)}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`px-3 py-2 text-xs font-semibold transition whitespace-nowrap border-b-2 -mb-px cursor-pointer ${
-                    selected
-                      ? "border-[#FF5200] text-slate-950 dark:text-white"
-                      : "border-transparent text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white"
-                  }`}
+                  className="webgg-top-tab whitespace-nowrap cursor-pointer"
                 >
                   {tab.label}
                 </button>
@@ -1190,6 +1187,7 @@ export function DualSenseControlPanel({
           className="space-y-4"
         >
           <SpatialHardwareStage
+            ambientRgb={`${outputState.lightbar.r}, ${outputState.lightbar.g}, ${outputState.lightbar.b}`}
             leaders={<SpatialLeaderOverlay variant="controller" />}
             centerStage={macroControllerStage}
             leftColumn={
@@ -1295,6 +1293,7 @@ export function DualSenseControlPanel({
           className="space-y-4"
         >
           <SpatialHardwareStage
+            ambientRgb={`${outputState.lightbar.r}, ${outputState.lightbar.g}, ${outputState.lightbar.b}`}
             leaders={<SpatialLeaderOverlay variant="controller" />}
             centerStage={macroControllerStage}
             leftColumn={
@@ -1401,6 +1400,7 @@ export function DualSenseControlPanel({
           aria-labelledby={`${baseId}-tab-lighting`}
         >
           <SpatialHardwareStage
+            ambientRgb={`${outputState.lightbar.r}, ${outputState.lightbar.g}, ${outputState.lightbar.b}`}
             leaders={<SpatialLeaderOverlay variant="controller" />}
             centerStage={macroControllerStage}
             leftColumn={
@@ -1670,6 +1670,7 @@ export function DualSenseControlPanel({
       {activeTab === "audio" && (
         <div id={`${baseId}-panel-audio`} role="tabpanel" aria-labelledby={`${baseId}-tab-audio`}>
           <SpatialHardwareStage
+            ambientRgb={`${outputState.lightbar.r}, ${outputState.lightbar.g}, ${outputState.lightbar.b}`}
             leaders={<SpatialLeaderOverlay variant="controller" />}
             centerStage={macroControllerStage}
             leftColumn={
@@ -2080,6 +2081,7 @@ export function DualSenseControlPanel({
           className="space-y-4"
         >
           <SpatialHardwareStage
+            ambientRgb={`${outputState.lightbar.r}, ${outputState.lightbar.g}, ${outputState.lightbar.b}`}
             leaders={<SpatialLeaderOverlay variant="controller" />}
             centerStage={macroControllerStage}
             leftColumn={
