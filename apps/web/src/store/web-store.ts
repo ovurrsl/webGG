@@ -3142,10 +3142,14 @@ export const useWebStore = create<WebAppState>((set, get) => {
       if (isWebHidSupported() && !hotplugUnsubscribe) {
         hotplugUnsubscribe = subscribeWebHidHotplug({
           onConnect: (hidDevice) => {
-            void handleHotplugConnect(hidDevice);
+            void handleHotplugConnect(hidDevice).catch((err: unknown) => {
+              syncViewState(formatActionError(err, get().locale));
+            });
           },
           onDisconnect: (hidDevice) => {
-            void handleHotplugDisconnect(hidDevice);
+            void handleHotplugDisconnect(hidDevice).catch((err: unknown) => {
+              syncViewState(formatActionError(err, get().locale));
+            });
           },
         });
       }
