@@ -16,7 +16,6 @@ export const MOMENTS_HIGHLIGHT_CLASSES: readonly [
 export interface OnnxInferenceOptions {
   modelUrlOrBuffer?: string | Uint8Array;
   wasmPath?: string;
-  preferWasmOnly?: boolean;
   /** Strictly requires WebNN hardware NPU (`deviceType: "npu"`). Defaults to `true` in browsers. */
   requireNpu?: boolean;
   /** Explicit opt-in for Node/Vitest unit tests without physical NPU silicon. */
