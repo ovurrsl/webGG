@@ -301,6 +301,11 @@ const byosSyncProvider = new LocalDirectorySyncProvider();
 let hotplugUnsubscribe: (() => void) | null = null;
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
 let heartbeatInFlight = false;
+let lastPointerMoveMs = 0;
+let pointerActivityHandler: (() => void) | null = null;
+const lastMouseBatteryPollMs = new Map<string, number>();
+const MOUSE_IDLE_BEFORE_POLL_MS = 3_000;
+const MOUSE_FALLBACK_POLL_INTERVAL_MS = 60_000;
 let lastFocusedLogicalId: string | null = null;
 const disconnectRetryTimers = new Set<ReturnType<typeof setTimeout>>();
 let apexPerKeyScheduler: PerKeyEffectsScheduler | null = null;
@@ -2353,6 +2358,12 @@ export const useWebStore = create<WebAppState>((set, get) => {
         };
         document.addEventListener("visibilitychange", visibilityHandler);
       }
+      if (typeof window !== "undefined" && !pointerActivityHandler) {
+        pointerActivityHandler = () => {
+          lastPointerMoveMs = Date.now();
+        };
+        window.addEventListener("pointermove", pointerActivityHandler, { passive: true });
+      }
       set({ streamingActive: active });
       if (active && get().streamingPolicy === "singleFrame") {
         stopAllStreamSchedulers();
@@ -3087,6 +3098,12 @@ export const useWebStore = create<WebAppState>((set, get) => {
         };
         document.addEventListener("visibilitychange", visibilityHandler);
       }
+      if (typeof window !== "undefined" && !pointerActivityHandler) {
+        pointerActivityHandler = () => {
+          lastPointerMoveMs = Date.now();
+        };
+        window.addEventListener("pointermove", pointerActivityHandler, { passive: true });
+      }
       if (isWebHidSupported() && !hotplugUnsubscribe) {
         hotplugUnsubscribe = subscribeWebHidHotplug({
           onConnect: (hidDevice) => {
@@ -3117,8 +3134,25 @@ export const useWebStore = create<WebAppState>((set, get) => {
           heartbeatInFlight = true;
           void (async () => {
             try {
+              const nowMs = Date.now();
               for (const snap of logicalManager.listLogicalDevices()) {
                 if (snap.activeMode === "wireless" || snap.activeMode === "baseStation") {
+                  // Protect 1000–4000 Hz wireless gaming mice from periodic 0xFFC0 radio interrupts:
+                  // skip 0xD2 polling if 0xFFC1 async push is active, while mouse is moving (<3s idle),
+                  // or more frequently than once per 60s.
+                  if (snap.catalog?.category === "mouse") {
+                    if (asyncChannels.has(snap.catalog.family)) {
+                      continue;
+                    }
+                    if (nowMs - lastPointerMoveMs < MOUSE_IDLE_BEFORE_POLL_MS) {
+                      continue;
+                    }
+                    const prevPoll = lastMouseBatteryPollMs.get(snap.logicalId) ?? 0;
+                    if (nowMs - prevPoll < MOUSE_FALLBACK_POLL_INTERVAL_MS) {
+                      continue;
+                    }
+                    lastMouseBatteryPollMs.set(snap.logicalId, nowMs);
+                  }
                   await refreshBatteryAndConnection(snap.logicalId);
                 }
               }
@@ -5242,6 +5276,12 @@ export const useWebStore = create<WebAppState>((set, get) => {
       }
       hotplugUnsubscribe?.();
       hotplugUnsubscribe = null;
+      if (typeof window !== "undefined" && pointerActivityHandler) {
+        window.removeEventListener("pointermove", pointerActivityHandler);
+        pointerActivityHandler = null;
+      }
+      lastPointerMoveMs = 0;
+      lastMouseBatteryPollMs.clear();
       if (heartbeatTimer !== null) {
         clearInterval(heartbeatTimer);
         heartbeatTimer = null;

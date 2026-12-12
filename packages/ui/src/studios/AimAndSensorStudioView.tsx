@@ -350,7 +350,12 @@ export function AimAndSensorStudioView({
       setPointerLocked(document.pointerLockElement === arenaCanvasRef.current);
     };
     document.addEventListener("pointerlockchange", onLockChange);
-    return () => document.removeEventListener("pointerlockchange", onLockChange);
+    return () => {
+      document.removeEventListener("pointerlockchange", onLockChange);
+      if (document.pointerLockElement === arenaCanvasRef.current) {
+        document.exitPointerLock?.();
+      }
+    };
   }, []);
 
   const switchArenaMode = (mode: AimArenaMode) => {
