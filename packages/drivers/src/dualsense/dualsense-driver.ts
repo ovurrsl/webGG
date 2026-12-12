@@ -414,15 +414,13 @@ export class DualSenseDriver implements ControllerDriverCapabilities {
       backupBlob.set(prev1, prev0.byteLength);
       backupBlob.set(prev2, prev0.byteLength + prev1.byteLength);
 
-      await this.ctx.localStore
-        .saveProfileBackup({
-          deviceFamily: this.family,
-          productId: this.getProductId(),
-          slot: slotMeta.clearCode ?? 0,
-          blob: backupBlob,
-          note: `Pre-write backup for DualSense Edge ${slotMeta.shortcut} (0x${selector.toString(16)})`,
-        })
-        .catch(() => undefined);
+      await this.ctx.localStore.saveProfileBackup({
+        deviceFamily: this.family,
+        productId: this.getProductId(),
+        slot: slotMeta.clearCode ?? 0,
+        blob: backupBlob,
+        note: `Pre-write backup for DualSense Edge ${slotMeta.shortcut} (0x${selector.toString(16)})`,
+      });
 
       const prevParsed = parseDualSenseEdgeSlot([prev0, prev1, prev2], slotMeta.readBaseReportId);
       const encoded = encodeDualSenseEdgeProfileParts(
@@ -492,15 +490,13 @@ export class DualSenseDriver implements ControllerDriverCapabilities {
       backupBlob.set(prev0, 0);
       backupBlob.set(prev1, prev0.byteLength);
       backupBlob.set(prev2, prev0.byteLength + prev1.byteLength);
-      await this.ctx.localStore
-        .saveProfileBackup({
-          deviceFamily: this.family,
-          productId: this.getProductId(),
-          slot: slotMeta.clearCode ?? 0,
-          blob: backupBlob,
-          note: `Pre-clear backup for DualSense Edge ${slotMeta.shortcut} (0x${selector.toString(16)})`,
-        })
-        .catch(() => undefined);
+      await this.ctx.localStore.saveProfileBackup({
+        deviceFamily: this.family,
+        productId: this.getProductId(),
+        slot: slotMeta.clearCode ?? 0,
+        blob: backupBlob,
+        note: `Pre-clear backup for DualSense Edge ${slotMeta.shortcut} (0x${selector.toString(16)})`,
+      });
 
       const payload63 = encodeDualSenseEdgeClear0x68(selector);
       await session.sendNoReply({
