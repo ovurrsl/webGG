@@ -997,6 +997,27 @@ function defaultShadowFor(
   };
 }
 
+async function appendRestoredBatterySamples(
+  samples: readonly BatteryHealthSampleRecord[],
+): Promise<void> {
+  const existing = await localStore.listBatterySamples(undefined, 10_000);
+  const seen = new Set(existing.map((sample) => `${sample.logicalId}\0${sample.timestampUtc}`));
+  for (const sample of samples) {
+    const key = `${sample.logicalId}\0${sample.timestampUtc}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    await localStore.appendBatterySample({
+      logicalId: sample.logicalId,
+      displayName: sample.displayName,
+      batteryPercent: sample.batteryPercent,
+      isCharging: sample.isCharging,
+      dockBatteryPercent: sample.dockBatteryPercent,
+      mode: sample.mode,
+      timestampUtc: sample.timestampUtc,
+    });
+  }
+}
+
 export const useWebStore = create<WebAppState>((set, get) => {
   const computePauseForBattery = (
     policy: StreamingPolicyMode,
@@ -5301,17 +5322,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
         for (const backup of verified.profileBackups) {
           await localStore.importVerifiedProfileBackup(backup);
         }
-        for (const sample of verified.batteryHistory) {
-          await localStore.appendBatterySample({
-            logicalId: sample.logicalId,
-            displayName: sample.displayName,
-            batteryPercent: sample.batteryPercent,
-            isCharging: sample.isCharging,
-            dockBatteryPercent: sample.dockBatteryPercent,
-            mode: sample.mode,
-            timestampUtc: sample.timestampUtc,
-          });
-        }
+        await appendRestoredBatterySamples(verified.batteryHistory);
         const [loadedLoadouts, loadedBattery] = await Promise.all([
           localStore.listQuickSetLoadouts(),
           localStore.listBatterySamples(undefined, 180),
@@ -5445,17 +5456,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
         for (const backup of verified.profileBackups) {
           await localStore.importVerifiedProfileBackup(backup);
         }
-        for (const sample of verified.batteryHistory) {
-          await localStore.appendBatterySample({
-            logicalId: sample.logicalId,
-            displayName: sample.displayName,
-            batteryPercent: sample.batteryPercent,
-            isCharging: sample.isCharging,
-            dockBatteryPercent: sample.dockBatteryPercent,
-            mode: sample.mode,
-            timestampUtc: sample.timestampUtc,
-          });
-        }
+        await appendRestoredBatterySamples(verified.batteryHistory);
         const [loadedLoadouts, loadedBattery] = await Promise.all([
           localStore.listQuickSetLoadouts(),
           localStore.listBatterySamples(undefined, 180),
