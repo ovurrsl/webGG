@@ -2,7 +2,7 @@ export const LOW_BATTERY_THRESHOLD_PERCENT = 15;
 
 export function isLowBatteryWarning(percent: number | null, isCharging: boolean): boolean {
   if (percent === null || isCharging) return false;
-  return percent > 0 && percent < LOW_BATTERY_THRESHOLD_PERCENT;
+  return percent >= 0 && percent < LOW_BATTERY_THRESHOLD_PERCENT;
 }
 
 export interface TimelineUndoEntry<T> {
