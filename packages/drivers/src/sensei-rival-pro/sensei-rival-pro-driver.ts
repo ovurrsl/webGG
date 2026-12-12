@@ -216,7 +216,7 @@ export class SenseiRivalProDriver implements SenseiRivalProDriverCapabilities {
     return {
       connectionState: sleeping ? "connected_sleeping" : "connected",
       percent: sleeping ? null : parsed.mousePercent,
-      isCharging: this.isWired() || parsed.isCharging,
+      isCharging: parsed.isCharging,
       rawStatus: parsed.rawMouse,
       dockBatteryBars,
       chargerBatteryPercent: chargerPercent,

@@ -85,7 +85,7 @@ export class ApexProGen3Driver implements KeyboardDriverCapabilities {
         return {
           connectionState: "connected",
           percent: null,
-          isCharging: !wireless,
+          isCharging: false,
           rawStatus: 0x00,
           dockBatteryBars: null,
         };
@@ -107,7 +107,7 @@ export class ApexProGen3Driver implements KeyboardDriverCapabilities {
       return {
         connectionState: "connected",
         percent: parsed.percent,
-        isCharging: Boolean(parsed.isCharging) || (!wireless && parsed.percent < 100),
+        isCharging: Boolean(parsed.isCharging),
         rawStatus: parsed.rawStatus,
         dockBatteryBars: null,
       };

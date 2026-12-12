@@ -168,7 +168,7 @@ export class Aerox3Gen2Driver implements MouseDriverCapabilities {
     return {
       connectionState: "connected",
       percent: parsed.percent,
-      isCharging: Boolean(parsed.isCharging) || (!wireless && parsed.percent < 100),
+      isCharging: Boolean(parsed.isCharging),
       rawStatus: parsed.rawStatus,
       dockBatteryBars: null,
     };

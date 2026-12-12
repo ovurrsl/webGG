@@ -178,7 +178,7 @@ describe("Clean-Room @webgg/drivers contracts", () => {
       { kind: "battery", rawStatus: 0x01, percent: 88, isCharging: true },
     ]);
 
-    // Wired 0x1892 readBattery marks isCharging=true when percent < 100
+    // Wired 0x1892 readBattery keeps the hardware charging bit from status 0x00
     const wiredMock = createHardwareFixtureTransport("aerox-3-gen2-wired");
     await wiredMock.open();
     wiredMock.setAutoResponder((report, emit) => {
@@ -198,7 +198,7 @@ describe("Clean-Room @webgg/drivers contracts", () => {
       sleepQueue: new SleepCommandQueue(isSleepNackError),
     });
     const wiredBat = await wiredDriver.readBattery();
-    expect(wiredBat).toMatchObject({ percent: 70, isCharging: true });
+    expect(wiredBat).toMatchObject({ percent: 70, isCharging: false });
     expect(await wiredDriver.readHighEfficiencyMode()).toBe(true);
 
     wiredDemuxer.dispose();
@@ -495,7 +495,7 @@ describe("Clean-Room @webgg/drivers contracts", () => {
     expect(await wiredDriver.readConnectionAndBattery()).toMatchObject({
       connectionState: "connected",
       percent: null,
-      isCharging: true,
+      isCharging: false,
       rawStatus: 0x00,
     });
 
@@ -503,7 +503,7 @@ describe("Clean-Room @webgg/drivers contracts", () => {
     expect(await wiredDriver.readConnectionAndBattery()).toMatchObject({
       connectionState: "connected",
       percent: 20,
-      isCharging: true,
+      isCharging: false,
     });
 
     wiredBat = new Uint8Array([0x92, 0x15]);
