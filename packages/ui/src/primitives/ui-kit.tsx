@@ -1,3 +1,4 @@
+import { Button as HeroButton, Chip as HeroChip, Switch as HeroSwitch } from "@heroui/react";
 import { type ClassValue, clsx } from "clsx";
 import {
   AlertCircle,
@@ -8,7 +9,13 @@ import {
   Info,
   X,
 } from "lucide-react";
-import { createContext, type HTMLAttributes, type ReactNode, useContext } from "react";
+import {
+  type ComponentProps,
+  createContext,
+  type HTMLAttributes,
+  type ReactNode,
+  useContext,
+} from "react";
 import {
   Button as AriaButton,
   type ButtonProps as AriaButtonProps,
@@ -54,8 +61,6 @@ import {
   type SliderThumbProps as AriaSliderThumbProps,
   SliderTrack as AriaSliderTrack,
   type SliderTrackProps as AriaSliderTrackProps,
-  Switch as AriaSwitch,
-  type SwitchProps as AriaSwitchProps,
   Tab as AriaTab,
   TabList as AriaTabList,
   type TabListProps as AriaTabListProps,
@@ -98,8 +103,12 @@ export function Button({
   ...rest
 }: UIButtonProps) {
   return (
-    <AriaButton
+    <HeroButton
       {...rest}
+      variant={variant}
+      size={size}
+      isIconOnly={isIconOnly}
+      fullWidth={fullWidth}
       className={(renderProps) =>
         cn(
           "button",
@@ -179,18 +188,30 @@ function ChipRoot({
   variant = "soft",
   size = "md",
   className,
+  children,
   ...rest
 }: ChipProps) {
+  // HeroUI Chip has no "outline" variant; "secondary" is its bordered equivalent.
+  const heroVariant = variant === "outline" ? "secondary" : variant;
   return (
-    <span
+    <HeroChip
       {...rest}
+      color={color}
+      variant={heroVariant}
+      size={size}
       className={cn("chip", `chip--${variant}`, `chip--${color}`, `chip--${size}`, className)}
-    />
+    >
+      {children}
+    </HeroChip>
   );
 }
 
-function ChipLabel({ className, ...rest }: HTMLAttributes<HTMLSpanElement>) {
-  return <span {...rest} className={cn("chip__label", className)} />;
+function ChipLabel({ className, children, ...rest }: HTMLAttributes<HTMLSpanElement>) {
+  return (
+    <HeroChip.Label {...rest} className={cn("chip__label", className)}>
+      {children}
+    </HeroChip.Label>
+  );
 }
 
 export const Chip = Object.assign(ChipRoot, {
@@ -332,9 +353,12 @@ export function TextArea({
 /* Switch                                                                     */
 /* -------------------------------------------------------------------------- */
 
-function SwitchRoot({ className, ...rest }: AriaSwitchProps) {
+function SwitchRoot({ className, ...rest }: ComponentProps<typeof HeroSwitch>) {
+  // HeroUI splits RAC Switch into a field root plus a SwitchButton inside
+  // Switch.Content. Aria naming props stay on the root: SwitchField forwards
+  // them to the underlying switch input, while SwitchButton ignores them.
   return (
-    <AriaSwitch
+    <HeroSwitch
       {...rest}
       className={(renderProps) =>
         cn("switch", typeof className === "function" ? className(renderProps) : className)
@@ -343,20 +367,30 @@ function SwitchRoot({ className, ...rest }: AriaSwitchProps) {
   );
 }
 
-function SwitchControl({ className, children, ...rest }: HTMLAttributes<HTMLSpanElement>) {
+function SwitchControl({
+  className,
+  children,
+  ...rest
+}: Omit<ComponentProps<typeof HeroSwitch.Control>, "className"> & { className?: string }) {
   return (
-    <span {...rest} aria-hidden="true" className={cn("switch__control", className)}>
+    <HeroSwitch.Control {...rest} className={cn("switch__control", className)}>
       {children}
-    </span>
+    </HeroSwitch.Control>
   );
 }
 
-function SwitchThumb({ className, ...rest }: HTMLAttributes<HTMLSpanElement>) {
-  return <span {...rest} aria-hidden="true" className={cn("switch__thumb", className)} />;
+function SwitchThumb({
+  className,
+  ...rest
+}: Omit<ComponentProps<typeof HeroSwitch.Thumb>, "className"> & { className?: string }) {
+  return <HeroSwitch.Thumb {...rest} className={cn("switch__thumb", className)} />;
 }
 
-function SwitchContent({ className, ...rest }: HTMLAttributes<HTMLSpanElement>) {
-  return <span {...rest} className={cn("switch__content", className)} />;
+function SwitchContent({
+  className,
+  ...rest
+}: Omit<ComponentProps<typeof HeroSwitch.Content>, "className"> & { className?: string }) {
+  return <HeroSwitch.Content {...rest} className={cn("switch__content", className)} />;
 }
 
 export const Switch = Object.assign(SwitchRoot, {

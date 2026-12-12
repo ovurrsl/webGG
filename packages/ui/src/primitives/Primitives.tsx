@@ -1525,14 +1525,12 @@ export function HeroSwitch({
       {...(ariaLabel ? { "aria-label": ariaLabel } : {})}
       className={`inline-flex flex-row items-center gap-2.5 ${tone === "accent" ? "switch--accent" : ""}`.trim()}
     >
-      <Switch.Control>
-        <Switch.Thumb />
-      </Switch.Control>
-      {label ? (
-        <Switch.Content>
-          <Label className="text-xs font-medium text-foreground">{label}</Label>
-        </Switch.Content>
-      ) : null}
+      <Switch.Content>
+        <Switch.Control>
+          <Switch.Thumb />
+        </Switch.Control>
+        {label ? <Label className="text-xs font-medium text-foreground">{label}</Label> : null}
+      </Switch.Content>
     </Switch>
   );
 }
