@@ -338,8 +338,10 @@ export function parseSenseiRivalDpiReply(data: Uint8Array): SenseiRivalDpiState 
   for (let i = 0; i < numLevels; i++) {
     const base = 4 + i * 6;
     if (base + 5 >= data.byteLength) break;
-    const x = clampInt(view.getUint16(base, true) || 800, 1, SENSEI_RIVAL_OVERDRIVE_MAX_DPI);
-    const y = clampInt(view.getUint16(base + 2, true) || x, 1, SENSEI_RIVAL_OVERDRIVE_MAX_DPI);
+    const rawX = view.getUint16(base, true);
+    const rawY = view.getUint16(base + 2, true);
+    const x = clampInt(rawX === 0 ? 1 : rawX, 1, SENSEI_RIVAL_OVERDRIVE_MAX_DPI);
+    const y = clampInt(rawY === 0 ? x : rawY, 1, SENSEI_RIVAL_OVERDRIVE_MAX_DPI);
     const lodTenthsMm = decodeLodRawToTenthsMm(data[base + 4] ?? 3);
     const ladTenthsMm = decodeLodRawToTenthsMm(data[base + 5] ?? 3);
     stages.push({ x, y, lodTenthsMm, ladTenthsMm });
