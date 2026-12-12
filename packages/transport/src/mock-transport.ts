@@ -1,12 +1,16 @@
-import { padPayload } from "./descriptor.js";
+import { findReportLayout, padPayload } from "./descriptor.js";
 import {
   type DescriptorSummary,
+  DUALSENSE_EDGE_PRODUCT_ID,
+  DUALSENSE_PRODUCT_ID,
+  HID_USAGE_GAMEPAD,
   HID_USAGE_PAGE,
   HID_USAGE_VENDOR_DEFAULT,
   type HidChannelKind,
   type InputReportListener,
   type ITransport,
   type ReportLayout,
+  SONY_VENDOR_ID,
   STEELSERIES_VENDOR_ID,
   TransportError,
 } from "./types.js";
@@ -22,6 +26,9 @@ export interface MockTransportConfig {
   readonly input: ReportLayout | null;
   readonly output: ReportLayout | null;
   readonly feature: ReportLayout | null;
+  readonly inputReports?: readonly ReportLayout[];
+  readonly outputReports?: readonly ReportLayout[];
+  readonly featureReports?: readonly ReportLayout[];
 }
 
 export interface RecordedReport {
@@ -42,6 +49,8 @@ export class MockTransport implements ITransport {
   private opened = false;
   private readonly listeners = new Set<InputReportListener>();
   private readonly featureQueue: Uint8Array[] = [];
+  private readonly featureQueuesById = new Map<number, Uint8Array[]>();
+  private featureResponder: ((reportId: number) => Uint8Array | undefined) | null = null;
   private autoResponder: MockAutoResponder | null = null;
 
   readonly sentOutputs: RecordedReport[] = [];
@@ -77,6 +86,9 @@ export class MockTransport implements ITransport {
       input: this.config.input,
       output: this.config.output,
       feature: this.config.feature,
+      ...(this.config.inputReports ? { inputReports: this.config.inputReports } : {}),
+      ...(this.config.outputReports ? { outputReports: this.config.outputReports } : {}),
+      ...(this.config.featureReports ? { featureReports: this.config.featureReports } : {}),
       allCollections: [
         {
           index: 0,
@@ -85,6 +97,9 @@ export class MockTransport implements ITransport {
           input: this.config.input,
           output: this.config.output,
           feature: this.config.feature,
+          ...(this.config.inputReports ? { inputReports: this.config.inputReports } : {}),
+          ...(this.config.outputReports ? { outputReports: this.config.outputReports } : {}),
+          ...(this.config.featureReports ? { featureReports: this.config.featureReports } : {}),
         },
       ],
     };
@@ -94,40 +109,53 @@ export class MockTransport implements ITransport {
     this.autoResponder = responder;
   }
 
-  enqueueFeatureResponse(data: Uint8Array): void {
-    if (!this.config.feature) {
-      throw new TransportError("READ_ONLY_CHANNEL", "Fixture has no feature report.");
-    }
-    this.featureQueue.push(padPayload(data, this.config.feature.byteLength));
+  setFeatureResponder(responder: ((reportId: number) => Uint8Array | undefined) | null): void {
+    this.featureResponder = responder;
   }
 
-  emitInputReport(reportId: number, data: Uint8Array): void {
-    if (this.config.input === null || reportId !== this.config.input.reportId) {
+  enqueueFeatureResponse(data: Uint8Array, reportId?: number): void {
+    const target = findReportLayout(this.config.featureReports, this.config.feature, reportId);
+    if (!target) {
+      throw new TransportError("READ_ONLY_CHANNEL", "Fixture has no feature report.");
+    }
+    if (reportId !== undefined) {
+      const queue = this.featureQueuesById.get(reportId) ?? [];
+      queue.push(data.slice());
+      this.featureQueuesById.set(reportId, queue);
       return;
     }
-    const length = this.config.input.byteLength;
+    this.featureQueue.push(padPayload(data, target.byteLength));
+  }
+
+  emitInputReport(reportId: number, data: Uint8Array, timestampMs = Date.now()): void {
+    const target = findReportLayout(this.config.inputReports, this.config.input, reportId);
+    if (!target || reportId !== target.reportId) {
+      return;
+    }
+    const length = target.byteLength;
     const padded = data.byteLength <= length ? padPayload(data, length) : data.slice();
     const frame = {
       reportId,
       data: padded,
-      timestampMs: Date.now(),
+      timestampMs,
     };
     for (const listener of [...this.listeners]) {
       listener(frame);
     }
   }
 
-  async sendOutput(payload: Uint8Array): Promise<void> {
+  async sendOutput(payload: Uint8Array, reportId?: number): Promise<void> {
     if (!this.opened) {
       throw new TransportError("NOT_OPEN", `MockTransport ${this.id} is not open.`);
     }
-    if (!this.config.output) {
+    const target = findReportLayout(this.config.outputReports, this.config.output, reportId);
+    if (!target) {
       throw new TransportError("READ_ONLY_CHANNEL", "Output report unavailable.");
     }
-    const padded = padPayload(payload, this.config.output.byteLength);
+    const padded = padPayload(payload, target.byteLength);
     const entry: RecordedReport = {
       kind: "output",
-      reportId: this.config.output.reportId,
+      reportId: target.reportId,
       payload: padded,
       timestampMs: Date.now(),
     };
@@ -135,17 +163,18 @@ export class MockTransport implements ITransport {
     this.autoResponder?.(entry, (id, data) => this.emitInputReport(id, data));
   }
 
-  async sendFeature(payload: Uint8Array): Promise<void> {
+  async sendFeature(payload: Uint8Array, reportId?: number): Promise<void> {
     if (!this.opened) {
       throw new TransportError("NOT_OPEN", `MockTransport ${this.id} is not open.`);
     }
-    if (!this.config.feature) {
+    const target = findReportLayout(this.config.featureReports, this.config.feature, reportId);
+    if (!target) {
       throw new TransportError("READ_ONLY_CHANNEL", "Feature report unavailable.");
     }
-    const padded = padPayload(payload, this.config.feature.byteLength);
+    const padded = padPayload(payload, target.byteLength);
     const entry: RecordedReport = {
       kind: "feature",
-      reportId: this.config.feature.reportId,
+      reportId: target.reportId,
       payload: padded,
       timestampMs: Date.now(),
     };
@@ -157,20 +186,33 @@ export class MockTransport implements ITransport {
     if (!this.opened) {
       throw new TransportError("NOT_OPEN", `MockTransport ${this.id} is not open.`);
     }
-    if (!this.config.feature) {
+    const target = findReportLayout(this.config.featureReports, this.config.feature, reportId);
+    if (!target) {
+      const expectedId = this.config.feature?.reportId ?? 0;
+      if (reportId !== undefined && this.config.feature) {
+        throw new TransportError(
+          "IO_FAILED",
+          `Requested feature reportId 0x${reportId.toString(16)} does not match fixture feature reportId 0x${expectedId.toString(16)}.`,
+        );
+      }
       throw new TransportError("READ_ONLY_CHANNEL", "Feature report unavailable.");
     }
-    if (reportId !== undefined && reportId !== this.config.feature.reportId) {
-      throw new TransportError(
-        "IO_FAILED",
-        `Requested feature reportId 0x${reportId.toString(16)} does not match fixture feature reportId 0x${this.config.feature.reportId.toString(16)}.`,
-      );
+    if (reportId !== undefined) {
+      const keyed = this.featureQueuesById.get(reportId);
+      if (keyed && keyed.length > 0) {
+        const nextKeyed = keyed.shift();
+        if (nextKeyed) return nextKeyed.slice();
+      }
     }
     const next = this.featureQueue.shift();
-    if (!next) {
-      throw new TransportError("NO_RESPONSE", "No mock feature response queued.");
+    if (next) {
+      return next.slice();
     }
-    return next.slice();
+    const generated = this.featureResponder?.(target.reportId);
+    if (generated) {
+      return generated.slice();
+    }
+    throw new TransportError("NO_RESPONSE", "No mock feature response queued.");
   }
 
   onInputReport(listener: InputReportListener): () => void {
@@ -192,7 +234,23 @@ export type HardwareFixtureName =
   | "nova-pro-sync"
   | "arena-9-base"
   | "arena-9-sync"
-  | "qck-prism-xl";
+  | "qck-prism-xl"
+  | "dualsense-usb"
+  | "dualsense-bt"
+  | "dualsense-edge-usb";
+
+const DUALSENSE_SHARED_FEATURE_REPORTS: readonly ReportLayout[] = [
+  { reportId: 0x05, byteLength: 40 },
+  { reportId: 0x08, byteLength: 46 },
+  { reportId: 0x09, byteLength: 19 },
+  { reportId: 0x0b, byteLength: 41 },
+  { reportId: 0x20, byteLength: 63 },
+  { reportId: 0x22, byteLength: 63 },
+  { reportId: 0x80, byteLength: 63 },
+  { reportId: 0x81, byteLength: 63 },
+  { reportId: 0x82, byteLength: 9 },
+  { reportId: 0x83, byteLength: 63 },
+];
 
 const FIXTURES: Record<HardwareFixtureName, MockTransportConfig> = {
   "aerox-3-gen2-dongle": {
@@ -316,8 +374,170 @@ const FIXTURES: Record<HardwareFixtureName, MockTransportConfig> = {
     output: { reportId: 0x00, byteLength: 64 },
     feature: { reportId: 0x00, byteLength: 524 },
   },
+  "dualsense-usb": {
+    vendorId: SONY_VENDOR_ID,
+    productId: DUALSENSE_PRODUCT_ID,
+    productName: "DualSense Wireless Controller",
+    channel: "gamepad",
+    usagePage: HID_USAGE_PAGE.GENERIC_DESKTOP,
+    usage: HID_USAGE_GAMEPAD,
+    input: { reportId: 0x01, byteLength: 63 },
+    output: { reportId: 0x02, byteLength: 47 },
+    feature: { reportId: 0x05, byteLength: 40 },
+    inputReports: [{ reportId: 0x01, byteLength: 63 }],
+    outputReports: [{ reportId: 0x02, byteLength: 47 }],
+    featureReports: DUALSENSE_SHARED_FEATURE_REPORTS,
+  },
+  "dualsense-edge-usb": {
+    vendorId: SONY_VENDOR_ID,
+    productId: DUALSENSE_EDGE_PRODUCT_ID,
+    productName: "DualSense Edge Wireless Controller",
+    channel: "gamepad",
+    usagePage: HID_USAGE_PAGE.GENERIC_DESKTOP,
+    usage: HID_USAGE_GAMEPAD,
+    input: { reportId: 0x01, byteLength: 63 },
+    output: { reportId: 0x02, byteLength: 47 },
+    feature: { reportId: 0x05, byteLength: 40 },
+    inputReports: [{ reportId: 0x01, byteLength: 63 }],
+    outputReports: [{ reportId: 0x02, byteLength: 47 }],
+    featureReports: DUALSENSE_SHARED_FEATURE_REPORTS,
+  },
+  "dualsense-bt": {
+    vendorId: SONY_VENDOR_ID,
+    productId: DUALSENSE_PRODUCT_ID,
+    productName: "DualSense Wireless Controller",
+    channel: "gamepad",
+    usagePage: HID_USAGE_PAGE.GENERIC_DESKTOP,
+    usage: HID_USAGE_GAMEPAD,
+    input: { reportId: 0x31, byteLength: 77 },
+    output: { reportId: 0x31, byteLength: 77 },
+    feature: { reportId: 0x05, byteLength: 40 },
+    inputReports: [
+      { reportId: 0x01, byteLength: 9 },
+      { reportId: 0x31, byteLength: 77 },
+    ],
+    outputReports: [
+      { reportId: 0x31, byteLength: 77 },
+      { reportId: 0x32, byteLength: 141 },
+      { reportId: 0x39, byteLength: 546 },
+    ],
+    featureReports: DUALSENSE_SHARED_FEATURE_REPORTS,
+  },
 };
 
+export const DUALSENSE_CAPTURED_FEATURE_0X20 = new Uint8Array([
+  0x20, 0x4a, 0x75, 0x6c, 0x20, 0x20, 0x34, 0x20, 0x32, 0x30, 0x32, 0x35, 0x31, 0x30, 0x3a, 0x31,
+  0x30, 0x3a, 0x33, 0x32, 0x02, 0x00, 0x04, 0x00, 0x21, 0x06, 0x00, 0x00, 0x2a, 0x00, 0x10, 0x01,
+  0x00, 0xb8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x30, 0x06, 0x00, 0x00,
+  0x3c, 0x00, 0x01, 0x00, 0x0a, 0x00, 0x02, 0x00, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+]);
+
+export const DUALSENSE_CAPTURED_FEATURE_0X05 = new Uint8Array([
+  0x05, 0xfe, 0xff, 0x00, 0x00, 0x02, 0x00, 0x31, 0x22, 0xcb, 0xdd, 0xb5, 0x22, 0x43, 0xdd, 0x01,
+  0x23, 0xfa, 0xdc, 0x1c, 0x02, 0x1c, 0x02, 0xe1, 0x1f, 0xf3, 0xdf, 0xca, 0x1f, 0xaf, 0xdf, 0x34,
+  0x20, 0x37, 0xe0, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00,
+]);
+
+export const DUALSENSE_CAPTURED_FEATURE_0X09 = new Uint8Array([
+  0x09, 0x4d, 0x50, 0xf6, 0x49, 0x18, 0x10, 0x08, 0x25, 0x00, 0xa4, 0x97, 0x22, 0x4c, 0x8f, 0xe0,
+  0x00, 0x00, 0x00, 0x00,
+]);
+
+export const DUALSENSE_CAPTURED_FEATURE_0X0B = new Uint8Array([
+  0x0b, 0x4d, 0x50, 0xf6, 0x49, 0x18, 0x10, 0x08, 0x25, 0x00, 0x01, 0xf2, 0x38, 0x2e, 0x93, 0xd7,
+  0xf0, 0x00, 0xa4, 0x97, 0x22, 0x4c, 0x8f, 0xe0, 0x02, 0x31, 0x27, 0xf3, 0xdd, 0x50, 0x4c, 0x03,
+  0x23, 0x97, 0xe8, 0xcd, 0xb5, 0x14, 0x00, 0x00, 0x00, 0x00,
+]);
+
+export const DUALSENSE_CAPTURED_FEATURE_0X22 = new Uint8Array([
+  0x22, 0x02, 0x00, 0x21, 0x06, 0x00, 0x00, 0x2a, 0x00, 0x10, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00,
+  0x00, 0x4d, 0x50, 0xf6, 0x49, 0x18, 0x10, 0x0a, 0x00, 0x02, 0x00, 0x06, 0x00, 0x00, 0x00, 0x19,
+  0x00, 0x00, 0x00, 0x21, 0x28, 0x01, 0x00, 0x04, 0x00, 0x02, 0x02, 0x00, 0x00, 0x7a, 0x5f, 0x32,
+  0x08, 0x1c, 0x1b, 0x0b, 0x00, 0x3c, 0x00, 0x01, 0x00, 0x02, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00,
+]);
+
+export const DUALSENSE_CAPTURED_INPUT_0X01_PAYLOAD = new Uint8Array([
+  0x82, 0x80, 0x81, 0x7c, 0x00, 0x00, 0xa2, 0x08, 0x00, 0x00, 0x00, 0xba, 0xc9, 0x5c, 0x02, 0xff,
+  0xff, 0x01, 0x00, 0xfd, 0xff, 0xcb, 0xfd, 0x0e, 0x1f, 0x49, 0x05, 0x25, 0x04, 0x6b, 0xfd, 0x09,
+  0x85, 0x46, 0x72, 0x18, 0x80, 0x00, 0x00, 0x00, 0x16, 0x09, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00,
+  0x16, 0x17, 0x6b, 0xfd, 0x11, 0x08, 0x00, 0x14, 0x13, 0xf6, 0x26, 0x75, 0xd9, 0xb1, 0xa4,
+]);
+
+function installDualSenseResponders(transport: MockTransport): MockTransport {
+  let nvsUnlocked = false;
+  let lastTestCmd: { deviceId: number; actionId: number } = { deviceId: 3, actionId: 3 };
+  let lastCalibReply = new Uint8Array([0x83, 0x01, 0x01, 0x02]);
+
+  transport.setFeatureResponder((reportId) => {
+    if (reportId === 0x20) return DUALSENSE_CAPTURED_FEATURE_0X20;
+    if (reportId === 0x22) return DUALSENSE_CAPTURED_FEATURE_0X22;
+    if (reportId === 0x05) return DUALSENSE_CAPTURED_FEATURE_0X05;
+    if (reportId === 0x09) return DUALSENSE_CAPTURED_FEATURE_0X09;
+    if (reportId === 0x0b) return DUALSENSE_CAPTURED_FEATURE_0X0B;
+    if (reportId === 0x81) {
+      const resp = new Uint8Array(64);
+      resp[0] = 0x81;
+      resp[1] = lastTestCmd.deviceId;
+      resp[2] = lastTestCmd.actionId;
+      resp[3] = 0x02;
+      if (lastTestCmd.deviceId === 3 && lastTestCmd.actionId === 3) {
+        resp[4] = nvsUnlocked ? 0x00 : 0x01;
+      } else if (lastTestCmd.deviceId === 1 && lastTestCmd.actionId === 19) {
+        const serial = new TextEncoder().encode("E442080CM10342049");
+        resp.set(serial, 4);
+      } else if (lastTestCmd.deviceId === 4 && lastTestCmd.actionId === 3) {
+        resp[4] = 0xfb;
+        resp[5] = 0x0c; // 3323 mV (live hardware capture)
+      }
+      return resp;
+    }
+    if (reportId === 0x83) {
+      const resp = new Uint8Array(64);
+      resp.set(lastCalibReply, 0);
+      return resp;
+    }
+    return undefined;
+  });
+
+  transport.setAutoResponder((entry) => {
+    if (entry.kind === "feature" && entry.reportId === 0x80) {
+      const devId = entry.payload[0] ?? 0;
+      const actId = entry.payload[1] ?? 0;
+      lastTestCmd = { deviceId: devId, actionId: actId };
+      if (devId === 3 && actId === 2) {
+        nvsUnlocked = true;
+      } else if (devId === 3 && actId === 1) {
+        nvsUnlocked = false;
+      }
+    } else if (entry.kind === "feature" && entry.reportId === 0x82) {
+      const action = entry.payload[0] ?? 1;
+      const calibType = entry.payload[2] ?? 1;
+      const status = action === 2 ? 2 : 1;
+      lastCalibReply = new Uint8Array([0x83, 0x01, calibType, status]);
+    }
+  });
+
+  return transport;
+}
+
+export function createDualSenseUsbMock(id?: string): MockTransport {
+  const cfg = FIXTURES["dualsense-usb"];
+  return installDualSenseResponders(new MockTransport(id ? { ...cfg, id } : cfg));
+}
+
+export function createDualSenseEdgeUsbMock(id?: string): MockTransport {
+  const cfg = FIXTURES["dualsense-edge-usb"];
+  return installDualSenseResponders(new MockTransport(id ? { ...cfg, id } : cfg));
+}
+
+export function createDualSenseBluetoothMock(id?: string): MockTransport {
+  const cfg = FIXTURES["dualsense-bt"];
+  return installDualSenseResponders(new MockTransport(id ? { ...cfg, id } : cfg));
+}
+
 export function createHardwareFixtureTransport(name: HardwareFixtureName): MockTransport {
+  if (name === "dualsense-usb") return createDualSenseUsbMock();
+  if (name === "dualsense-edge-usb") return createDualSenseEdgeUsbMock();
+  if (name === "dualsense-bt") return createDualSenseBluetoothMock();
   return new MockTransport(FIXTURES[name]);
 }

@@ -5,7 +5,9 @@
  * - COOP uses `same-origin-allow-popups` so future optional OAuth popups remain unblocked.
  */
 export function buildSecurityHeaders({ isDev = false } = {}) {
-  const scriptSrc = isDev ? "'self' 'unsafe-inline'" : "'self'";
+  const scriptSrc = isDev
+    ? "'self' 'unsafe-inline' 'wasm-unsafe-eval'"
+    : "'self' 'wasm-unsafe-eval'";
   const styleSrc = "'self' 'unsafe-inline'";
   const connectSrc = isDev ? "'self' ws: wss:" : "'self'";
 
@@ -14,6 +16,7 @@ export function buildSecurityHeaders({ isDev = false } = {}) {
     `script-src ${scriptSrc}`,
     `style-src ${styleSrc}`,
     "img-src 'self' data: blob:",
+    "media-src 'self' blob: data:",
     "font-src 'self'",
     `connect-src ${connectSrc}`,
     "worker-src 'self' blob:",
@@ -31,7 +34,8 @@ export function buildSecurityHeaders({ isDev = false } = {}) {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
-    "Permissions-Policy": "hid=(self), usb=(), camera=(), microphone=(), geolocation=()",
+    "Permissions-Policy":
+      "hid=(self), usb=(), camera=(), microphone=(self), geolocation=(), speaker-selection=(self), display-capture=(self)",
     "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
   };
 }

@@ -1,7 +1,10 @@
 import { type Locale, translate } from "@webgg/core";
 import type { NovaProLineOutStreamMix, NovaProStatus } from "@webgg/drivers";
 import {
+  NOVA_OLED_BYTE_SIZE,
+  NOVA_OLED_FEATURE_PAYLOAD_BYTES,
   NOVA_OLED_HEIGHT,
+  NOVA_OLED_STRIP_BYTES,
   NOVA_OLED_WIDTH,
   Oled128x64Buffer,
   renderBatteryOledWidget128x64,
@@ -9,24 +12,75 @@ import {
   renderTelemetryOledWidget128x64,
   rgbaToOled128x64,
 } from "@webgg/effects";
-import { AudioWaveform, Headphones, Mic, Monitor, Radio } from "lucide-react";
+import { ArrowRight, Headphones, Lightbulb, Mic, Monitor, Settings, Volume2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
+  BottomActionCapsule,
   DeviceProductImage,
-  GlassBandHeader,
   HeroSlider,
+  HeroSwitch,
+  SecondaryContextCapsule,
+  SpatialHardwareStage,
   SpatialLeaderOverlay,
-  StatusPill,
-  StudioTabBar,
-  type StudioTabItem,
 } from "../primitives/Primitives.js";
-import { Button, Card, Chip, Label, Slider, Surface } from "../primitives/ui-kit.js";
+import { Button, Label, ListBox, Select, Slider } from "../primitives/ui-kit.js";
+import { OledAdvancedStudioControls } from "./OledAdvancedStudioControls.js";
 import { OledImageDitherUploader } from "./OledImageDitherUploader.js";
 
 const EQ_LABELS = ["31", "62", "125", "250", "500", "1K", "2K", "4K", "8K", "16K"] as const;
-const NOVA_AUTO_OFF_OPTIONS = [0, 1, 5, 10, 15, 30, 60] as const;
 
-export type NovaStudioTabId = "audio" | "micPower" | "oled";
+const NOVA_EQ_PRESETS = [
+  { idx: 0, labelTr: "Düz", labelEn: "Flat" },
+  { idx: 1, labelTr: "Bas Artırma", labelEn: "Bass Boost" },
+  { idx: 2, labelTr: "Odak", labelEn: "Focus" },
+  { idx: 4, labelTr: "Özel", labelEn: "Custom" },
+] as const;
+
+const NOVA_AUTO_OFF_OPTIONS = [
+  { minutes: 0, labelTr: "Kapalı", labelEn: "Never" },
+  { minutes: 1, labelTr: "1 Dakika", labelEn: "1 Minute" },
+  { minutes: 5, labelTr: "5 Dakika", labelEn: "5 Minutes" },
+  { minutes: 10, labelTr: "10 Dakika", labelEn: "10 Minutes" },
+  { minutes: 15, labelTr: "15 Dakika", labelEn: "15 Minutes" },
+  { minutes: 30, labelTr: "30 Dakika", labelEn: "30 Minutes" },
+  { minutes: 60, labelTr: "60 Dakika", labelEn: "60 Minutes" },
+] as const;
+
+const NOVA_DIM_OPTIONS = [
+  { level: 0, labelTr: "Kapalı", labelEn: "Off" },
+  { level: 1, labelTr: "30 Saniye", labelEn: "30 Seconds" },
+  { level: 2, labelTr: "1 Dakika", labelEn: "1 Minute" },
+  { level: 5, labelTr: "5 Dakika", labelEn: "5 Minutes" },
+  { level: 10, labelTr: "10 Dakika", labelEn: "10 Minutes" },
+] as const;
+
+function nearestNovaAutoOff(minutes: number): number {
+  let best: number = NOVA_AUTO_OFF_OPTIONS[0].minutes;
+  let bestDist = Math.abs(minutes - best);
+  for (const opt of NOVA_AUTO_OFF_OPTIONS) {
+    const d = Math.abs(minutes - opt.minutes);
+    if (d < bestDist) {
+      bestDist = d;
+      best = opt.minutes;
+    }
+  }
+  return best;
+}
+
+function nearestNovaDimLevel(level: number): number {
+  let best: number = NOVA_DIM_OPTIONS[0].level;
+  let bestDist = Math.abs(level - best);
+  for (const opt of NOVA_DIM_OPTIONS) {
+    const d = Math.abs(level - opt.level);
+    if (d < bestDist) {
+      bestDist = d;
+      best = opt.level;
+    }
+  }
+  return best;
+}
+
+export type NovaStudioTabId = "audio" | "settings";
 
 export interface NovaProControlPanelProps {
   readonly locale: Locale;
@@ -35,6 +89,9 @@ export interface NovaProControlPanelProps {
   readonly oledBrightness?: number | undefined;
   readonly wirelessSpeedMode?: "speed" | "range" | undefined;
   readonly lineOutMode?: "speakers" | "stream" | undefined;
+  readonly hideBottomDock?: boolean | undefined;
+  readonly onOpenSonar?: (() => void) | undefined;
+  readonly onUndo?: (() => void) | undefined;
   readonly onSetAncMode: (mode: "off" | "anc" | "transparency", transparencyLevel?: number) => void;
   readonly onSetSidetone: (level: 0 | 1 | 2 | 3) => void;
   readonly onChangeEqBands: (bandsDb: readonly number[]) => void;
@@ -86,6 +143,135 @@ function oled128x64ToPixelFlags(buf: Oled128x64Buffer): Uint8Array {
   return out;
 }
 
+function unpack1024ToOled128x64(packed1024: Uint8Array): Oled128x64Buffer {
+  if (packed1024.byteLength !== NOVA_OLED_BYTE_SIZE) {
+    return new Oled128x64Buffer();
+  }
+  const left = new Uint8Array(NOVA_OLED_FEATURE_PAYLOAD_BYTES);
+  left.set([0x93, 0, 0, 64, 64], 0);
+  left.set(packed1024.subarray(0, NOVA_OLED_STRIP_BYTES), 5);
+  const right = new Uint8Array(NOVA_OLED_FEATURE_PAYLOAD_BYTES);
+  right.set([0x93, 64, 0, 64, 64], 0);
+  right.set(packed1024.subarray(NOVA_OLED_STRIP_BYTES, NOVA_OLED_BYTE_SIZE), 5);
+  return Oled128x64Buffer.unpackNovaProFeatureStrips([left, right]);
+}
+
+function NovaBaseStationOledStage({
+  status,
+  wirelessMode,
+  btEnabled,
+  homeScreen,
+}: {
+  readonly status: NovaProStatus;
+  readonly wirelessMode: "speed" | "range";
+  readonly btEnabled: boolean;
+  readonly homeScreen: "detailed" | "simple";
+}) {
+  const headsetPct =
+    status.headsetBatteryPercent ?? Math.round((status.headsetBatteryBars / 8) * 100);
+  const dockPct = Math.round((status.dockBatteryBars / 8) * 100);
+  const volByte = status.wheelVolumeByte ?? 40;
+  const volNorm = Math.max(0, Math.min(1, volByte / 56));
+  const arcLen = Math.round(volNorm * 138);
+
+  return (
+    <div className="relative flex items-center justify-center w-full py-6 select-none">
+      {/* Realistic Matte-Black Wireless Base Station DAC (macro bleed-under scale) */}
+      <div
+        className="relative w-[540px] lg:w-[620px] max-w-none shrink-0 scale-105 lg:scale-110 rounded-[32px] border border-white/15 bg-gradient-to-b from-[#1e2430] via-[#10141c] to-[#080a0f] p-6 shadow-[0_32px_70px_-14px_rgba(0,0,0,0.88),inset_0_1px_1px_rgba(255,255,255,0.2)]"
+        role="img"
+        aria-label="Arctis Nova Pro Wireless OLED Baz İstasyonu (DAC)"
+      >
+        <div className="flex items-center justify-between gap-4">
+          {/* Left 128x64 OLED Display Panel */}
+          <div className="flex-1 rounded-2xl border border-white/15 bg-[#04060a] p-3.5 shadow-[inset_0_2px_10px_rgba(0,0,0,0.9)] space-y-2.5 font-mono">
+            {/* Top Status Row */}
+            <div className="flex items-center justify-between text-[10px] text-white/85">
+              <span className="inline-flex items-center gap-1">
+                <Headphones className="h-3 w-3" aria-hidden="true" />
+                <span>%{headsetPct}</span>
+              </span>
+              <span className="rounded px-1.5 py-0.5 bg-white text-[#04060a] font-bold tracking-wider text-[9px]">
+                USB-1
+              </span>
+              <span className="text-[9px] text-white/75">
+                {btEnabled ? "BT" : "2.4G"} · {wirelessMode === "speed" ? "SPD" : "RNG"}
+              </span>
+            </div>
+
+            {/* Middle Sample Rate + Battery Bars & Volume Arc */}
+            <div className="flex items-center justify-between gap-3">
+              <div className="space-y-1.5 flex-1">
+                <div className="border border-white/40 border-dashed px-1.5 py-0.5 text-[10px] font-bold tracking-tight text-white">
+                  48kHz / 24bit
+                </div>
+                {homeScreen === "detailed" && (
+                  <div className="space-y-1 pt-0.5">
+                    <div className="flex items-center gap-1.5 text-[9px] text-white/85">
+                      <span className="w-3 font-bold border border-white/40 text-center">L</span>
+                      <div className="flex-1 h-2 border border-white/40 p-[1px]">
+                        <div className="h-full bg-white" style={{ width: `${headsetPct}%` }} />
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-[9px] text-white/85">
+                      <span className="w-3 font-bold border border-white/40 text-center">R</span>
+                      <div className="flex-1 h-2 border border-white/40 p-[1px]">
+                        <div className="h-full bg-white" style={{ width: `${dockPct}%` }} />
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* VOL Ring Gauge */}
+              <div className="relative h-16 w-16 shrink-0 flex items-center justify-center">
+                <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
+                  <circle
+                    cx="32"
+                    cy="32"
+                    r="24"
+                    fill="none"
+                    stroke="rgba(255,255,255,0.16)"
+                    strokeWidth="6"
+                  />
+                  <circle
+                    cx="32"
+                    cy="32"
+                    r="24"
+                    fill="none"
+                    stroke="#ffffff"
+                    strokeWidth="6"
+                    strokeDasharray={`${arcLen} 180`}
+                    transform="rotate(135 32 32)"
+                  />
+                </svg>
+                <span className="absolute text-[9px] font-bold tracking-wider text-white">VOL</span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-1 border-t border-white/10 text-[9px] text-white/60">
+              <span>steelseries</span>
+              <span>
+                {status.ancMode.toLocaleUpperCase("en-US")} · Yedek %{dockPct}
+              </span>
+            </div>
+          </div>
+
+          {/* Right Brushed-Metal Control Wheel + Capacitive Ring */}
+          <div className="flex flex-col items-center gap-3 shrink-0">
+            <div className="h-28 w-28 rounded-full border-2 border-white/15 bg-gradient-to-br from-[#2d3545] via-[#141820] to-[#0a0c10] p-2 shadow-[0_12px_28px_rgba(0,0,0,0.8),inset_0_2px_4px_rgba(255,255,255,0.2)] flex items-center justify-center">
+              <div className="h-full w-full rounded-full border border-white/10 bg-gradient-to-tl from-[#1b202b] to-[#0b0e14] flex items-center justify-center">
+                <div className="h-12 w-12 rounded-full border border-white/10 bg-[#0d1016]/90" />
+              </div>
+            </div>
+            <div className="h-6 w-6 rounded-full border border-white/30 bg-[#090b10] shadow-inner" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function NovaProControlPanel({
   locale,
   status,
@@ -93,6 +279,9 @@ export function NovaProControlPanel({
   oledBrightness,
   wirelessSpeedMode,
   lineOutMode,
+  hideBottomDock = false,
+  onOpenSonar,
+  onUndo,
   onSetAncMode,
   onSetSidetone,
   onChangeEqBands,
@@ -117,7 +306,10 @@ export function NovaProControlPanel({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const [activeTab, setActiveTab] = useState<NovaStudioTabId>("audio");
-  const [focusZone, setFocusZone] = useState<"anc" | "eq" | "battery" | "dock">("anc");
+  const [livePreview, setLivePreview] = useState(true);
+  const [liveMicPreview, setLiveMicPreview] = useState(true);
+  const [oledTestActive, setOledTestActive] = useState(false);
+  const [showOledStudio, setShowOledStudio] = useState(false);
   const [localTranspLevel, setLocalTranspLevel] = useState(status.transparencyLevel ?? 7);
   const [localMicVol, setLocalMicVol] = useState(() => Math.min(10, Math.max(1, status.micVolume)));
   const [localMicLed, setLocalMicLed] = useState(status.micLedBrightness);
@@ -127,9 +319,9 @@ export function NovaProControlPanel({
     status.lineOutMode ?? "speakers",
   );
   const [localStreamMix, setLocalStreamMix] = useState<NovaProLineOutStreamMix>(
-    status.lineOutStreamMix ?? { mainLeft: 100, mainRight: 100, aux: 100, mic: 100 },
+    status.lineOutStreamMix ?? { mainLeft: 100, mainRight: 100, aux: 80, mic: 65 },
   );
-  const [localBtStartup, setLocalBtStartup] = useState<boolean>(status.bluetoothStartup ?? false);
+  const [localBtStartup, setLocalBtStartup] = useState<boolean>(status.bluetoothStartup ?? true);
   const [localBtCallMode, setLocalBtCallMode] = useState<"none" | "attenuate12db" | "mute">(
     status.bluetoothCallAutoMode ?? "none",
   );
@@ -137,7 +329,7 @@ export function NovaProControlPanel({
     status.homeScreenType ?? "detailed",
   );
   const [localOledBright, setLocalOledBright] = useState(status.oledBrightness ?? 6);
-  const [localOledDim, setLocalOledDim] = useState(status.oledDimTimer ?? 1);
+  const [localOledDim, setLocalOledDim] = useState(status.oledDimTimer ?? 2);
   const [localOledPixels, setLocalOledPixels] = useState<Uint8Array>(() =>
     oled128x64ToPixelFlags(pixelsToOled128x64(null)),
   );
@@ -194,7 +386,7 @@ export function NovaProControlPanel({
   }, [status.oledDimTimer]);
 
   useEffect(() => {
-    if (activeTab !== "oled") return;
+    if (activeTab !== "settings" || !showOledStudio) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
@@ -211,7 +403,7 @@ export function NovaProControlPanel({
         }
       }
     }
-  }, [activeTab, effectiveOledPixels]);
+  }, [activeTab, showOledStudio, effectiveOledPixels]);
 
   const commitOledBuffer = (buf: Oled128x64Buffer) => {
     const flags = oled128x64ToPixelFlags(buf);
@@ -231,257 +423,161 @@ export function NovaProControlPanel({
     commitOledBuffer(buf);
   };
 
-  const tabs: readonly StudioTabItem<NovaStudioTabId>[] = [
-    { id: "audio", label: translate(locale, "web.tabNovaAudio") },
-    { id: "micPower", label: translate(locale, "web.tabNovaMicPower") },
-    { id: "oled", label: translate(locale, "web.tabNovaOled") },
+  const activePresetMeta =
+    NOVA_EQ_PRESETS.find((p) => p.idx === status.eqPreset) ?? NOVA_EQ_PRESETS[0];
+  const dockBatteryPct = Math.round((status.dockBatteryBars / 8) * 100);
+
+  const subTabs: readonly {
+    readonly id: NovaStudioTabId;
+    readonly label: string;
+    readonly icon: React.ReactNode;
+  }[] = [
+    {
+      id: "audio",
+      label: locale === "tr" ? "Ses" : "Audio",
+      icon: <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />,
+    },
+    {
+      id: "settings",
+      label: locale === "tr" ? "Ayarlar" : "Settings",
+      icon: <Settings className="h-3.5 w-3.5" aria-hidden="true" />,
+    },
   ];
 
+  const handleSave = () => {
+    if (onSaveOnboard) {
+      onSaveOnboard();
+    } else {
+      onChangeEqBands(status.eqBandsDb);
+    }
+  };
+
+  const handleUndo = () => {
+    if (onUndo) {
+      onUndo();
+    } else {
+      onSetEqPreset(0);
+    }
+  };
+
   return (
-    <div className="space-y-4">
-      <div className="webgg-liquid-chrome px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-          <h2 lang="en" className="text-sm font-bold uppercase tracking-wide truncate">
-            Arctis Nova Pro Wireless
-          </h2>
-          <Chip size="sm" variant="soft" color="accent">
-            <Chip.Label className="font-mono text-[10px] font-semibold">
-              HID 0x12E0 · {translate(locale, "web.sonarLockedBadge")}
-            </Chip.Label>
-          </Chip>
-          <span className="hidden xl:inline text-border">|</span>
-          <StudioTabBar
-            ariaLabel={
-              locale === "tr"
-                ? "Arctis Nova Pro Wireless Stüdyo Sekmeleri"
-                : "Arctis Nova Pro Wireless Studio Tabs"
-            }
-            tabs={tabs}
-            activeTab={activeTab}
-            onChange={setActiveTab}
-          />
+    <section aria-label="Arctis Nova Pro Wireless" className="space-y-3 pb-4">
+      {/* Centered 2-tab bar (Ses / Ayarlar) matching 6.1 & 6.2 */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+        <div
+          role="tablist"
+          aria-label={
+            locale === "tr" ? "Arctis Nova Pro Wireless Sekmeleri" : "Arctis Nova Pro Wireless Tabs"
+          }
+          className="flex items-center gap-1 border-b border-white/10"
+        >
+          {subTabs.map((t) => {
+            const active = activeTab === t.id;
+            return (
+              <button
+                key={t.id}
+                id={`nova-tab-${t.id}`}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                data-active={active ? "true" : "false"}
+                onClick={() => setActiveTab(t.id)}
+                className="webgg-top-tab"
+              >
+                {t.icon}
+                <span>{t.label}</span>
+              </button>
+            );
+          })}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          <StatusPill tone="ok">
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-0.5 font-semibold text-emerald-300 tabular-nums">
             {locale === "tr" ? "Kulaklık" : "Headset"}:{" "}
             {status.headsetBatteryPercent !== null ? `%${status.headsetBatteryPercent}` : "—"}
-          </StatusPill>
-          <StatusPill tone="local">
-            {locale === "tr" ? "Yedek Pil" : "Dock Slot"}:{" "}
-            {Math.round((status.dockBatteryBars / 8) * 100)}%
-          </StatusPill>
-          {onSaveOnboard && (
-            <Button size="sm" variant="primary" onPress={onSaveOnboard}>
-              {locale === "tr" ? "Donanıma Kaydet (0x09)" : "Save Onboard (0x09)"}
-            </Button>
-          )}
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] px-2.5 py-0.5 font-mono text-[10px] text-muted tabular-nums">
+            HID 0x12E0 · {translate(locale, "web.sonarLockedBadge")}
+          </span>
         </div>
       </div>
 
+      {/* 6.1 SES */}
       {activeTab === "audio" && (
-        <div className="webgg-studio-stage">
-          <div className="webgg-stage-left">
-            <Card className={focusZone === "anc" ? "p-1 text-xs webgg-glass-hl" : "p-1 text-xs"}>
-              <GlassBandHeader
-                tone="cyan"
-                icon={<Headphones className="h-4 w-4" aria-hidden="true" />}
-                title={locale === "tr" ? "ANC & Akustik Kontroller" : "ANC & Acoustic Controls"}
-              />
+        <div role="tabpanel" aria-labelledby="nova-tab-audio" className="space-y-3">
+          <SecondaryContextCapsule
+            leftBadge={
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold">
+                <Headphones className="h-3.5 w-3.5 text-[#6C63FF] shrink-0" aria-hidden="true" />
+                <span className="text-muted">
+                  {locale === "tr" ? "DONANIM EQ:" : "HARDWARE EQ:"}
+                </span>
+                <span className="text-foreground">
+                  {locale === "tr" ? activePresetMeta.labelTr : activePresetMeta.labelEn}
+                </span>
+              </span>
+            }
+            centerPills={
+              <div className="flex flex-wrap items-center gap-1.5">
+                {NOVA_EQ_PRESETS.map((preset) => {
+                  const active = status.eqPreset === preset.idx;
+                  return (
+                    <button
+                      key={preset.idx}
+                      type="button"
+                      onClick={() => onSetEqPreset(preset.idx)}
+                      className={`h-7 px-2.5 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${
+                        active
+                          ? "border-[#FF5200]/75 bg-[#FF5200]/15 text-foreground"
+                          : "border-white/12 bg-white/[0.04] text-muted hover:text-foreground"
+                      }`}
+                    >
+                      {locale === "tr" ? preset.labelTr : preset.labelEn}
+                    </button>
+                  );
+                })}
+              </div>
+            }
+            rightAction={
+              <Button
+                size="sm"
+                variant="secondary"
+                className="h-7 px-3 text-[11px] border-[#6C63FF]/45 bg-[#6C63FF]/15 text-foreground"
+                onPress={() => onOpenSonar?.()}
+              >
+                <span>{locale === "tr" ? "Sonar Stüdyosunda Aç" : "Open in Sonar Studio"}</span>
+                <ArrowRight className="h-3 w-3" aria-hidden="true" />
+              </Button>
+            }
+          />
 
-              <Card.Content className="space-y-4 pt-3">
-                <div className="space-y-1.5">
-                  <div className="font-semibold">ANC / Transparency</div>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {(["off", "anc", "transparency"] as const).map((mode) => (
-                      <Button
-                        key={mode}
-                        size="sm"
-                        variant={status.ancMode === mode ? "primary" : "secondary"}
-                        onPress={() =>
-                          onSetAncMode(
-                            mode,
-                            mode === "transparency" ? effectiveTranspLevel : undefined,
-                          )
-                        }
-                      >
-                        {mode === "off"
-                          ? locale === "tr"
-                            ? "Kapalı"
-                            : "Off"
-                          : mode === "anc"
-                            ? "ANC"
-                            : locale === "tr"
-                              ? "Şeffaf"
-                              : "Transp."}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
-
-                <HeroSlider
-                  label={translate(locale, "web.novaTransparencyLevel")}
-                  min={1}
-                  max={10}
-                  step={1}
-                  value={effectiveTranspLevel}
-                  displayValue={`${effectiveTranspLevel}/10`}
-                  onChange={(next) => {
-                    setLocalTranspLevel(next);
-                    onSetAncMode("transparency", next);
-                  }}
+          <SpatialHardwareStage
+            leaders={<SpatialLeaderOverlay variant="headset" />}
+            centerStage={
+              <div className="relative flex items-center justify-center w-full h-full pointer-events-none">
+                <DeviceProductImage
+                  family="headset-nova-pro"
+                  category="headset"
+                  displayName="Arctis Nova Pro Wireless"
+                  sizeClass="h-[340px] w-[340px] sm:h-[460px] sm:w-[460px] lg:h-[500px] lg:w-[500px] scale-105"
+                  variant="floating"
                 />
-
-                <div className="space-y-1.5">
-                  <div className="font-semibold">Sidetone (0x39)</div>
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {([0, 1, 2, 3] as const).map((lvl) => (
-                      <Button
-                        key={lvl}
-                        size="sm"
-                        variant={status.sidetoneLevel === lvl ? "primary" : "secondary"}
-                        className="tabular-nums"
-                        onPress={() => onSetSidetone(lvl)}
-                      >
-                        {lvl === 0 ? "Off" : `L${lvl}`}
-                      </Button>
-                    ))}
-                  </div>
+              </div>
+            }
+            leftColumn={
+              <div className="card p-3.5 space-y-3">
+                <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.08]">
+                  <h3 className="text-[11px] font-bold tracking-[0.06em] text-foreground">
+                    {locale === "tr" ? "EKOLAYZIR (10-BANT)" : "EQUALIZER (10-BAND)"}
+                  </h3>
                 </div>
 
-                <div className="space-y-1.5">
-                  <div className="font-semibold">Gain Mode</div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {(["low", "high"] as const).map((gm) => (
-                      <Button
-                        key={gm}
-                        size="sm"
-                        variant={status.gainMode === gm ? "primary" : "secondary"}
-                        onPress={() => onSetGainMode(gm)}
-                      >
-                        {gm.toLocaleUpperCase("en-US")}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
-              </Card.Content>
-            </Card>
-
-            <Card className="p-1 text-xs">
-              <GlassBandHeader
-                tone="indigo"
-                icon={<Mic className="h-4 w-4" aria-hidden="true" />}
-                title={locale === "tr" ? "Mikrofon & Kablosuz" : "Mic & Wireless"}
-                actions={
-                  <Button size="sm" variant="secondary" onPress={() => setActiveTab("micPower")}>
-                    {locale === "tr" ? "Detay" : "More"}
-                  </Button>
-                }
-              />
-              <Card.Content className="grid grid-cols-2 gap-2 pt-3 font-mono text-[11px] tabular-nums">
-                <Surface variant="secondary" className="rounded-xl p-2 border border-border">
-                  <div className="text-[10px] text-muted">Mic Level</div>
-                  <div className="font-bold">{localMicVol}/10</div>
-                </Surface>
-                <Surface variant="secondary" className="rounded-xl p-2 border border-border">
-                  <div className="text-[10px] text-muted">2.4G Mode</div>
-                  <div className="font-bold uppercase">{effectiveWirelessMode}</div>
-                </Surface>
-              </Card.Content>
-            </Card>
-          </div>
-
-          <div className="webgg-stage-center py-4 lg:py-8">
-            <div className="relative flex flex-col items-center justify-center w-full py-6 sm:py-10">
-              <div className="webgg-hero-core" aria-hidden="true" />
-              <div className="webgg-hero-ring" aria-hidden="true" />
-              <SpatialLeaderOverlay variant="headset" />
-
-              <DeviceProductImage
-                family="headset-nova-pro"
-                category="headset"
-                displayName="Arctis Nova Pro Wireless"
-                sizeClass="h-80 w-80 sm:h-[430px] sm:w-[430px] webgg-hero-prod relative z-10"
-                variant="floating"
-              />
-            </div>
-
-            <div className="relative z-10 flex flex-wrap items-center justify-center gap-2 mt-2">
-              <button
-                type="button"
-                className="webgg-callout-btn"
-                data-active={focusZone === "anc" ? "true" : "false"}
-                onClick={() => setFocusZone("anc")}
-              >
-                ANC · {status.ancMode.toLocaleUpperCase("en-US")}
-              </button>
-              <button
-                type="button"
-                className="webgg-callout-btn"
-                data-active={focusZone === "eq" ? "true" : "false"}
-                onClick={() => setFocusZone("eq")}
-              >
-                EQ · {["Flat", "Bass", "Focus", "Smiley", "Custom"][status.eqPreset ?? 0] ?? "Flat"}
-              </button>
-              <button
-                type="button"
-                className="webgg-callout-btn"
-                data-active={focusZone === "battery" ? "true" : "false"}
-                onClick={() => setFocusZone("battery")}
-              >
-                {locale === "tr" ? "ÇİFT PİL" : "DUAL BATTERY"}
-              </button>
-              <button
-                type="button"
-                className="webgg-callout-btn"
-                data-active={focusZone === "dock" ? "true" : "false"}
-                onClick={() => setFocusZone("dock")}
-              >
-                {locale === "tr" ? "BAZ İSTASYONU" : "BASE STATION"}
-              </button>
-              <button
-                type="button"
-                className="webgg-callout-btn"
-                data-active="false"
-                onClick={() => setActiveTab("oled")}
-              >
-                OLED · 128×64
-              </button>
-            </div>
-          </div>
-
-          <div className="webgg-stage-right">
-            <Card className={focusZone === "eq" ? "p-1 webgg-glass-hl" : "p-1"}>
-              <GlassBandHeader
-                tone="indigo"
-                icon={<AudioWaveform className="h-4 w-4" aria-hidden="true" />}
-                title={
-                  locale === "tr"
-                    ? "10-Bant Özel EQ (-10..+10 dB)"
-                    : "10-Band Custom EQ (-10..+10 dB)"
-                }
-                actions={
-                  <div className="flex flex-wrap gap-1">
-                    {["Flat", "Bass", "Focus", "Smiley", "Custom"].map((name, idx) => (
-                      <Button
-                        key={name}
-                        size="sm"
-                        variant={status.eqPreset === idx ? "primary" : "secondary"}
-                        onPress={() => onSetEqPreset(idx)}
-                      >
-                        {name}
-                      </Button>
-                    ))}
-                  </div>
-                }
-              />
-
-              <Card.Content className="pt-3">
-                <div className="grid grid-cols-5 sm:grid-cols-10 gap-1 text-center text-xs rounded-2xl border border-border bg-surface-secondary/50 px-2 py-3">
+                <div className="grid grid-cols-10 gap-1 text-center pt-1">
                   {EQ_LABELS.map((freq, idx) => {
                     const db = status.eqBandsDb[idx] ?? 0;
                     return (
-                      <div key={freq} className="flex flex-col items-center gap-1.5 min-w-0">
+                      <div key={freq} className="flex flex-col items-center gap-1 min-w-0">
+                        <span className="text-[9px] font-mono text-muted leading-none">{freq}</span>
                         <Slider
                           orientation="vertical"
                           value={db}
@@ -498,475 +594,606 @@ export function NovaProControlPanel({
                             onChangeEqBands(next);
                           }}
                         >
-                          <Label className="font-mono text-[9px] font-bold tabular-nums leading-none">
-                            {db > 0 ? `+${db}` : db}
-                          </Label>
                           <Slider.Track>
                             <Slider.Fill />
                             <Slider.Thumb />
                           </Slider.Track>
                         </Slider>
-                        <div className="font-mono text-[9px] text-muted leading-none">{freq}</div>
+                        <span className="font-mono text-[9px] font-bold tabular-nums text-foreground leading-none">
+                          {db > 0 ? `+${db}` : db}
+                        </span>
                       </div>
                     );
                   })}
                 </div>
-              </Card.Content>
-            </Card>
 
-            <Card
-              className={focusZone === "battery" ? "p-1 text-xs webgg-glass-hl" : "p-1 text-xs"}
-            >
-              <GlassBandHeader
-                tone="green"
-                title={locale === "tr" ? "Çift Pil Sistemi" : "Dual Battery System"}
-              />
-              <Card.Content className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3">
-                <div className="space-y-1">
-                  <div className="flex justify-between font-semibold">
-                    <span className="text-muted">
-                      {locale === "tr" ? "Kulaklık Pili" : "Headset Battery"}
-                    </span>
-                    <span className="font-mono">
-                      {status.headsetBatteryPercent !== null
-                        ? `%${status.headsetBatteryPercent}`
-                        : "—"}
-                    </span>
-                  </div>
-                  <div className="h-1.5 rounded-full bg-surface-secondary overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-success"
-                      style={{
-                        width: `${Math.min(100, Math.max(0, status.headsetBatteryPercent ?? 0))}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-                <div className="space-y-1">
-                  <div className="flex justify-between font-semibold">
-                    <span className="text-muted">
-                      {locale === "tr" ? "Baz İstasyonu Yedek" : "Dock Spare"}
-                    </span>
-                    <span className="font-mono">
-                      %{Math.round((status.dockBatteryBars / 8) * 100)}
-                    </span>
-                  </div>
-                  <div className="h-1.5 rounded-full bg-surface-secondary overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-accent"
-                      style={{
-                        width: `${Math.min(100, Math.max(0, Math.round((status.dockBatteryBars / 8) * 100)))}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-              </Card.Content>
-            </Card>
-
-            <Card className={focusZone === "dock" ? "p-1 text-xs webgg-glass-hl" : "p-1 text-xs"}>
-              <GlassBandHeader
-                tone="violet"
-                icon={<Monitor className="h-4 w-4" aria-hidden="true" />}
-                title={locale === "tr" ? "Baz İstasyonu · Hızlı Görünüm" : "Base Station · Quick"}
-                actions={
-                  <Button size="sm" variant="secondary" onPress={() => setActiveTab("oled")}>
-                    {locale === "tr" ? "OLED Stüdyo" : "OLED Studio"}
-                  </Button>
-                }
-              />
-              <Card.Content className="flex flex-wrap items-center justify-between gap-2 pt-3">
-                <div className="flex flex-wrap gap-1.5">
-                  <Button
-                    size="sm"
-                    variant={effectiveHomeScreen === "detailed" ? "primary" : "secondary"}
-                    onPress={() => {
-                      setLocalHomeScreen("detailed");
-                      onSetHomeScreenType?.("detailed");
-                    }}
-                  >
-                    {locale === "tr" ? "Detaylı Ekran" : "Detailed"}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={effectiveHomeScreen === "simple" ? "primary" : "secondary"}
-                    onPress={() => {
-                      setLocalHomeScreen("simple");
-                      onSetHomeScreenType?.("simple");
-                    }}
-                  >
-                    {locale === "tr" ? "Sade Ekran" : "Simple"}
-                  </Button>
-                </div>
-                <span className="font-mono text-[11px] text-muted">
-                  BT: {effectiveBtStartup ? "Auto On" : "Manual"}
-                </span>
-              </Card.Content>
-            </Card>
-          </div>
-        </div>
-      )}
-
-      {activeTab === "micPower" && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
-          <Card className="p-1">
-            <Card.Header>
-              <Card.Title className="inline-flex items-center gap-2 text-sm">
-                <Mic className="h-4 w-4 text-accent" aria-hidden="true" />
-                {locale === "tr" ? "Çift Pil & Mikrofon" : "Dual Battery & Microphone"}
-              </Card.Title>
-            </Card.Header>
-
-            <Card.Content className="space-y-4">
-              <Surface
-                variant="secondary"
-                className="space-y-2 p-3 rounded-2xl border border-border tabular-nums"
-              >
-                <div className="flex justify-between">
-                  <span>{locale === "tr" ? "Kulaklık Pili" : "Headset Battery"}</span>
-                  <strong>
-                    {status.headsetBatteryPercent === 0 &&
-                    status.connectionState === "connected_sleeping"
-                      ? locale === "tr"
-                        ? "Kulaklık Kapalı"
-                        : "Headset Off"
-                      : `${status.headsetBatteryBars}/8 (${status.headsetBatteryPercent}%)`}
-                  </strong>
-                </div>
-                <svg width="100%" height="8" aria-hidden="true" className="text-accent">
-                  <rect width="100%" height="8" rx="4" fill="rgba(148,163,184,0.25)" />
-                  <rect
-                    width={`${Math.min(100, Math.round((status.headsetBatteryBars / 8) * 100))}%`}
-                    height="8"
-                    rx="4"
-                    fill="currentColor"
-                  />
-                </svg>
-
-                <div className="flex justify-between pt-1">
-                  <span>{locale === "tr" ? "Baz İstasyonu Yedek Pil" : "Dock Spare Battery"}</span>
-                  <strong>{status.dockBatteryBars}/8</strong>
-                </div>
-                <svg width="100%" height="8" aria-hidden="true" className="text-success">
-                  <rect width="100%" height="8" rx="4" fill="rgba(148,163,184,0.25)" />
-                  <rect
-                    width={`${Math.min(100, Math.round((status.dockBatteryBars / 8) * 100))}%`}
-                    height="8"
-                    rx="4"
-                    fill="currentColor"
-                  />
-                </svg>
-              </Surface>
-
-              <HeroSlider
-                label={translate(locale, "web.novaMicVolume")}
-                min={1}
-                max={10}
-                step={1}
-                value={localMicVol}
-                displayValue={`${localMicVol}/10`}
-                onChange={(next) => {
-                  setLocalMicVol(next);
-                  onSetMicVolume?.(next);
-                }}
-              />
-
-              <HeroSlider
-                label={translate(locale, "web.novaMicLedBrightness")}
-                min={0}
-                max={10}
-                step={1}
-                value={localMicLed}
-                displayValue={`${localMicLed}/10`}
-                onChange={(next) => {
-                  setLocalMicLed(next);
-                  onSetMicLedBrightness?.(next);
-                }}
-              />
-
-              <div className="space-y-1.5 pt-1">
-                <div className="font-semibold">
-                  {locale === "tr" ? "Bluetooth Başlangıç (0xB2)" : "Bluetooth Power-Up (0xB2)"}
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <Button
-                    size="sm"
-                    variant={!effectiveBtStartup ? "primary" : "secondary"}
-                    onPress={() => {
-                      setLocalBtStartup(false);
-                      onSetBluetoothStartup?.(false);
-                    }}
-                  >
-                    {locale === "tr" ? "Kapalı" : "Off"}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={effectiveBtStartup ? "primary" : "secondary"}
-                    onPress={() => {
-                      setLocalBtStartup(true);
-                      onSetBluetoothStartup?.(true);
-                    }}
-                  >
-                    {locale === "tr" ? "Açık" : "On"}
-                  </Button>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="font-semibold">
-                  {locale === "tr"
-                    ? "Arama Geldiğinde Oyun Sesi (0xB3)"
-                    : "Bluetooth Call Auto-Mute (0xB3)"}
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(
-                    [
-                      { id: "none", labelTr: "Yok", labelEn: "None" },
-                      { id: "attenuate12db", labelTr: "-12 dB", labelEn: "-12 dB" },
-                      { id: "mute", labelTr: "Sessiz", labelEn: "Mute" },
-                    ] as const
-                  ).map((opt) => (
-                    <Button
-                      key={opt.id}
-                      size="sm"
-                      variant={effectiveBtCallMode === opt.id ? "primary" : "secondary"}
-                      onPress={() => {
-                        setLocalBtCallMode(opt.id);
-                        onSetBluetoothCallAutoMode?.(opt.id);
-                      }}
-                    >
-                      {locale === "tr" ? opt.labelTr : opt.labelEn}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-            </Card.Content>
-          </Card>
-
-          <Card className="p-1">
-            <Card.Header>
-              <Card.Title className="inline-flex items-center gap-2 text-sm">
-                <Radio className="h-4 w-4 text-accent" aria-hidden="true" />
-                {locale === "tr" ? "2.4 GHz Kablosuz & Line-Out" : "2.4 GHz Wireless & Line-Out"}
-              </Card.Title>
-            </Card.Header>
-
-            <Card.Content className="space-y-4">
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between font-semibold">
-                  <span>{translate(locale, "web.novaAutoOffMinutes")} (0xC1)</span>
-                  <span className="font-mono text-muted">
-                    {localAutoOff === 0
-                      ? locale === "tr"
-                        ? "Kapalı"
-                        : "Never"
-                      : `${localAutoOff} ${locale === "tr" ? "dk" : "min"}`}
+                <div className="space-y-1 pt-1 border-t border-white/[0.08]">
+                  <span className="text-[10px] font-bold tracking-wider text-muted uppercase">
+                    {locale === "tr" ? "ÖN AYARLAR" : "PRESETS"}
                   </span>
-                </div>
-                <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
-                  {NOVA_AUTO_OFF_OPTIONS.map((minutes) => (
-                    <Button
-                      key={minutes}
-                      size="sm"
-                      variant={localAutoOff === minutes ? "primary" : "secondary"}
-                      className="tabular-nums"
-                      onPress={() => {
-                        setLocalAutoOff(minutes);
-                        onSetAutoOffMinutes?.(minutes);
-                      }}
-                    >
-                      {minutes === 0
-                        ? locale === "tr"
-                          ? "Kapalı"
-                          : "Off"
-                        : `${minutes}${locale === "tr" ? "dk" : "m"}`}
-                    </Button>
-                  ))}
+                  <Select
+                    fullWidth
+                    variant="secondary"
+                    aria-label={locale === "tr" ? "EQ Ön Ayarları" : "EQ Presets"}
+                    value={String(
+                      status.eqPreset !== undefined && [0, 1, 2, 3, 4].includes(status.eqPreset)
+                        ? status.eqPreset
+                        : 0,
+                    )}
+                    onChange={(k) => {
+                      if (k !== null) onSetEqPreset(Number(k));
+                    }}
+                  >
+                    <Label className="sr-only">
+                      {locale === "tr" ? "EQ Ön Ayarları" : "EQ Presets"}
+                    </Label>
+                    <Select.Trigger className="h-8 text-xs">
+                      <Select.Value />
+                      <Select.Indicator />
+                    </Select.Trigger>
+                    <Select.Popover>
+                      <ListBox>
+                        {[
+                          { id: "0", label: locale === "tr" ? "Düz" : "Flat" },
+                          { id: "1", label: locale === "tr" ? "Bas Artırma" : "Bass Boost" },
+                          { id: "2", label: locale === "tr" ? "Odak" : "Focus" },
+                          { id: "3", label: "Smiley" },
+                          { id: "4", label: locale === "tr" ? "Özel" : "Custom" },
+                        ].map((opt) => (
+                          <ListBox.Item key={opt.id} id={opt.id} textValue={opt.label}>
+                            {opt.label}
+                            <ListBox.ItemIndicator />
+                          </ListBox.Item>
+                        ))}
+                      </ListBox>
+                    </Select.Popover>
+                  </Select>
                 </div>
               </div>
-
-              <div className="space-y-1.5">
-                <div className="font-semibold">
-                  {translate(locale, "web.novaWirelessMode")} (0xC3)
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <Button
-                    size="sm"
-                    variant={effectiveWirelessMode === "speed" ? "primary" : "secondary"}
-                    onPress={() => {
-                      setLocalWirelessMode("speed");
-                      onSetWirelessSpeedMode?.("speed");
-                    }}
-                  >
-                    {translate(locale, "web.novaWirelessSpeed")}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={effectiveWirelessMode === "range" ? "primary" : "secondary"}
-                    onPress={() => {
-                      setLocalWirelessMode("range");
-                      onSetWirelessSpeedMode?.("range");
-                    }}
-                  >
-                    {translate(locale, "web.novaWirelessRange")}
-                  </Button>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="font-semibold">
-                  {translate(locale, "web.novaLineOutMode")} (0x43)
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <Button
-                    size="sm"
-                    variant={effectiveLineOut === "speakers" ? "primary" : "secondary"}
-                    onPress={() => {
-                      setLocalLineOut("speakers");
-                      onSetLineOutMode?.("speakers");
-                    }}
-                  >
-                    {translate(locale, "web.novaLineOutSpeakers")}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={effectiveLineOut === "stream" ? "primary" : "secondary"}
-                    onPress={() => {
-                      setLocalLineOut("stream");
-                      onSetLineOutMode?.("stream");
-                    }}
-                  >
-                    {translate(locale, "web.novaLineOutStream")}
-                  </Button>
-                </div>
-              </div>
-
-              {effectiveLineOut === "stream" && (
-                <Surface
-                  variant="secondary"
-                  className="p-3 rounded-2xl border border-border space-y-3"
-                >
-                  <div className="font-semibold">
-                    {locale === "tr" ? "Stream Çıkış Mikseri (0x47)" : "Stream Line-Out Mix (0x47)"}
+            }
+            rightColumn={
+              <>
+                <div className="card p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.08]">
+                    <h3 className="text-[11px] font-bold tracking-[0.06em] text-foreground">
+                      {locale === "tr" ? "MİKROFON & SIDETONE" : "MICROPHONE & SIDETONE"}
+                    </h3>
                   </div>
+
                   <HeroSlider
-                    label={locale === "tr" ? "Ana Ses (Main)" : "Main Output"}
-                    min={0}
-                    max={100}
-                    step={5}
-                    value={effectiveStreamMix.mainLeft}
-                    displayValue={`${effectiveStreamMix.mainLeft}%`}
+                    label={translate(locale, "web.novaMicVolume")}
+                    min={1}
+                    max={10}
+                    step={1}
+                    value={localMicVol}
+                    displayValue={`${localMicVol}/10`}
                     onChange={(next) => {
-                      const updated: NovaProLineOutStreamMix = {
-                        ...effectiveStreamMix,
-                        mainLeft: next,
-                        mainRight: next,
-                      };
-                      setLocalStreamMix(updated);
-                      onSetLineOutStreamMix?.(updated);
+                      setLocalMicVol(next);
+                      onSetMicVolume?.(next);
                     }}
                   />
-                  <HeroSlider
-                    label="Aux"
-                    min={0}
-                    max={100}
-                    step={5}
-                    value={effectiveStreamMix.aux}
-                    displayValue={`${effectiveStreamMix.aux}%`}
-                    onChange={(next) => {
-                      const updated: NovaProLineOutStreamMix = { ...effectiveStreamMix, aux: next };
-                      setLocalStreamMix(updated);
-                      onSetLineOutStreamMix?.(updated);
+
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-bold tracking-wider text-muted">
+                      {locale === "tr" ? "KAZANÇ" : "GAIN"}
+                    </span>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {(["low", "high"] as const).map((gm) => (
+                        <Button
+                          key={gm}
+                          size="sm"
+                          className="h-7 px-2.5 text-[11px]"
+                          variant={status.gainMode === gm ? "primary" : "secondary"}
+                          onPress={() => onSetGainMode(gm)}
+                        >
+                          {gm === "high"
+                            ? locale === "tr"
+                              ? "YÜKSEK"
+                              : "HIGH"
+                            : locale === "tr"
+                              ? "DÜŞÜK"
+                              : "LOW"}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <span className="text-[10px] font-bold tracking-wider text-muted block">
+                      {locale === "tr" ? "MİKROFON SIDETONE (0x39)" : "MICROPHONE SIDETONE (0x39)"}
+                    </span>
+                    <div className="grid grid-cols-4 gap-1">
+                      {(
+                        [
+                          { lvl: 0 as const, tr: "OFF", en: "OFF" },
+                          { lvl: 1 as const, tr: "DÜŞÜK", en: "LOW" },
+                          { lvl: 2 as const, tr: "ORTA", en: "MED" },
+                          { lvl: 3 as const, tr: "YÜKSEK", en: "HIGH" },
+                        ] as const
+                      ).map((opt) => (
+                        <Button
+                          key={opt.lvl}
+                          size="sm"
+                          className="h-7 px-1 text-[10px]"
+                          variant={status.sidetoneLevel === opt.lvl ? "primary" : "secondary"}
+                          onPress={() => onSetSidetone(opt.lvl)}
+                        >
+                          {locale === "tr" ? opt.tr : opt.en}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5 pt-1 border-t border-white/[0.08]">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold tracking-wider text-muted">
+                        {locale === "tr" ? "CANLI MİKROFON ÖNİZLEME" : "LIVE MIC PREVIEW"}
+                      </span>
+                      <HeroSwitch
+                        label=""
+                        ariaLabel={locale === "tr" ? "Canlı Mikrofon Önizleme" : "Live Mic Preview"}
+                        checked={liveMicPreview}
+                        onChange={setLiveMicPreview}
+                      />
+                    </div>
+                    <div className="rounded-lg border border-[#6C63FF]/35 bg-[#6C63FF]/10 px-3 py-1.5 flex items-center justify-center gap-2 text-[#A5B4FC]">
+                      <Mic className="h-4 w-4 text-white shrink-0" aria-hidden="true" />
+                      <svg viewBox="0 0 120 18" className="h-4 w-28" aria-hidden="true">
+                        {[8, 16, 24, 32, 40, 48, 72, 80, 88, 96, 104, 112].map((x, idx) => {
+                          const h = liveMicPreview ? 4 + ((idx * 5) % 10) : 2;
+                          return (
+                            <line
+                              key={x}
+                              x1={x}
+                              y1={9 - h / 2}
+                              x2={x}
+                              y2={9 + h / 2}
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                            />
+                          );
+                        })}
+                      </svg>
+                    </div>
+                  </div>
+
+                  {/* Preserved compact ANC / Transparency controls */}
+                  <div className="space-y-1.5 pt-1 border-t border-white/[0.08]">
+                    <div className="grid grid-cols-3 gap-1">
+                      {(["off", "anc", "transparency"] as const).map((mode) => (
+                        <Button
+                          key={mode}
+                          size="sm"
+                          className="h-7 text-[10px]"
+                          variant={status.ancMode === mode ? "primary" : "secondary"}
+                          onPress={() =>
+                            onSetAncMode(
+                              mode,
+                              mode === "transparency" ? effectiveTranspLevel : undefined,
+                            )
+                          }
+                        >
+                          {mode === "off"
+                            ? locale === "tr"
+                              ? "Kapalı"
+                              : "Off"
+                            : mode === "anc"
+                              ? "ANC"
+                              : locale === "tr"
+                                ? "Şeffaf"
+                                : "Transp."}
+                        </Button>
+                      ))}
+                    </div>
+                    <HeroSlider
+                      label={translate(locale, "web.novaTransparencyLevel")}
+                      min={1}
+                      max={10}
+                      step={1}
+                      value={effectiveTranspLevel}
+                      displayValue={`${effectiveTranspLevel}/10`}
+                      onChange={(next) => {
+                        setLocalTranspLevel(next);
+                        onSetAncMode("transparency", next);
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div className="card p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.08]">
+                    <h3 className="text-[11px] font-bold tracking-[0.06em] text-foreground">
+                      {locale === "tr" ? "ÇIKIŞ & KANAL MİKSERİ" : "OUTPUT & CHANNEL MIXER"}
+                    </h3>
+                  </div>
+
+                  <Select
+                    fullWidth
+                    variant="secondary"
+                    aria-label={translate(locale, "web.novaLineOutMode")}
+                    value={effectiveLineOut}
+                    onChange={(k) => {
+                      if (k === "speakers" || k === "stream") {
+                        setLocalLineOut(k);
+                        onSetLineOutMode?.(k);
+                      }
                     }}
-                  />
-                  <HeroSlider
-                    label={locale === "tr" ? "Mikrofon" : "Mic"}
-                    min={0}
-                    max={100}
-                    step={5}
-                    value={effectiveStreamMix.mic}
-                    displayValue={`${effectiveStreamMix.mic}%`}
-                    onChange={(next) => {
-                      const updated: NovaProLineOutStreamMix = { ...effectiveStreamMix, mic: next };
-                      setLocalStreamMix(updated);
-                      onSetLineOutStreamMix?.(updated);
-                    }}
-                  />
-                </Surface>
-              )}
-            </Card.Content>
-          </Card>
+                  >
+                    <Label className="sr-only">{translate(locale, "web.novaLineOutMode")}</Label>
+                    <Select.Trigger className="h-8 text-xs">
+                      <Select.Value />
+                      <Select.Indicator />
+                    </Select.Trigger>
+                    <Select.Popover>
+                      <ListBox>
+                        <ListBox.Item
+                          id="speakers"
+                          textValue={translate(locale, "web.novaLineOutSpeakers")}
+                        >
+                          {translate(locale, "web.novaLineOutSpeakers")}
+                          <ListBox.ItemIndicator />
+                        </ListBox.Item>
+                        <ListBox.Item
+                          id="stream"
+                          textValue={translate(locale, "web.novaLineOutStream")}
+                        >
+                          {translate(locale, "web.novaLineOutStream")}
+                          <ListBox.ItemIndicator />
+                        </ListBox.Item>
+                      </ListBox>
+                    </Select.Popover>
+                  </Select>
+
+                  {/* 3 Vertical #FF5200 Orange Faders: Main, Aux, Mic */}
+                  <div className="grid grid-cols-3 gap-2 pt-1">
+                    {[
+                      {
+                        id: "main",
+                        label: "Main",
+                        ariaLabel: locale === "tr" ? "Ana Ses (Main)" : "Main Output",
+                        val: effectiveStreamMix.mainLeft,
+                        onChange: (next: number) => {
+                          const updated: NovaProLineOutStreamMix = {
+                            ...effectiveStreamMix,
+                            mainLeft: next,
+                            mainRight: next,
+                          };
+                          setLocalStreamMix(updated);
+                          onSetLineOutStreamMix?.(updated);
+                        },
+                      },
+                      {
+                        id: "aux",
+                        label: "Aux",
+                        ariaLabel: "Aux",
+                        val: effectiveStreamMix.aux,
+                        onChange: (next: number) => {
+                          const updated: NovaProLineOutStreamMix = {
+                            ...effectiveStreamMix,
+                            aux: next,
+                          };
+                          setLocalStreamMix(updated);
+                          onSetLineOutStreamMix?.(updated);
+                        },
+                      },
+                      {
+                        id: "mic",
+                        label: "Mic",
+                        ariaLabel: locale === "tr" ? "Mikrofon" : "Mic",
+                        val: effectiveStreamMix.mic,
+                        onChange: (next: number) => {
+                          const updated: NovaProLineOutStreamMix = {
+                            ...effectiveStreamMix,
+                            mic: next,
+                          };
+                          setLocalStreamMix(updated);
+                          onSetLineOutStreamMix?.(updated);
+                        },
+                      },
+                    ].map((ch) => (
+                      <div key={ch.id} className="flex flex-col items-center gap-1.5">
+                        <span className="text-[10px] font-semibold text-muted">{ch.label}</span>
+                        <Slider
+                          orientation="vertical"
+                          value={ch.val}
+                          minValue={0}
+                          maxValue={100}
+                          step={5}
+                          aria-label={ch.ariaLabel}
+                          className="items-center"
+                          onChange={(nextVal) =>
+                            ch.onChange(
+                              typeof nextVal === "number" ? nextVal : (nextVal[0] ?? ch.val),
+                            )
+                          }
+                        >
+                          <Slider.Track>
+                            <Slider.Fill style={{ backgroundColor: "#FF5200" }} />
+                            <Slider.Thumb />
+                          </Slider.Track>
+                        </Slider>
+                        <span className="font-mono text-[10px] text-foreground tabular-nums">
+                          %{ch.val}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </>
+            }
+          />
         </div>
       )}
 
-      {activeTab === "oled" && (
-        <Card className="p-1 text-xs">
-          <GlassBandHeader
-            tone="green"
-            icon={<Monitor className="h-4 w-4" aria-hidden="true" />}
-            title={translate(locale, "web.novaOledTitle")}
-            subtitle="0x93 (128×64)"
+      {/* 6.2 AYARLAR (OLED Baz İstasyonu) */}
+      {activeTab === "settings" && (
+        <div role="tabpanel" aria-labelledby="nova-tab-settings" className="space-y-3">
+          <SecondaryContextCapsule
+            leftBadge={
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold">
+                <Monitor className="h-3.5 w-3.5 text-[#6C63FF] shrink-0" aria-hidden="true" />
+                <span className="text-muted">
+                  {locale === "tr" ? "BAZ İSTASYONU:" : "BASE STATION:"}
+                </span>
+                <span className="text-foreground">USB-1 • 48kHz/24bit</span>
+              </span>
+            }
+            centerPills={
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 tabular-nums">
+                  {locale === "tr" ? "Yedek Batarya:" : "Spare Battery:"} %{dockBatteryPct}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = effectiveWirelessMode === "speed" ? "range" : "speed";
+                    setLocalWirelessMode(next);
+                    onSetWirelessSpeedMode?.(next);
+                  }}
+                  className="h-7 px-2.5 rounded-lg border border-white/12 bg-white/[0.04] hover:bg-white/[0.08] text-[11px] font-medium text-foreground cursor-pointer"
+                >
+                  2.4GHz{" "}
+                  {effectiveWirelessMode === "speed"
+                    ? locale === "tr"
+                      ? "Hız Modu"
+                      : "Speed Mode"
+                    : locale === "tr"
+                      ? "Menzil Modu"
+                      : "Range Mode"}
+                </button>
+              </div>
+            }
+            rightAction={
+              <Button
+                size="sm"
+                variant={oledTestActive ? "primary" : "secondary"}
+                className="h-7 px-3 text-[11px]"
+                onPress={() => {
+                  setOledTestActive((p) => !p);
+                  setShowOledStudio(true);
+                }}
+              >
+                {locale === "tr" ? "OLED Ekran Testi" : "OLED Screen Test"}
+              </Button>
+            }
           />
 
-          <Card.Content className="pt-3">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <div className="space-y-3">
-                <Surface
-                  variant="secondary"
-                  className="p-3 rounded-2xl border border-border bg-[#03050a] text-[#e2f2ff] font-mono space-y-1.5"
-                  aria-label={
-                    locale === "tr"
-                      ? "Baz istasyonu canlı ekran modu önizlemesi"
-                      : "Base station home screen preview"
-                  }
-                >
-                  <div className="flex justify-between text-[11px] font-bold uppercase tracking-wider">
-                    <span>{locale === "tr" ? "KULAKLIK" : "HEADSET"}</span>
-                    <span>
-                      {status.headsetBatteryPercent !== null
-                        ? `%${status.headsetBatteryPercent}`
-                        : "—"}
-                    </span>
+          <SpatialHardwareStage
+            leaders={<SpatialLeaderOverlay variant="novaBaseDac" />}
+            centerStage={
+              <NovaBaseStationOledStage
+                status={status}
+                wirelessMode={effectiveWirelessMode}
+                btEnabled={effectiveBtStartup}
+                homeScreen={effectiveHomeScreen}
+              />
+            }
+            leftColumn={
+              <>
+                <div className="card p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.08]">
+                    <h3 className="text-[11px] font-bold tracking-[0.06em] text-foreground">
+                      {locale === "tr" ? "GÜÇ SEÇENEKLERİ" : "POWER OPTIONS"}
+                    </h3>
                   </div>
-                  <div className="flex justify-between text-[11px] font-bold uppercase tracking-wider">
-                    <span>{locale === "tr" ? "YEDEK PİL" : "SPARE BATTERY"}</span>
-                    <span>%{Math.round((status.dockBatteryBars / 8) * 100)}</span>
-                  </div>
-                  {effectiveHomeScreen === "detailed" && (
-                    <div className="flex justify-between text-[10px] text-[#38bdf8] pt-1 border-t border-white/10">
-                      <span>VOL {status.wheelVolumeByte ?? 0}</span>
-                      <span>
-                        {status.ancMode.toLocaleUpperCase("en-US")} ·{" "}
-                        {effectiveBtStartup ? "BT ON" : "2.4G"}
-                      </span>
-                    </div>
-                  )}
-                </Surface>
 
-                <Surface
-                  variant="secondary"
-                  className="p-2 rounded-2xl inline-block border border-border"
-                >
-                  <canvas
-                    ref={canvasRef}
-                    width={NOVA_OLED_WIDTH * 4}
-                    height={NOVA_OLED_HEIGHT * 4}
-                    className="webgg-oled-canvas-64"
-                    aria-label={
-                      locale === "tr"
-                        ? "128x64 Baz İstasyonu OLED çizim alanı"
-                        : "128x64 Base Station OLED drawing canvas"
-                    }
-                    onPointerDown={(e) => {
-                      setDrawing(true);
-                      paintPixelAtEvent(e);
-                    }}
-                    onPointerMove={(e) => {
-                      if (drawing) paintPixelAtEvent(e);
-                    }}
-                    onPointerUp={() => setDrawing(false)}
-                    onPointerLeave={() => setDrawing(false)}
-                  />
-                </Surface>
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold tracking-wider text-muted block">
+                      {locale === "tr"
+                        ? "KULAKLIĞI ŞU SÜRE İŞLEM YAPILMAZSA KAPAT"
+                        : "TURN OFF HEADSET AFTER INACTIVITY"}
+                    </span>
+                    <Select
+                      fullWidth
+                      variant="secondary"
+                      aria-label={translate(locale, "web.novaAutoOffMinutes")}
+                      value={String(nearestNovaAutoOff(localAutoOff))}
+                      onChange={(k) => {
+                        if (k !== null) {
+                          const mins = Number(k);
+                          setLocalAutoOff(mins);
+                          onSetAutoOffMinutes?.(mins);
+                        }
+                      }}
+                    >
+                      <Label className="sr-only">
+                        {translate(locale, "web.novaAutoOffMinutes")}
+                      </Label>
+                      <Select.Trigger className="h-8 text-xs">
+                        <Select.Value />
+                        <Select.Indicator />
+                      </Select.Trigger>
+                      <Select.Popover>
+                        <ListBox>
+                          {NOVA_AUTO_OFF_OPTIONS.map((opt) => (
+                            <ListBox.Item
+                              key={opt.minutes}
+                              id={String(opt.minutes)}
+                              textValue={locale === "tr" ? opt.labelTr : opt.labelEn}
+                            >
+                              {locale === "tr" ? opt.labelTr : opt.labelEn}
+                              <ListBox.ItemIndicator />
+                            </ListBox.Item>
+                          ))}
+                        </ListBox>
+                      </Select.Popover>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[10px] font-bold tracking-wider text-muted">
+                      <span>
+                        {locale === "tr"
+                          ? "MİKROFON SESSİZDEYKEN PARLAKLIK"
+                          : "MIC MUTE LED BRIGHTNESS"}
+                      </span>
+                      <Lightbulb className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
+                    </div>
+                    <HeroSlider
+                      label={translate(locale, "web.novaMicLedBrightness")}
+                      min={0}
+                      max={10}
+                      step={1}
+                      value={localMicLed}
+                      displayValue={`${localMicLed}/10`}
+                      onChange={(next) => {
+                        setLocalMicLed(next);
+                        onSetMicLedBrightness?.(next);
+                      }}
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold tracking-wider text-muted block">
+                      {locale === "tr" ? "2.4G MODU" : "2.4G MODE"}
+                    </span>
+                    <Select
+                      fullWidth
+                      variant="secondary"
+                      aria-label={translate(locale, "web.novaWirelessMode")}
+                      value={effectiveWirelessMode}
+                      onChange={(k) => {
+                        if (k === "speed" || k === "range") {
+                          setLocalWirelessMode(k);
+                          onSetWirelessSpeedMode?.(k);
+                        }
+                      }}
+                    >
+                      <Label className="sr-only">{translate(locale, "web.novaWirelessMode")}</Label>
+                      <Select.Trigger className="h-8 text-xs">
+                        <Select.Value />
+                        <Select.Indicator />
+                      </Select.Trigger>
+                      <Select.Popover>
+                        <ListBox>
+                          <ListBox.Item
+                            id="speed"
+                            textValue={locale === "tr" ? "Hız (Düşük Gecikme)" : "Speed"}
+                          >
+                            {locale === "tr" ? "Hız" : "Speed"}
+                            <ListBox.ItemIndicator />
+                          </ListBox.Item>
+                          <ListBox.Item
+                            id="range"
+                            textValue={locale === "tr" ? "Menzil (Geniş Kapsama)" : "Range"}
+                          >
+                            {locale === "tr" ? "Menzil (Geniş Kapsama)" : "Range"}
+                            <ListBox.ItemIndicator />
+                          </ListBox.Item>
+                        </ListBox>
+                      </Select.Popover>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="card p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.08]">
+                    <h3 className="text-[11px] font-bold tracking-[0.06em] text-foreground">
+                      {locale === "tr"
+                        ? "BLUETOOTH & ÇAĞRI DAVRANIŞI"
+                        : "BLUETOOTH & CALL BEHAVIOR"}
+                    </h3>
+                  </div>
+
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold tracking-wider text-muted block">
+                      {locale === "tr" ? "BLUETOOTH VARSAYILANI" : "BLUETOOTH DEFAULT"}
+                    </span>
+                    <p className="text-[11px] text-muted">
+                      {locale === "tr"
+                        ? "Kulaklık açıldığında Bluetooth'u açar."
+                        : "Powers on Bluetooth when headset turns on."}
+                    </p>
+                    <HeroSwitch
+                      label={
+                        effectiveBtStartup
+                          ? locale === "tr"
+                            ? "Etkin"
+                            : "Enabled"
+                          : locale === "tr"
+                            ? "Kapalı"
+                            : "Off"
+                      }
+                      checked={effectiveBtStartup}
+                      onChange={(next) => {
+                        setLocalBtStartup(next);
+                        onSetBluetoothStartup?.(next);
+                      }}
+                    />
+                  </div>
+
+                  <fieldset className="space-y-1.5 border-0 p-0 m-0 pt-1 border-t border-white/[0.08]">
+                    <legend className="text-[10px] font-bold tracking-wider text-muted mb-1">
+                      {locale === "tr" ? "BLUETOOTH ÇAĞRISI" : "BLUETOOTH CALL"}
+                    </legend>
+                    {(
+                      [
+                        {
+                          id: "none",
+                          tr: "Çağrılar sırasında hiçbir şey yapma",
+                          en: "Do nothing during calls",
+                        },
+                        {
+                          id: "attenuate12db",
+                          tr: "Çağrılar sırasında oyun sesini 12 dB düşür",
+                          en: "Lower game audio by 12 dB during calls",
+                        },
+                        {
+                          id: "mute",
+                          tr: "Çağrılar sırasında oyun sesini sessize al",
+                          en: "Mute game audio during calls",
+                        },
+                      ] as const
+                    ).map((opt) => (
+                      <label
+                        key={opt.id}
+                        className="flex items-center gap-2 text-[11px] text-foreground cursor-pointer"
+                      >
+                        <input
+                          type="radio"
+                          name="nova-bt-call-mode"
+                          checked={effectiveBtCallMode === opt.id}
+                          onChange={() => {
+                            setLocalBtCallMode(opt.id);
+                            onSetBluetoothCallAutoMode?.(opt.id);
+                          }}
+                          className="accent-[#6C63FF]"
+                        />
+                        <span>{locale === "tr" ? opt.tr : opt.en}</span>
+                      </label>
+                    ))}
+                  </fieldset>
+                </div>
+              </>
+            }
+            rightColumn={
+              <div className="card p-3.5 space-y-3">
+                <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.08]">
+                  <h3 className="text-[11px] font-bold tracking-[0.06em] text-foreground">
+                    {locale === "tr" ? "OLED BAZ İSTASYONU EKRANI" : "OLED BASE STATION SCREEN"}
+                  </h3>
+                </div>
 
                 <HeroSlider
                   label={translate(locale, "web.novaOledBrightness")}
@@ -981,114 +1208,235 @@ export function NovaProControlPanel({
                   }}
                 />
 
-                {onSetOledDimTimeout && (
-                  <HeroSlider
-                    label={
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold tracking-wider text-muted block">
+                    {locale === "tr"
+                      ? "OLED EKRAN KARARTMA ZAMAN AŞIMI"
+                      : "OLED SCREEN DIM TIMEOUT"}
+                  </span>
+                  <Select
+                    fullWidth
+                    variant="secondary"
+                    aria-label={
                       locale === "tr" ? "OLED Boşta Karartma (0x83)" : "OLED Screen Idle Dim (0x83)"
                     }
-                    min={0}
-                    max={10}
-                    step={1}
-                    value={localOledDim}
-                    displayValue={
-                      localOledDim === 0
-                        ? locale === "tr"
-                          ? "Kapalı"
-                          : "Off"
-                        : String(localOledDim)
-                    }
-                    onChange={(next) => {
-                      setLocalOledDim(next);
-                      onSetOledDimTimeout(next);
+                    value={String(nearestNovaDimLevel(localOledDim))}
+                    onChange={(k) => {
+                      if (k !== null) {
+                        const lvl = Number(k);
+                        setLocalOledDim(lvl);
+                        onSetOledDimTimeout?.(lvl);
+                      }
                     }}
-                  />
-                )}
-
-                <div className="space-y-1.5">
-                  <div className="font-semibold">
-                    {locale === "tr" ? "Ana Ekran Görünümü (0x89)" : "Base Home Screen View (0x89)"}
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <Button
-                      size="sm"
-                      variant={effectiveHomeScreen === "detailed" ? "primary" : "secondary"}
-                      onPress={() => {
-                        setLocalHomeScreen("detailed");
-                        onSetHomeScreenType?.("detailed");
-                      }}
-                    >
-                      {locale === "tr" ? "Detaylı" : "Detailed"}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant={effectiveHomeScreen === "simple" ? "primary" : "secondary"}
-                      onPress={() => {
-                        setLocalHomeScreen("simple");
-                        onSetHomeScreenType?.("simple");
-                      }}
-                    >
-                      {locale === "tr" ? "Sade" : "Simple"}
-                    </Button>
-                  </div>
+                  >
+                    <Label className="sr-only">
+                      {locale === "tr"
+                        ? "OLED Boşta Karartma (0x83)"
+                        : "OLED Screen Idle Dim (0x83)"}
+                    </Label>
+                    <Select.Trigger className="h-8 text-xs">
+                      <Select.Value />
+                      <Select.Indicator />
+                    </Select.Trigger>
+                    <Select.Popover>
+                      <ListBox>
+                        {NOVA_DIM_OPTIONS.map((opt) => (
+                          <ListBox.Item
+                            key={opt.level}
+                            id={String(opt.level)}
+                            textValue={locale === "tr" ? opt.labelTr : opt.labelEn}
+                          >
+                            {locale === "tr" ? opt.labelTr : opt.labelEn}
+                            <ListBox.ItemIndicator />
+                          </ListBox.Item>
+                        ))}
+                      </ListBox>
+                    </Select.Popover>
+                  </Select>
                 </div>
-              </div>
 
-              <div className="space-y-3">
-                <OledImageDitherUploader
-                  locale={locale}
-                  targetWidth={128}
-                  targetHeight={64}
-                  threshold={ditherThreshold}
-                  onThresholdChange={setDitherThreshold}
-                  onDithered={(rgba, threshold) => {
-                    commitOledBuffer(rgbaToOled128x64(rgba, threshold));
-                  }}
-                  onApplyClockWidget={() => commitOledBuffer(renderClockOledWidget128x64())}
-                  onApplyBatteryWidget={() =>
-                    commitOledBuffer(
-                      renderBatteryOledWidget128x64({
-                        primaryPercent: status.headsetBatteryPercent,
-                        secondaryPercent: Math.round((status.dockBatteryBars / 8) * 100),
-                      }),
-                    )
-                  }
-                  onApplyTelemetryWidget={() =>
-                    commitOledBuffer(
-                      renderTelemetryOledWidget128x64({
-                        title: "ARCTIS NOVA",
-                        primaryMetric: `VOL ${status.wheelVolumeByte ?? 0}`,
-                        secondaryMetric: `ANC ${status.ancMode.toLocaleUpperCase("en-US")}`,
-                      }),
-                    )
-                  }
-                  onInvert={() => {
-                    const buf = pixelsToOled128x64(effectiveOledPixels);
-                    buf.invert();
-                    commitOledBuffer(buf);
-                  }}
-                  onClear={() => commitOledBuffer(new Oled128x64Buffer())}
-                  onRestoreStock={() => {
-                    onRestoreBaseStationOled?.();
-                  }}
-                  restoreLabel={`${translate(locale, "web.oledRestoreStock")} (0x95)`}
-                />
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold tracking-wider text-muted block">
+                    {locale === "tr" ? "OLED ANA EKRAN MODU" : "OLED HOME SCREEN MODE"}
+                  </span>
+                  <Select
+                    fullWidth
+                    variant="secondary"
+                    aria-label={
+                      locale === "tr" ? "Ana Ekran Görünümü (0x89)" : "Base Home Screen View (0x89)"
+                    }
+                    value={effectiveHomeScreen}
+                    onChange={(k) => {
+                      if (k === "detailed" || k === "simple") {
+                        setLocalHomeScreen(k);
+                        onSetHomeScreenType?.(k);
+                      }
+                    }}
+                  >
+                    <Label className="sr-only">
+                      {locale === "tr"
+                        ? "Ana Ekran Görünümü (0x89)"
+                        : "Base Home Screen View (0x89)"}
+                    </Label>
+                    <Select.Trigger className="h-8 text-xs">
+                      <Select.Value />
+                      <Select.Indicator />
+                    </Select.Trigger>
+                    <Select.Popover>
+                      <ListBox>
+                        <ListBox.Item
+                          id="detailed"
+                          textValue={locale === "tr" ? "Ayrıntılı" : "Detailed"}
+                        >
+                          {locale === "tr" ? "Ayrıntılı" : "Detailed"}
+                          <ListBox.ItemIndicator />
+                        </ListBox.Item>
+                        <ListBox.Item id="simple" textValue={locale === "tr" ? "Sade" : "Simple"}>
+                          {locale === "tr" ? "Sade" : "Simple"}
+                          <ListBox.ItemIndicator />
+                        </ListBox.Item>
+                      </ListBox>
+                    </Select.Popover>
+                  </Select>
+                </div>
 
-                {onSendBaseStationOled && (
+                {/* Expandable 128x64 OLED Canvas & Dither Studio */}
+                <div className="pt-2 border-t border-white/[0.08] space-y-2.5">
                   <Button
                     size="sm"
-                    variant="primary"
-                    onPress={() => onSendBaseStationOled(pixelsToOled128x64(effectiveOledPixels))}
+                    variant="secondary"
+                    fullWidth
+                    onPress={() => setShowOledStudio((p) => !p)}
                   >
-                    {locale === "tr"
-                      ? "Baz İstasyonu OLED'e Gönder (0x93)"
-                      : "Send to Base OLED (0x93)"}
+                    <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>
+                      {showOledStudio
+                        ? locale === "tr"
+                          ? "128×64 OLED Tuvali Gizle"
+                          : "Hide 128×64 OLED Canvas"
+                        : locale === "tr"
+                          ? "128×64 OLED Tuval & Görsel Yükle"
+                          : "128×64 OLED Canvas & Upload"}
+                    </span>
                   </Button>
-                )}
+
+                  {showOledStudio && (
+                    <div className="space-y-3 pt-1">
+                      <canvas
+                        ref={canvasRef}
+                        width={NOVA_OLED_WIDTH * 4}
+                        height={NOVA_OLED_HEIGHT * 4}
+                        className="webgg-oled-canvas-64"
+                        aria-label={
+                          locale === "tr"
+                            ? "128x64 Baz İstasyonu OLED çizim alanı"
+                            : "128x64 Base Station OLED drawing canvas"
+                        }
+                        onPointerDown={(e) => {
+                          setDrawing(true);
+                          paintPixelAtEvent(e);
+                        }}
+                        onPointerMove={(e) => {
+                          if (drawing) paintPixelAtEvent(e);
+                        }}
+                        onPointerUp={() => setDrawing(false)}
+                        onPointerLeave={() => setDrawing(false)}
+                      />
+
+                      <OledImageDitherUploader
+                        locale={locale}
+                        targetWidth={128}
+                        targetHeight={64}
+                        threshold={ditherThreshold}
+                        onThresholdChange={setDitherThreshold}
+                        onDithered={(rgba, threshold) => {
+                          commitOledBuffer(rgbaToOled128x64(rgba, threshold));
+                        }}
+                        onApplyClockWidget={() => commitOledBuffer(renderClockOledWidget128x64())}
+                        onApplyBatteryWidget={() =>
+                          commitOledBuffer(
+                            renderBatteryOledWidget128x64({
+                              primaryPercent: status.headsetBatteryPercent,
+                              secondaryPercent: dockBatteryPct,
+                            }),
+                          )
+                        }
+                        onApplyTelemetryWidget={() =>
+                          commitOledBuffer(
+                            renderTelemetryOledWidget128x64({
+                              title: "ARCTIS NOVA",
+                              primaryMetric: `VOL ${status.wheelVolumeByte ?? 0}`,
+                              secondaryMetric: `ANC ${status.ancMode.toLocaleUpperCase("en-US")}`,
+                            }),
+                          )
+                        }
+                        onInvert={() => {
+                          const buf = pixelsToOled128x64(effectiveOledPixels);
+                          buf.invert();
+                          commitOledBuffer(buf);
+                        }}
+                        onClear={() => commitOledBuffer(new Oled128x64Buffer())}
+                        onRestoreStock={() => onRestoreBaseStationOled?.()}
+                        restoreLabel={`${translate(locale, "web.oledRestoreStock")} (0x95)`}
+                      />
+
+                      <OledAdvancedStudioControls
+                        locale={locale}
+                        target="128x64"
+                        ditherThreshold={ditherThreshold}
+                        onApplyPackedFrame={(packed1024) =>
+                          commitOledBuffer(unpack1024ToOled128x64(packed1024))
+                        }
+                      />
+
+                      {onSendBaseStationOled && (
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          fullWidth
+                          onPress={() =>
+                            onSendBaseStationOled(pixelsToOled128x64(effectiveOledPixels))
+                          }
+                        >
+                          {locale === "tr"
+                            ? "Baz İstasyonu OLED'e Gönder (0x93)"
+                            : "Send to Base OLED (0x93)"}
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          </Card.Content>
-        </Card>
+            }
+          />
+        </div>
       )}
-    </div>
+
+      {!hideBottomDock && (
+        <BottomActionCapsule
+          leftContent={
+            <Button
+              size="sm"
+              variant="secondary"
+              className="h-7 px-2.5 text-[11px]"
+              onPress={() => onSetEqPreset(4)}
+            >
+              + {locale === "tr" ? "Yeni Yapılandırma" : "New Config"}
+            </Button>
+          }
+          livePreviewLabel={
+            locale === "tr"
+              ? `Canlı Önizleme: ${livePreview ? "Açık" : "Kapalı"}`
+              : `Live Preview: ${livePreview ? "On" : "Off"}`
+          }
+          livePreviewActive={livePreview}
+          onToggleLivePreview={setLivePreview}
+          onUndo={handleUndo}
+          undoLabel={locale === "tr" ? "Geri Al" : "Undo"}
+          primaryLabel={locale === "tr" ? "Kaydet" : "Save"}
+          onPrimaryAction={handleSave}
+        />
+      )}
+    </section>
   );
 }

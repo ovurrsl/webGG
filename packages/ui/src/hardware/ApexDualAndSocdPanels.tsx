@@ -4,6 +4,7 @@ import {
   ISO_UK_TKL_88_KEYS,
   type Schema19KeyBindingEntry,
 } from "@webgg/drivers";
+import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { HeroSlider, HeroSwitch, StatusPill } from "../primitives/Primitives.js";
 import {
@@ -52,17 +53,23 @@ export function ApexDualActuationSection({
   locale,
   activeCount,
   enabled,
+  primaryTenthsMm = 4,
   secondaryTenthsMm,
   consumeFirst,
   secondaryAction,
+  rapidTriggerEnabled = true,
+  onToggleRapidTrigger,
   onChange,
 }: {
   readonly locale: Locale;
   readonly activeCount: number;
   readonly enabled: boolean;
+  readonly primaryTenthsMm?: number | undefined;
   readonly secondaryTenthsMm: number;
   readonly consumeFirst: boolean;
   readonly secondaryAction?: Omit<Schema19KeyBindingEntry, "physicalIndex"> | undefined;
+  readonly rapidTriggerEnabled?: boolean | undefined;
+  readonly onToggleRapidTrigger?: ((enabled: boolean) => void) | undefined;
   readonly onChange: (patch: DualActuationUpdate) => void;
 }) {
   const limitReached = activeCount >= APEX_DUAL_ACTUATION_MAX_KEYS && !enabled;
@@ -78,47 +85,72 @@ export function ApexDualActuationSection({
     (b) => encodeBindingValue(b.actionCode, b.hidCode) === actionValue,
   );
 
+  const p1Pct = Math.max(0, Math.min(100, ((primaryTenthsMm - 1) / 39) * 100));
+  const p2Pct = Math.max(p1Pct, Math.min(100, ((secondaryTenthsMm - 1) / 39) * 100));
+
   return (
-    <div className="space-y-4 text-xs">
+    <div className="space-y-3 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-bold text-sm">{translate(locale, "web.dualActuationTitle")}</span>
+        <span className="text-[11px] font-bold tracking-[0.06em] text-foreground">
+          {locale === "tr" ? "ÇİFT AKTİVASYON & EYLEM BAĞLAYICI" : "DUAL ACTUATION & ACTION BINDER"}
+        </span>
         <StatusPill tone={activeCount >= APEX_DUAL_ACTUATION_MAX_KEYS ? "warn" : "local"}>
           {translate(locale, "web.dualActuationLimit", { count: activeCount })}
         </StatusPill>
       </div>
 
-      <Surface variant="secondary" className="rounded-2xl p-3">
-        <HeroSwitch
-          label={
-            locale === "tr"
-              ? "Seçili Tuşlarda 2'si 1 Arada Aktif"
-              : "Enable 2-in-1 on Selected Keys"
-          }
-          checked={enabled}
-          isDisabled={limitReached}
-          onChange={(checked) =>
-            onChange({
-              enabled: checked,
-              secondaryTenthsMm,
-              consumeFirst,
-              secondaryAction: currentAction,
-            })
-          }
-        />
-      </Surface>
+      {/* 1. Basış & 2. Dip Basış rows (matching 4uxse4uxse4uxse4 (4).jpeg) */}
+      <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] p-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-foreground/90">
+            1. {locale === "tr" ? "Basış:" : "Press:"}{" "}
+            <strong className="font-mono tabular-nums text-foreground">
+              {(primaryTenthsMm / 10).toFixed(1)} mm
+            </strong>
+          </span>
+          <ArrowRight className="h-3 w-3 text-muted" aria-hidden="true" />
+          <span className="px-2.5 py-0.5 rounded-full border border-[#22D3EE]/70 bg-[#22D3EE]/15 text-[11px] font-semibold text-cyan-200">
+            {locale === "tr" ? "Yürü" : "Walk"}
+          </span>
+        </div>
 
-      {limitReached && (
-        <Alert status="warning" role="status">
-          <Alert.Indicator />
-          <Alert.Content>
-            <Alert.Description className="text-xs font-semibold">
-              {locale === "tr"
-                ? "En fazla 8 tuşta 2'si 1 arada çift actuation etkinleştirilebilir."
-                : "Maximum 8 keys can use 2-in-1 Dual Actuation simultaneously."}
-            </Alert.Description>
-          </Alert.Content>
-        </Alert>
-      )}
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-foreground/90">
+            2. {locale === "tr" ? "Dip Basış:" : "Bottom Out:"}{" "}
+            <strong className="font-mono tabular-nums text-foreground">
+              {(secondaryTenthsMm / 10).toFixed(1)} mm
+            </strong>
+          </span>
+          <ArrowRight className="h-3 w-3 text-muted" aria-hidden="true" />
+          <span className="px-2.5 py-0.5 rounded-full border border-[#FF5200]/75 bg-[#FF5200]/20 text-[11px] font-semibold text-orange-200">
+            {locale === "tr" ? "Koş" : "Sprint"}
+          </span>
+        </div>
+
+        {/* Dual-handle depth range indicator */}
+        <div className="pt-1.5 space-y-1">
+          <div className="relative h-2 rounded-full bg-white/12">
+            <div
+              className="absolute top-0 bottom-0 rounded-full bg-gradient-to-r from-[#22D3EE] to-[#FF5200]"
+              style={{ left: `${p1Pct}%`, right: `${100 - p2Pct}%` }}
+            />
+            <span
+              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-3.5 w-3.5 rounded-full bg-[#22D3EE] border-2 border-white shadow"
+              style={{ left: `${p1Pct}%` }}
+              aria-hidden="true"
+            />
+            <span
+              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-3.5 w-3.5 rounded-full bg-[#FF5200] border-2 border-white shadow"
+              style={{ left: `${p2Pct}%` }}
+              aria-hidden="true"
+            />
+          </div>
+          <div className="flex justify-between text-[10px] font-mono text-muted tabular-nums">
+            <span>0.1 mm</span>
+            <span>4.0 mm</span>
+          </div>
+        </div>
+      </div>
 
       <HeroSlider
         label={translate(locale, "web.dualSecondaryMm")}
@@ -137,10 +169,69 @@ export function ApexDualActuationSection({
         }
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-        <Surface variant="secondary" className="rounded-2xl p-3">
+      {limitReached && (
+        <Alert status="warning" role="status">
+          <Alert.Indicator />
+          <Alert.Content>
+            <Alert.Description className="text-xs font-semibold">
+              {locale === "tr"
+                ? "En fazla 8 tuşta 2'si 1 arada çift actuation etkinleştirilebilir."
+                : "Maximum 8 keys can use 2-in-1 Dual Actuation simultaneously."}
+            </Alert.Description>
+          </Alert.Content>
+        </Alert>
+      )}
+
+      {/* 3 Switches matching 4uxse4uxse4uxse4 (4).jpeg */}
+      <div className="space-y-2 rounded-xl border border-white/10 bg-white/[0.03] p-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-foreground/90">
+            {locale === "tr" ? "Çift Aktivasyon:" : "Dual Actuation:"}{" "}
+            <strong>{enabled ? (locale === "tr" ? "Açık" : "On") : "Off"}</strong>
+          </span>
           <HeroSwitch
-            label={translate(locale, "web.dualConsumeFirst")}
+            tone="accent"
+            label=""
+            ariaLabel={
+              locale === "tr"
+                ? "Seçili Tuşlarda 2'si 1 Arada Aktif"
+                : "Enable 2-in-1 on Selected Keys"
+            }
+            checked={enabled}
+            isDisabled={limitReached}
+            onChange={(checked) =>
+              onChange({
+                enabled: checked,
+                secondaryTenthsMm,
+                consumeFirst,
+                secondaryAction: currentAction,
+              })
+            }
+          />
+        </div>
+
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-foreground/90">
+            Rapid Trigger:{" "}
+            <strong>{rapidTriggerEnabled ? (locale === "tr" ? "Aktif" : "Active") : "Off"}</strong>
+          </span>
+          <HeroSwitch
+            tone="accent"
+            label=""
+            ariaLabel="Dual Rapid Trigger"
+            checked={rapidTriggerEnabled}
+            onChange={(checked) => onToggleRapidTrigger?.(checked)}
+          />
+        </div>
+
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-foreground/90">
+            {locale === "tr" ? "Hassasiyet Modu:" : "Sensitivity Mode:"}{" "}
+            <strong>{consumeFirst ? (locale === "tr" ? "Dinamik" : "Dynamic") : "Standard"}</strong>
+          </span>
+          <HeroSwitch
+            label=""
+            ariaLabel={translate(locale, "web.dualConsumeFirst")}
             checked={consumeFirst}
             onChange={(checked) =>
               onChange({
@@ -151,58 +242,72 @@ export function ApexDualActuationSection({
               })
             }
           />
-        </Surface>
+        </div>
+      </div>
 
-        <Select
-          fullWidth
-          aria-label={translate(locale, "web.dualSecondaryAction")}
-          value={hasKnownAction ? actionValue : "custom"}
-          variant="secondary"
-          onChange={(next) => {
-            if (!next || String(next) === "custom") return;
-            onChange({
-              enabled,
-              secondaryTenthsMm,
-              consumeFirst,
-              secondaryAction: decodeBindingValue(String(next)),
-            });
-          }}
-        >
-          <Label className="text-xs font-semibold">
-            {translate(locale, "web.dualSecondaryAction")}
-          </Label>
-          <Select.Trigger className="h-9 text-xs">
-            <Select.Value />
-            <Select.Indicator />
-          </Select.Trigger>
-          <Select.Popover>
-            <ListBox>
-              {!hasKnownAction && (
+      <Select
+        fullWidth
+        aria-label={translate(locale, "web.dualSecondaryAction")}
+        value={hasKnownAction ? actionValue : "custom"}
+        variant="secondary"
+        onChange={(next) => {
+          if (!next || String(next) === "custom") return;
+          onChange({
+            enabled,
+            secondaryTenthsMm,
+            consumeFirst,
+            secondaryAction: decodeBindingValue(String(next)),
+          });
+        }}
+      >
+        <Label className="text-[11px] font-semibold">
+          {translate(locale, "web.dualSecondaryAction")}
+        </Label>
+        <Select.Trigger className="h-8 text-xs">
+          <Select.Value />
+          <Select.Indicator />
+        </Select.Trigger>
+        <Select.Popover>
+          <ListBox>
+            {!hasKnownAction && (
+              <ListBox.Item
+                id="custom"
+                textValue={`Custom (0x${currentAction.fnCode.toString(16).toUpperCase()})`}
+              >
+                Custom (0x{currentAction.fnCode.toString(16).toUpperCase()} / 0x
+                {currentAction.param0.toString(16).toUpperCase()})
+                <ListBox.ItemIndicator />
+              </ListBox.Item>
+            )}
+            {COMMON_HID_KEY_BINDINGS.map((b) => {
+              const label = `${b.label} (${b.category})`;
+              return (
                 <ListBox.Item
-                  id="custom"
-                  textValue={`Custom (0x${currentAction.fnCode.toString(16).toUpperCase()})`}
+                  key={`${b.actionCode}-${b.hidCode}`}
+                  id={encodeBindingValue(b.actionCode, b.hidCode)}
+                  textValue={label}
                 >
-                  Custom (0x{currentAction.fnCode.toString(16).toUpperCase()} / 0x
-                  {currentAction.param0.toString(16).toUpperCase()})
+                  {label}
                   <ListBox.ItemIndicator />
                 </ListBox.Item>
-              )}
-              {COMMON_HID_KEY_BINDINGS.map((b) => {
-                const label = `${b.label} (${b.category})`;
-                return (
-                  <ListBox.Item
-                    key={`${b.actionCode}-${b.hidCode}`}
-                    id={encodeBindingValue(b.actionCode, b.hidCode)}
-                    textValue={label}
-                  >
-                    {label}
-                    <ListBox.ItemIndicator />
-                  </ListBox.Item>
-                );
-              })}
-            </ListBox>
-          </Select.Popover>
-        </Select>
+              );
+            })}
+          </ListBox>
+        </Select.Popover>
+      </Select>
+
+      {/* Active dual bindings summary */}
+      <div className="space-y-1 pt-1.5 border-t border-white/[0.08] text-[11px]">
+        <div className="flex items-center justify-between text-foreground/90">
+          <span className="font-mono font-semibold">WASD / Shift</span>
+          <span className="text-muted">→</span>
+          <span>{locale === "tr" ? "Yürü / Koş" : "Walk / Sprint"}</span>
+        </div>
+        <div className="flex items-center justify-between text-foreground/90">
+          <span className="font-mono font-semibold">Q</span>
+          <span className="text-muted">→</span>
+          <span>{locale === "tr" ? "Bomba Al / At" : "Equip / Throw"}</span>
+        </div>
       </div>
     </div>
   );

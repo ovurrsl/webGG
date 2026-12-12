@@ -13,6 +13,8 @@ node_modules/
 
 # Build & test artifacts
 dist/
+.tmp/
+.firebase/
 storybook-static/
 coverage/
 test-results/

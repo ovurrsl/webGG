@@ -323,12 +323,12 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
       .nth(1)
       .click();
     await expect(page.getByText(/Donanımdan okundu/i)).toBeVisible();
-    await expect(page.getByRole("button", { name: /#2 · 1600/i })).toHaveAttribute(
+    await expect(page.getByRole("button", { name: /Seviye 2\s*1600 DPI/i })).toHaveAttribute(
       "data-active",
       "true",
     );
-    await expect(page.getByRole("button", { name: /#4 · 3000/i })).toBeVisible();
-    await page.getByRole("button", { name: /4000 Hz/i }).click();
+    await expect(page.getByRole("button", { name: /Seviye 4\s*3000 DPI/i })).toBeVisible();
+    await page.getByRole("button", { name: /Kablosuz:\s*4000 Hz/i }).click();
     await expect(page.getByText(/Tek Seferlik Fare Yazma Onayı/i)).toHaveCount(0);
 
     // Verify 0 CSP violations and 0 console errors
@@ -536,7 +536,7 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
       .getByRole("button", { name: /Düzenle/i })
       .nth(1)
       .click();
-    await expect(page.getByRole("button", { name: /#2 · 1600/i })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Seviye 2\s*1600 DPI/i })).toBeVisible();
 
     await page.evaluate(() =>
       (window as unknown as { __UNPLUG_AEROX_DONGLE__?: () => void }).__UNPLUG_AEROX_DONGLE__?.(),
@@ -545,7 +545,7 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
 
     await page.getByRole("button", { name: /USB-C Bağla/i }).click();
     await expect(page.getByText(/USB-C Kablo Bağlı/i)).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /#2 · 1600/i })).toHaveAttribute(
+    await expect(page.getByRole("button", { name: /Seviye 2\s*1600 DPI/i })).toHaveAttribute(
       "data-active",
       "true",
     );
@@ -901,9 +901,12 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
       .getByRole("button", { name: /Düzenle/i })
       .nth(2)
       .click();
-    await expect(page.getByText(/Stage 3 · Live HID \(0x1A05\)/i).first()).toBeVisible();
-    await page.getByRole("button", { name: /5\.1 Upmix/i }).click();
-    await page.getByRole("button", { name: /Donanıma Kaydet \(0x09\)/i }).click();
+    await expect(page.getByText(/WebHID Connected • 5\.1 USB/i).first()).toBeVisible();
+    await page
+      .getByRole("switch", { name: /Surround Upmix/i })
+      .locator("xpath=ancestor::label[1]")
+      .click();
+    await page.getByRole("button", { name: /^Kaydet$/i }).click();
     await expect
       .poll(async () =>
         page.evaluate(
@@ -1181,8 +1184,8 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
     await page.goto("/");
     await expect(page.getByText(/3 mantıksal cihaz bağlı/i)).toBeVisible();
 
-    // Cross-Device Scene Preset (FPS Rekabetçi) — RAM-only, zero silent Flash commits
-    const fpsBtn = page.getByRole("button", { name: /FPS Rekabetçi/i });
+    // Cross-Device Scene Preset (CS2) — RAM-only, zero silent Flash commits
+    const fpsBtn = page.getByRole("button", { name: /^CS2$/i });
     await fpsBtn.click();
     await expect(fpsBtn).toHaveAttribute("data-active", "true");
     const flashOpsAfterPreset = await page.evaluate(
@@ -1200,60 +1203,65 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
       .click();
     await expect(page.getByText(/Canlı RAM Önizleme Aktif/i)).toBeVisible();
 
-    // Tab 1: Actuation & 2'si 1 Arada Çift Tuş
-    await expect(page.getByText(/2'si 1 Arada Çift Actuation/i)).toBeVisible();
+    // Tab 4: Çift Aktivasyon -> Dual Actuation 8-key limit
+    await page.getByRole("tab", { name: /^Çift Aktivasyon$/i }).click();
+    await expect(
+      page.getByText(/En fazla 8 çift aktivasyon tuş ataması yapılabilir/i),
+    ).toBeVisible();
 
-    // Tab 2: Rapid Tap (SOCD) & Protection
-    await page.getByRole("tab", { name: /Rapid Tap \(SOCD\) & Protection/i }).click();
+    // Tab 2: Aktivasyon -> Rapid Tap (SOCD) & Protection subview
+    await page.getByRole("tab", { name: /^Aktivasyon$/i }).click();
+    await page.getByRole("button", { name: /SOCD Çiftlerini Düzenle/i }).click();
     await expect(page.getByText(/Rapid Tap \(SOCD · Maks\. 10 Çift\)/i)).toBeVisible();
 
-    // Select Q key (0x71 macro) & switch to Tab 3: Tuş Atamaları -> verify 0x71 badge
+    // Tab 1: Tuş Atamaları -> Select Q key (0x71 macro) -> verify 0x71 badge + Per-Key RGB streaming policy
+    await page.getByRole("tab", { name: /^Tuş Atamaları$/i }).click();
     await page.locator(".webgg-kbd-board button", { hasText: /^Q/ }).first().click();
-    await page.getByRole("tab", { name: /Tuş Atamaları/i }).click();
     await expect(page.getByText(/Makro Bölgesi Korumalı \(0x71\)/i)).toBeVisible();
 
-    // Tab 4: Per-Key RGB & Sahneler -> verify 3 Streaming Policy buttons
-    await page.getByRole("tab", { name: /Per-Key RGB & Sahneler/i }).click();
+    await page.getByRole("button", { name: /Per-Key RGB/i }).click();
     await expect(page.getByRole("button", { name: /Akıllı Pil/i })).toBeVisible();
     await expect(page.getByRole("button", { name: /Sürekli Akış/i })).toBeVisible();
     await expect(page.getByRole("button", { name: /Tek Kare/i })).toBeVisible();
 
-    // Tab 5: OLED 128x40 Stüdyo -> verify Clock widget
-    await page.getByRole("tab", { name: /OLED 128×40 Stüdyo/i }).click();
+    // Tab 6: OLED ve Ayarlar -> expand studio & verify Clock widget
+    await page.getByRole("tab", { name: /^OLED ve Ayarlar$/i }).click();
+    await page.getByRole("button", { name: /Gelişmiş OLED Stüdyo Araçları/i }).click();
     const apexClockBtn = page.getByRole("button", { name: /Saat Widget'ı/i });
     await expect(apexClockBtn).toBeVisible();
     await apexClockBtn.click();
 
-    // Aerox 3 Focus Mode -> verify 3 tabs + X/Y CPI Kilitle + LOD + 8 slots + Left-Click 0x01 guard + RGB & Güç
+    // Aerox 3 Focus Mode -> verify 3 tabs + X/Y CPI Kilitle + LOD + 8 slots modal + Left-Click 0x01 guard + Aydınlatma
     await page.getByRole("button", { name: /Tüm Cihazlar/i }).click();
     await page
       .getByRole("button", { name: /Düzenle/i })
       .nth(1)
       .click();
     await expect(page.getByText(/X \/ Y CPI Kilitle/i)).toBeVisible();
-    await expect(page.getByRole("button", { name: /Kalkış Mesafesi \(LOD\)/i })).toBeVisible();
+    await expect(page.getByRole("radiogroup", { name: /Kalkış Mesafesi \(LOD\)/i })).toBeVisible();
 
-    await page.getByRole("tab", { name: /Tuş Haritası/i }).click();
+    await page.getByRole("button", { name: /Makro Düzenleyici/i }).click();
     await expect(page.getByText(/8 Tuş Yuvası/i)).toBeVisible();
     await page.getByRole("button", { name: /Button 1 \(Left\)/i }).click();
     await page.getByRole("option", { name: /Sağ Tık/i }).click();
     await expect(page.getByText(/En az bir tuşta Sol Tık \(0x01\) zorunludur/i)).toBeVisible();
+    await page.getByRole("button", { name: /^Close$/i }).click();
 
-    await page.getByRole("tab", { name: /RGB & Güç/i }).click();
+    await page.getByRole("tab", { name: /^Aydınlatma$/i }).click();
     await expect(page.getByRole("slider", { name: /Karartma Süresi \(sn\)/i })).toBeVisible();
-    await expect(page.getByText(/Yüksek Verimlilik Modu/i)).toBeVisible();
+    await expect(page.getByText(/AYDINLATMA AKILLI MODU/i)).toBeVisible();
 
-    // Arctis Nova Pro Focus Mode -> verify Mikrofon & Güç + Baz İstasyonu OLED 0x93 strips & 0x95 restore
+    // Arctis Nova Pro Focus Mode -> verify Ses + Ayarlar (2.4 GHz + 128x64 OLED 0x93 strips & 0x95 restore)
     await page.getByRole("button", { name: /Tüm Cihazlar/i }).click();
     await page
       .getByRole("button", { name: /Düzenle/i })
       .nth(2)
       .click();
-    await page.getByRole("tab", { name: /Mikrofon & Güç/i }).click();
     await expect(page.getByRole("slider", { name: /Mikrofon Ses Seviyesi/i })).toBeVisible();
-    await expect(page.getByText(/2\.4 GHz Kablosuz Modu/i)).toBeVisible();
+    await page.getByRole("tab", { name: /^Ayarlar$/i }).click();
+    await expect(page.getByText(/2\.4G MODU/i)).toBeVisible();
 
-    await page.getByRole("tab", { name: /Baz İstasyonu OLED/i }).click();
+    await page.getByRole("button", { name: /128×64 OLED Tuval/i }).click();
     await page.getByRole("button", { name: /Saat Widget'ı/i }).click();
     await page.getByRole("button", { name: /Varsayılan OLED'e Dön \(0x95\)/i }).click();
 
@@ -1272,6 +1280,526 @@ test.describe("webGG Production E2E (CSP strict, Onboarding, Bento, Focus, Undo/
       () => (window as unknown as { __GET_CSP_W25__?: () => string[] }).__GET_CSP_W25__?.() ?? [],
     );
     expect(cspW25).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test("renders and operates PlayStation DualSense (0x0CE6) studio across all 5 tabs in Dark & Light with zero CSP/console errors", async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") consoleErrors.push(msg.text());
+    });
+    await page.addInitScript(() => {
+      const cspList: string[] = [];
+      window.addEventListener("securitypolicyviolation", (e) => {
+        cspList.push(`${e.violatedDirective}:${e.blockedURI}`);
+      });
+      (window as unknown as { __GET_CSP_DS__?: () => string[] }).__GET_CSP_DS__ = () => cspList;
+    });
+
+    await page.goto("/?preview=ui");
+    await expect(page.getByText("PlayStation DualSense Wireless Controller").first()).toBeVisible();
+
+    // Open DualSense Focus Mode via its Bento card button or Dock controller icon
+    await page
+      .getByRole("button", { name: "PlayStation DualSense Wireless Controller — Düzenle" })
+      .click();
+
+    await expect(page.getByText("BDM-040", { exact: true })).toBeVisible();
+    await expect(page.getByText(/Canlı Polling Rate|Live Polling Rate/i)).toBeVisible();
+    await expect(page.getByText(/1920×1080 Multi-Touchpad/i)).toBeVisible();
+    await expect(page.getByText(/Tuş Matrisi|Button Matrix/i)).toBeVisible();
+    await expect(page.getByText("✕ Cross", { exact: true })).toBeVisible();
+    await expect(page.getByText(/HidHide \/ Steam Input \/ DSX/i)).toBeVisible();
+
+    await page.getByRole("tab", { name: /Uyarlanabilir Tetikler/i }).click();
+    await expect(page.getByText(/Canlı Tetik Kuvvet Eğrisi/i)).toBeVisible();
+    await page.getByRole("button", { name: /FPS Yay \+ Silah/i }).click();
+
+    await page.getByRole("tab", { name: /Lightbar & Oyuncu LED/i }).click();
+    await expect(page.getByRole("button", { name: /LED Kontrolünü Bırak/i })).toBeVisible();
+    await expect(page.getByLabel(/Dinamik Lightbar/i)).toBeVisible();
+
+    await page.getByRole("tab", { name: /HD Haptic & Ses/i }).click();
+    await expect(page.getByRole("button", { name: "heartbeat" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Mikrofon Testini Başlat/i })).toBeVisible();
+    await expect(page.getByText(/Canlı Audio-to-Haptics/i)).toBeVisible();
+
+    await page.getByRole("tab", { name: /Sistem & NVS Kalibrasyon/i }).click();
+    await expect(page.getByText("F0:D7:93:2E:38:F2", { exact: true })).toBeVisible();
+    await expect(page.getByText(/E442080CM10342049/).first()).toBeVisible();
+    await expect(page.getByText(/Orijinallik/i)).toBeVisible();
+    await expect(page.getByLabel(/circularity polar plot/i).first()).toBeVisible();
+
+    // Check Aim Tools Gyro & Flick Stick Arena
+    await page.getByRole("button", { name: "Aim Tools" }).click();
+    await expect(page.getByTestId("dualsense-gyro-aim-arena")).toBeVisible();
+
+    // Switch EN + Light theme to verify Liquid Glass + Opaque cards crisp in both locales & themes
+    await page.getByRole("button", { name: "EN", exact: true }).click();
+    await page.getByRole("button", { name: "Light", exact: true }).click();
+    await expect(page.locator('html[data-theme="light"]')).toHaveAttribute("data-theme", "light");
+
+    // Verify standalone OBS Overlay view (?overlay=dualsense&preview=ui&bg=transparent)
+    await page.goto("/?overlay=dualsense&preview=ui&bg=transparent");
+    await expect(page.getByTestId("dualsense-obs-overlay")).toBeVisible();
+    const bodyBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    expect(bodyBg).toBe("rgba(0, 0, 0, 0)");
+
+    const cspDs = await page.evaluate(
+      () => (window as unknown as { __GET_CSP_DS__?: () => string[] }).__GET_CSP_DS__?.() ?? [],
+    );
+    expect(cspDs).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test("verifies QuickSet custom loadouts (0 Flash), PrismSync 2D desk + reactive FFT, Sonar 831 EQ -> Nova Pro 0x33 + ClearCast ONNX WASM, Aim Tools 66 games + Aerox 3 DPI + 4000 Hz + DualSense arena, Moments Replay + CRNN + trim, Apex Unifont TR + GIF89a, and Settings 401-PID Explorer with 0 CSP violations", async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    const validBlobBytes = buildValidSchema19Bytes("Task7 Studio");
+    const consoleErrors: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") consoleErrors.push(msg.text());
+    });
+
+    await page.addInitScript((slot2Bytes: number[]) => {
+      const slot2 = new Uint8Array(slot2Bytes);
+      const cspList: string[] = [];
+      const flashOps: string[] = [];
+      const novaEqOps: number[][] = [];
+      const aeroxDpiOps: number[] = [];
+      const apexOledOps: number[] = [];
+
+      window.addEventListener("securitypolicyviolation", (e) => {
+        cspList.push(`${e.violatedDirective}:${e.blockedURI}`);
+      });
+      (window as unknown as { __GET_CSP_T7__?: () => string[] }).__GET_CSP_T7__ = () => cspList;
+      (window as unknown as { __GET_FLASH_OPS_T7__?: () => string[] }).__GET_FLASH_OPS_T7__ = () =>
+        flashOps;
+      (window as unknown as { __GET_NOVA_EQ_OPS_T7__?: () => number[][] }).__GET_NOVA_EQ_OPS_T7__ =
+        () => novaEqOps;
+      (
+        window as unknown as { __GET_AEROX_DPI_OPS_T7__?: () => number[] }
+      ).__GET_AEROX_DPI_OPS_T7__ = () => aeroxDpiOps;
+      (
+        window as unknown as { __GET_APEX_OLED_OPS_T7__?: () => number[] }
+      ).__GET_APEX_OLED_OPS_T7__ = () => apexOledOps;
+
+      function makeTransport(cfg: {
+        id: string;
+        productId: number;
+        productName: string;
+        ioBytes: number;
+        reportId: number;
+        featureBytes: number;
+        onOutput: (payload: Uint8Array, emit: (id: number, d: Uint8Array) => void) => void;
+        onFeature?: (
+          payload: Uint8Array,
+          emit: (id: number, d: Uint8Array) => void,
+          enqueueFeat: (d: Uint8Array) => void,
+        ) => void;
+      }) {
+        let openState = false;
+        const listeners = new Set<
+          (frame: { reportId: number; data: Uint8Array; timestampMs: number }) => void
+        >();
+        const featQueue: Uint8Array[] = [];
+        const emit = (reportId: number, data: Uint8Array) => {
+          const buf = new Uint8Array(cfg.ioBytes);
+          buf.set(data.subarray(0, cfg.ioBytes));
+          for (const fn of [...listeners]) {
+            fn({ reportId, data: buf, timestampMs: Date.now() });
+          }
+        };
+        const enqueueFeat = (d: Uint8Array) => featQueue.push(d);
+
+        return {
+          id: cfg.id,
+          open: async () => {
+            openState = true;
+          },
+          close: async () => {
+            openState = false;
+          },
+          isOpen: () => openState,
+          getSummary: () => ({
+            vendorId: 0x1038,
+            productId: cfg.productId,
+            productName: cfg.productName,
+            channel: "control" as const,
+            usagePage: 0xffc0,
+            usage: 0x0001,
+            input: { reportId: cfg.reportId, byteLength: cfg.ioBytes },
+            output: { reportId: cfg.reportId, byteLength: cfg.ioBytes },
+            feature: { reportId: cfg.reportId, byteLength: cfg.featureBytes },
+            allCollections: [],
+          }),
+          sendOutput: async (payload: Uint8Array) => cfg.onOutput(payload, emit),
+          sendFeature: async (payload: Uint8Array) => cfg.onFeature?.(payload, emit, enqueueFeat),
+          receiveFeature: async () => featQueue.shift() ?? new Uint8Array(cfg.featureBytes),
+          onInputReport: (
+            fn: (frame: { reportId: number; data: Uint8Array; timestampMs: number }) => void,
+          ) => {
+            listeners.add(fn);
+            return () => listeners.delete(fn);
+          },
+        };
+      }
+
+      const apex = makeTransport({
+        id: "e2e-t7-apex",
+        productId: 0x1644,
+        productName: "Apex Pro TKL Wireless Gen 3",
+        ioBytes: 64,
+        reportId: 0x00,
+        featureBytes: 641,
+        onOutput: (payload, emit) => {
+          const op = payload[0] ?? 0;
+          if (op === 0x42 || op === 0x02 || op === 0xe6 || op === 0xa6) {
+            flashOps.push(`apex:out:0x${op.toString(16)}`);
+          }
+          if (op === 0xbc) emit(0x00, new Uint8Array([0xbc, 0x01]));
+          else if (op === 0xd2) emit(0x00, new Uint8Array([0xd2, 0x10]));
+          else emit(0x00, new Uint8Array([op, 0x00]));
+        },
+        onFeature: (payload, emit, enqueueFeat) => {
+          const op = payload[0] ?? 0;
+          if (op === 0x43 || op === 0x03) {
+            flashOps.push(`apex:feat:0x${op.toString(16)}`);
+          }
+          if (op === 0x4a || op === 0x0a) {
+            apexOledOps.push(op);
+          }
+          if (op === 0x83) {
+            const off = new DataView(
+              payload.buffer,
+              payload.byteOffset,
+              payload.byteLength,
+            ).getUint32(5, true);
+            const feat = new Uint8Array(641);
+            feat[0] = 0x83;
+            feat[1] = 0x00;
+            feat.set(slot2.subarray(off, off + 512), 2);
+            enqueueFeat(feat);
+            emit(0x00, new Uint8Array([0x83, 0x00]));
+          } else {
+            emit(0x00, new Uint8Array([op, 0x00]));
+          }
+        },
+      });
+
+      const aerox = makeTransport({
+        id: "e2e-t7-aerox",
+        productId: 0x1890,
+        productName: "Aerox 3 Wireless Gen 2",
+        ioBytes: 64,
+        reportId: 0x00,
+        featureBytes: 512,
+        onOutput: (payload, emit) => {
+          const op = payload[0] ?? 0;
+          if (op === 0x51 || op === 0x11) {
+            flashOps.push(`aerox:out:0x${op.toString(16)}`);
+          }
+          if (op === 0x6d || op === 0x2d) {
+            aeroxDpiOps.push(op);
+          }
+          if (op === 0xd0) emit(0x00, new Uint8Array([0xd0, 0x31, 0x2e, 0x32]));
+          else if (op === 0xd2) emit(0x00, new Uint8Array([0xd2, 0x00, 82]));
+          else if (op === 0xed) {
+            const out = new Uint8Array(64);
+            const v = new DataView(out.buffer);
+            out[0] = 0xed;
+            out[1] = 4;
+            out[2] = 1;
+            const stages = [800, 1600, 2400, 3200];
+            for (let i = 0; i < stages.length; i++) {
+              const dpi = stages[i] ?? 800;
+              v.setUint16(3 + i * 5, dpi, true);
+              v.setUint16(5 + i * 5, dpi, true);
+              out[7 + i * 5] = 0;
+            }
+            emit(0x00, out);
+          } else if (op === 0xeb) emit(0x00, new Uint8Array([0xeb, 0x00, 0x02]));
+          else if (op === 0xea) emit(0x00, new Uint8Array([0xea]));
+        },
+      });
+
+      const nova = makeTransport({
+        id: "e2e-t7-nova",
+        productId: 0x12e0,
+        productName: "Arctis Nova Pro",
+        ioBytes: 63,
+        reportId: 0x06,
+        featureBytes: 1023,
+        onOutput: (payload, emit) => {
+          const op = payload[0] ?? 0;
+          if (op === 0x09) {
+            flashOps.push("nova:out:0x09");
+          }
+          if (op === 0x33 || op === 0x2e) {
+            novaEqOps.push(Array.from(payload.slice(0, 11)));
+          }
+          if (op === 0xb0) {
+            const b0 = new Uint8Array(63);
+            b0[0] = 0xb0;
+            b0[5] = 7;
+            b0[6] = 8;
+            b0[14] = 0x08;
+            emit(0x06, b0);
+          } else if (op === 0x20) {
+            const eq = new Uint8Array(63);
+            eq[0] = 0x20;
+            eq[2] = 40;
+            emit(0x06, eq);
+          }
+        },
+      });
+
+      const qck = makeTransport({
+        id: "e2e-t7-qck",
+        productId: 0x150d,
+        productName: "SteelSeries QcK Prism Cloth XL",
+        ioBytes: 64,
+        reportId: 0x00,
+        featureBytes: 524,
+        onOutput: () => undefined,
+      });
+
+      Object.defineProperty(Navigator.prototype, "hid", {
+        get: () => ({
+          getDevices: async () => [],
+          requestDevice: async () => [],
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        }),
+        configurable: true,
+      });
+
+      (window as unknown as { __WEBGG_E2E_MOCKS__?: unknown }).__WEBGG_E2E_MOCKS__ = {
+        getTransports: () => [apex, aerox, nova, qck],
+      };
+    }, validBlobBytes);
+
+    await page.goto("/");
+    await expect(page.getByText(/4 mantıksal cihaz bağlı/i)).toBeVisible();
+
+    // 1. QuickSet: preserve CS2 data-active="true" + create & apply custom loadout with 0 Flash ops
+    const fpsBtn = page.getByRole("button", { name: /^CS2$/i });
+    await fpsBtn.click();
+    await expect(fpsBtn).toHaveAttribute("data-active", "true");
+
+    await page.getByRole("button", { name: /Yeni QuickSet Profili Oluştur/i }).click();
+    await page.getByLabel(/Profil Adı/i).fill("Valorant Clutch");
+    await page.getByLabel(/Oyun \/ Uygulama/i).fill("Valorant");
+    await page.getByLabel(/OLED Rozet Metni/i).fill("VAL");
+    await page.getByRole("button", { name: /Profili Kaydet/i }).click();
+
+    const customLoadoutBtn = page.getByRole("button", { name: /^Valorant Clutch$/i });
+    await expect(customLoadoutBtn).toBeVisible();
+    await customLoadoutBtn.click();
+    await expect(customLoadoutBtn).toHaveAttribute("data-active", "true");
+
+    const flashOpsAfterQuickSet = await page.evaluate(
+      () =>
+        (window as unknown as { __GET_FLASH_OPS_T7__?: () => string[] }).__GET_FLASH_OPS_T7__?.() ??
+        [],
+    );
+    expect(flashOpsAfterQuickSet).toEqual([]);
+
+    // 2. Prism top tab -> 2D desk canvas + template switch + reactive demo FFT frame
+    await page.getByRole("button", { name: "Prism", exact: true }).click();
+    await expect(page.getByLabel(/2B Masa RGB Yerleşim Tuvali/i)).toBeVisible();
+    await page.getByRole("button", { name: /Kutup Işıkları/i }).click();
+    await page.getByRole("button", { name: /Ses Spektrumu/i }).click();
+    await page.getByRole("button", { name: /Sentetik FFT Test Sinyali/i }).click();
+    await page.getByRole("button", { name: /Tek Kare Gönder \(RAM\)/i }).click();
+
+    // 3. Sonar top tab -> Oyun (831 EQ -> push to Nova Pro 0x06 0x33) + Mikrofon (ClearCast ONNX WASM)
+    await page.getByRole("button", { name: "Sonar", exact: true }).click();
+    await page.getByRole("tab", { name: /^Oyun$/i }).click();
+    await expect(page.getByText(/GG Fabrika EQ Kataloğu \(831\)/i)).toBeVisible();
+    const sonarSearch = page.getByRole("searchbox", { name: /831 oyun ve ses ön ayarında ara/i });
+    await sonarSearch.fill("Counter-Strike");
+    await expect(page.getByRole("button", { name: /CS2|CS:GO/i }).first()).toBeVisible();
+    await sonarSearch.fill("Valorant");
+    await page
+      .getByRole("button", { name: /Valorant/i })
+      .first()
+      .click();
+    await page.getByRole("button", { name: /Nova Pro \/ Arena 9 DAC'a Uygula/i }).click();
+
+    await expect
+      .poll(async () =>
+        page.evaluate(
+          () =>
+            (
+              window as unknown as { __GET_NOVA_EQ_OPS_T7__?: () => number[][] }
+            ).__GET_NOVA_EQ_OPS_T7__?.() ?? [],
+        ),
+      )
+      .toEqual(
+        expect.arrayContaining([
+          expect.arrayContaining([0x33]),
+          expect.arrayContaining([0x2e, 0x04]),
+        ]),
+      );
+
+    await page.getByRole("tab", { name: /^Mikrofon$/i }).click();
+    await page.getByRole("button", { name: /ClearCast AI Etkinleştir/i }).click();
+    await expect(page.getByText(/ClearCast ONNX Aktif/i)).toBeVisible({ timeout: 15_000 });
+
+    // 4. Aim Tools top tab -> 66-game converter -> 1-click DPI push -> Aim Arena + 4000 Hz + DualSense Arena
+    await page.getByRole("button", { name: "Aim Tools", exact: true }).click();
+    await expect(page.getByTestId("dualsense-gyro-aim-arena")).toBeVisible();
+    const sourceOptionsCount = await page.locator("select").first().locator("option").count();
+    expect(sourceOptionsCount).toBe(66);
+
+    await page.getByLabel(/Fare CPI \/ DPI/i).fill("3200");
+    await page.getByRole("button", { name: /Fareye DPI Uygula/i }).click();
+    await expect
+      .poll(async () =>
+        page.evaluate(
+          () =>
+            (
+              window as unknown as { __GET_AEROX_DPI_OPS_T7__?: () => number[] }
+            ).__GET_AEROX_DPI_OPS_T7__?.() ?? [],
+        ),
+      )
+      .toContain(0x6d);
+
+    await page.getByRole("button", { name: /4000 Hz Test/i }).click();
+    await expect(page.getByText(/4000\s*Hz/i).first()).toBeVisible();
+
+    await page.getByRole("button", { name: "Flick", exact: true }).click();
+    await page.getByRole("button", { name: /Antrenmanı Başlat/i }).click();
+    await page.evaluate(() => {
+      if (document.pointerLockElement) document.exitPointerLock();
+    });
+    await page.getByRole("button", { name: /Durdur/i }).click();
+
+    // 5. Moments top tab -> synthetic stream Replay Buffer + ONNX CRNN highlight + trim export
+    await page.getByRole("button", { name: "Moments", exact: true }).click();
+    await page.getByRole("button", { name: /Sentetik Demo Akışı Başlat/i }).click();
+    await expect(
+      page
+        .locator(
+          "[data-reason='combat_burst'], [data-reason='hud_flash'], [data-reason='audio_peak']",
+        )
+        .first(),
+    ).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("button", { name: /Tekrarı Kaydet/i }).click();
+    await page.getByLabel(/Başlangıç \(sn\)/i).fill("0.5");
+    await page.getByLabel(/Bitiş \(sn\)/i).fill("4.0");
+    await page.getByRole("button", { name: /Kırp & İndir \(WebM\)/i }).click();
+    await expect(page.getByText(/Klip kırpıldı/i)).toBeVisible();
+
+    // 6. Apex Pro OLED Unifont Turkish "ĞÜŞİÖÇ" + GIF89a animation + Settings 401-PID Explorer
+    await page.getByRole("button", { name: "Donanım", exact: true }).click();
+    await page
+      .getByRole("button", { name: /Düzenle/i })
+      .first()
+      .click();
+    await page.getByRole("tab", { name: /^OLED ve Ayarlar$/i }).click();
+    await page.getByRole("button", { name: /Gelişmiş OLED Stüdyo Araçları/i }).click();
+
+    await page.getByLabel(/ğüşiöçĞÜŞİÖÇ/i).fill("ĞÜŞİÖÇ");
+    await page.getByRole("button", { name: /Metni Tuvale Çiz/i }).click();
+    await page.getByRole("button", { name: /OLED Geçici Gönder \(0x4A\)/i }).click();
+    await expect
+      .poll(async () =>
+        page.evaluate(
+          () =>
+            (
+              window as unknown as { __GET_APEX_OLED_OPS_T7__?: () => number[] }
+            ).__GET_APEX_OLED_OPS_T7__?.() ?? [],
+        ),
+      )
+      .toContain(0x4a);
+
+    const twoFrameGif = Buffer.from([
+      0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x02, 0x00, 0x02, 0x00, 0x91, 0x00, 0x00, 0x00, 0x00,
+      0x00, 0xff, 0x00, 0x00, 0x00, 0xff, 0x00, 0xff, 0xff, 0xff, 0x21, 0xf9, 0x04, 0x04, 0x0a,
+      0x00, 0x00, 0x00, 0x2c, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x02, 0x00, 0x00, 0x02, 0x03,
+      0x44, 0x34, 0x05, 0x00, 0x21, 0xf9, 0x04, 0x04, 0x0c, 0x00, 0x00, 0x00, 0x2c, 0x00, 0x00,
+      0x00, 0x00, 0x02, 0x00, 0x02, 0x00, 0x00, 0x02, 0x02, 0x9c, 0x57, 0x00, 0x3b,
+    ]);
+    await page.locator('input[type="file"][accept*="gif"]').setInputFiles({
+      name: "two-frame.gif",
+      mimeType: "image/gif",
+      buffer: twoFrameGif,
+    });
+    await expect(page.getByText(/2 kare/i)).toBeVisible();
+    await page.getByRole("button", { name: /GIF Oynat/i }).click();
+    await expect(page.getByRole("button", { name: /GIF Duraklat/i })).toBeVisible();
+    await page.getByRole("button", { name: /GIF Duraklat/i }).click();
+
+    await page.getByRole("button", { name: "Ayarlar", exact: true }).click();
+    await page.getByRole("button", { name: /Cihaz Kataloğu/i }).click();
+    await expect(page.getByText(/401 fiziksel cihaz/i)).toBeVisible();
+    const catalogSearch = page.getByRole("searchbox", {
+      name: /Ürün adı, kategori veya hex PID/i,
+    });
+    await catalogSearch.fill("0x1644");
+    await expect(page.getByText(/Apex Pro TKL/i).first()).toBeVisible();
+    await catalogSearch.fill("");
+    await page.getByRole("button", { name: /Bootloader \(4\)/i }).click();
+    await expect(page.getByText(/Bootloader Engelli/i).first()).toBeVisible();
+
+    const finalFlashOps = await page.evaluate(
+      () =>
+        (window as unknown as { __GET_FLASH_OPS_T7__?: () => string[] }).__GET_FLASH_OPS_T7__?.() ??
+        [],
+    );
+    expect(finalFlashOps).toEqual([]);
+
+    const cspT7 = await page.evaluate(
+      () => (window as unknown as { __GET_CSP_T7__?: () => string[] }).__GET_CSP_T7__?.() ?? [],
+    );
+    expect(cspT7).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test("verifies ?preview=ui renders all 7 virtual devices and exercises Sonar, PrismSync, Aim Tools, Moments & 401-PID Catalog with 0 CSP errors", async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") consoleErrors.push(msg.text());
+    });
+    await page.addInitScript(() => {
+      const cspList: string[] = [];
+      window.addEventListener("securitypolicyviolation", (e) => {
+        cspList.push(`${e.violatedDirective}:${e.blockedURI}`);
+      });
+      (window as unknown as { __GET_CSP_PV__?: () => string[] }).__GET_CSP_PV__ = () => cspList;
+    });
+
+    await page.goto("/?preview=ui");
+    await expect(page.getByText(/7 mantıksal cihaz bağlı/i)).toBeVisible();
+
+    await page.getByRole("button", { name: "Sonar", exact: true }).click();
+    await page.getByRole("tab", { name: /^Oyun$/i }).click();
+    await expect(page.getByText(/GG Fabrika EQ Kataloğu \(831\)/i)).toBeVisible();
+
+    await page.getByRole("button", { name: "Prism", exact: true }).click();
+    await expect(page.getByLabel(/2B Masa RGB Yerleşim Tuvali/i)).toBeVisible();
+
+    await page.getByRole("button", { name: "Aim Tools", exact: true }).click();
+    await expect(page.getByTestId("dualsense-gyro-aim-arena")).toBeVisible();
+
+    await page.getByRole("button", { name: "Moments", exact: true }).click();
+    await expect(page.getByText(/Moments — Tarayıcı Ekran & Klip Stüdyosu/i)).toBeVisible();
+
+    await page.getByRole("button", { name: "Ayarlar", exact: true }).click();
+    await page.getByRole("button", { name: /Cihaz Kataloğu/i }).click();
+    await expect(page.getByText(/401 fiziksel cihaz/i)).toBeVisible();
+
+    const cspPv = await page.evaluate(
+      () => (window as unknown as { __GET_CSP_PV__?: () => string[] }).__GET_CSP_PV__?.() ?? [],
+    );
+    expect(cspPv).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
 });

@@ -16,6 +16,13 @@ import {
   runApexOledRamTest,
   runApexReadSlot2AndBackup,
   runApexSlot5NoOpFlashTest,
+  runDualSenseBlockedResetTest,
+  runDualSenseIdentityTest,
+  runDualSenseLightbarTest,
+  runDualSenseNvsCalibrationTest,
+  runDualSenseRumblePulseTest,
+  runDualSenseTriggerWeaponTest,
+  runDualSenseUsbStatusTest,
   runNovaProStatusTest,
   runNovaProVolumeTest,
 } from "../lab/phase0-runners.js";
@@ -40,6 +47,7 @@ export function GuidedTestBench() {
   const aeroxWriteId = useId();
   const apexRamWriteId = useId();
   const apexFlashNoOpId = useId();
+  const dsNvsWriteId = useId();
 
   const findTransport = (family: string): ITransport | null => {
     const dev = logicalDevices.find((d) => d.logicalId === family);
@@ -50,12 +58,15 @@ export function GuidedTestBench() {
   const apexGen3 = findTransport("keyboard-apex-pro-gen3");
   const aerox5 = findTransport("mouse-aerox5-wireless");
   const novaPro = findTransport("headset-nova-pro");
+  const dualsense = findTransport("controller-dualsense");
 
   const canRunAerox3Write =
     aerox3 !== null && isWriteActionEnabled(flags, "aerox3ExperimentalWrites");
   const canRunApexRamWrite = apexGen3 !== null && isWriteActionEnabled(flags, "apexGen3RamWrites");
   const canRunApexFlashNoOp =
     apexGen3 !== null && isWriteActionEnabled(flags, "apexGen3FlashNoOpWrite");
+  const canRunDualSenseNvs =
+    dualsense !== null && isWriteActionEnabled(flags, "dualsenseNvsCalibration");
 
   const runAction = async (
     transport: ITransport | null,
@@ -176,6 +187,19 @@ export function GuidedTestBench() {
                 />
                 <label htmlFor={apexFlashNoOpId}>
                   {translate(locale, "bench.flagApexFlashNoOp")}
+                </label>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <input
+                  id={dsNvsWriteId}
+                  type="checkbox"
+                  checked={flags.dualsenseNvsCalibration}
+                  onChange={(e) => setFlag("dualsenseNvsCalibration", e.target.checked)}
+                />
+                <label htmlFor={dsNvsWriteId}>
+                  {locale === "tr"
+                    ? "DualSense NVS Kalibrasyon (0x80–0x83)"
+                    : "DualSense NVS Calibration (0x80–0x83)"}
                 </label>
               </div>
             </>
@@ -352,6 +376,70 @@ export function GuidedTestBench() {
               className="text-left text-xs rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface)] px-3 py-2 disabled:opacity-40 hover:border-[var(--color-lab-accent)]"
             >
               {translate(locale, "bench.novaVolume")}
+            </button>
+          </div>
+        </div>
+
+        <div className="rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface-alt)] p-4 space-y-2.5">
+          <h3 className="text-sm font-semibold">
+            {locale === "tr" ? "Sony DualSense (0x0CE6)" : "Sony DualSense (0x0CE6)"}
+          </h3>
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              disabled={!dualsense || busy}
+              onClick={() => void runAction(dualsense, "DS-01", runDualSenseIdentityTest)}
+              className="text-left text-xs rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface)] px-3 py-2 disabled:opacity-40 hover:border-[var(--color-lab-accent)]"
+            >
+              DS-01 Feature Identity (0x05/0x20/0x09)
+            </button>
+            <button
+              type="button"
+              disabled={!dualsense || busy}
+              onClick={() => void runAction(dualsense, "DS-02", runDualSenseUsbStatusTest)}
+              className="text-left text-xs rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface)] px-3 py-2 disabled:opacity-40 hover:border-[var(--color-lab-accent)]"
+            >
+              DS-02 USB 0x80-&gt;0x81 NVS &amp; Serial
+            </button>
+            <button
+              type="button"
+              disabled={!dualsense || busy}
+              onClick={() => void runAction(dualsense, "DS-03", runDualSenseLightbarTest)}
+              className="text-left text-xs rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface)] px-3 py-2 disabled:opacity-40 hover:border-[var(--color-lab-accent)]"
+            >
+              DS-03 Lightbar Cyan + P1 LED
+            </button>
+            <button
+              type="button"
+              disabled={!dualsense || busy}
+              onClick={() => void runAction(dualsense, "DS-04", runDualSenseTriggerWeaponTest)}
+              className="text-left text-xs rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface)] px-3 py-2 disabled:opacity-40 hover:border-[var(--color-lab-accent)]"
+            >
+              DS-04 R2 Weapon Trigger (0x25)
+            </button>
+            <button
+              type="button"
+              disabled={!dualsense || busy}
+              onClick={() => void runAction(dualsense, "DS-05", runDualSenseRumblePulseTest)}
+              className="text-left text-xs rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface)] px-3 py-2 disabled:opacity-40 hover:border-[var(--color-lab-accent)]"
+            >
+              DS-05 250ms Rumble Pulse
+            </button>
+            <button
+              type="button"
+              disabled={!dualsense || busy}
+              onClick={() => void runAction(dualsense, "DS-06", runDualSenseBlockedResetTest)}
+              className="text-left text-xs rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface)] px-3 py-2 disabled:opacity-40 hover:border-[var(--color-lab-accent)]"
+            >
+              DS-06 SafetyFirewall Block 0x80 [1,1]
+            </button>
+            <button
+              type="button"
+              disabled={!canRunDualSenseNvs || busy}
+              onClick={() => void runAction(dualsense, "DS-07", runDualSenseNvsCalibrationTest)}
+              className="text-left text-xs rounded border border-red-500/40 bg-red-950/20 px-3 py-2 text-[var(--color-lab-danger)] disabled:opacity-40"
+            >
+              DS-07 Stick Center RAM Cal (0x82)
             </button>
           </div>
         </div>

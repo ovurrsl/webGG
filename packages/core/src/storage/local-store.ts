@@ -1,4 +1,10 @@
 import { type IDBPDatabase, openDB } from "idb";
+import {
+  BUILTIN_QUICKSET_LOADOUTS,
+  isBuiltInQuickSetLoadoutId,
+  type QuickSetLoadoutRecord,
+  validateQuickSetLoadoutRecord,
+} from "../loadouts/quickset.js";
 import type { Aerox3ButtonSlotBinding } from "../profile/aerox3-codecs.js";
 import { validateSchema19Profile } from "../profile/crc32-ieee.js";
 import type { DeviceFamilyId } from "../registry/device-catalog.js";
@@ -48,6 +54,7 @@ export interface SaveDeviceShadowInput {
   readonly startupLighting?: number | undefined;
   readonly rainbowEnabled?: boolean | undefined;
   readonly novaSettings?: import("./migrations.js").NovaProPersistedSettings | undefined;
+  readonly dualSenseSettings?: import("./migrations.js").DualSensePersistedSettings | undefined;
 }
 
 export interface AppendAuditInput {
@@ -273,6 +280,7 @@ export class WebGGLocalStore {
     const startupLighting = input.startupLighting ?? existing?.startupLighting;
     const rainbowEnabled = input.rainbowEnabled ?? existing?.rainbowEnabled;
     const novaSettings = input.novaSettings ?? existing?.novaSettings;
+    const dualSenseSettings = input.dualSenseSettings ?? existing?.dualSenseSettings;
 
     const record: DeviceShadowStateRecord = {
       logicalId: input.logicalId,
@@ -299,6 +307,7 @@ export class WebGGLocalStore {
       ...(startupLighting !== undefined ? { startupLighting } : {}),
       ...(rainbowEnabled !== undefined ? { rainbowEnabled } : {}),
       ...(novaSettings !== undefined ? { novaSettings: { ...novaSettings } } : {}),
+      ...(dualSenseSettings !== undefined ? { dualSenseSettings: { ...dualSenseSettings } } : {}),
       updatedAtUtc: nowUtc,
     };
 
@@ -370,6 +379,66 @@ export class WebGGLocalStore {
     const db = await this.getDb();
     const all = await db.getAll("auditLogs");
     return all.sort((a, b) => (b.seq ?? 0) - (a.seq ?? 0)).slice(0, limit);
+  }
+
+  async listQuickSetLoadouts(): Promise<QuickSetLoadoutRecord[]> {
+    const db = await this.getDb();
+    if (!db.objectStoreNames.contains("quicksetLoadouts")) {
+      return BUILTIN_QUICKSET_LOADOUTS.map((item) => ({ ...item }));
+    }
+
+    const stored = await db.getAll("quicksetLoadouts");
+    const byId = new Map<string, QuickSetLoadoutRecord>();
+    for (const record of stored) {
+      byId.set(record.id, {
+        ...record,
+        builtIn: isBuiltInQuickSetLoadoutId(record.id),
+      });
+    }
+
+    const builtIns = BUILTIN_QUICKSET_LOADOUTS.map((preset) => {
+      const override = byId.get(preset.id);
+      return override ? { ...override, builtIn: true } : { ...preset };
+    });
+
+    const customs = stored
+      .filter((record) => !isBuiltInQuickSetLoadoutId(record.id))
+      .map((record) => ({ ...record, builtIn: false }))
+      .sort((a, b) => b.updatedAtUtc.localeCompare(a.updatedAtUtc) || a.id.localeCompare(b.id));
+
+    return [...builtIns, ...customs];
+  }
+
+  async putQuickSetLoadout(record: QuickSetLoadoutRecord): Promise<QuickSetLoadoutRecord> {
+    const validated = validateQuickSetLoadoutRecord(record);
+    const db = await this.getDb();
+    if (!db.objectStoreNames.contains("quicksetLoadouts")) {
+      throw new Error(
+        `Database "${this.dbName}" is opened below schema v3 and does not contain quicksetLoadouts.`,
+      );
+    }
+    await db.put("quicksetLoadouts", validated);
+    return validated;
+  }
+
+  async deleteQuickSetLoadout(id: string): Promise<void> {
+    if (typeof id !== "string" || id.trim().length === 0) {
+      throw new Error("Invalid QuickSet loadout id.");
+    }
+    const trimmedId = id.trim();
+    if (isBuiltInQuickSetLoadoutId(trimmedId)) {
+      throw new Error(`Cannot delete built-in QuickSet loadout "${trimmedId}".`);
+    }
+
+    const db = await this.getDb();
+    if (!db.objectStoreNames.contains("quicksetLoadouts")) {
+      return;
+    }
+    const existing = await db.get("quicksetLoadouts", trimmedId);
+    if (existing?.builtIn) {
+      throw new Error(`Cannot delete built-in QuickSet loadout "${trimmedId}".`);
+    }
+    await db.delete("quicksetLoadouts", trimmedId);
   }
 
   async close(): Promise<void> {

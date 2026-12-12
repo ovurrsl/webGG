@@ -1,30 +1,42 @@
 import {
   type Aerox3ButtonSlotBinding,
   type AuditLogRecord,
+  BUILTIN_QUICKSET_LOADOUTS,
   ChannelGate,
   type ConnectionMode,
   DEFAULT_AEROX5_BUTTON_SLOTS,
+  type DeviceCategory,
   type DeviceFamilyId,
   type DeviceShadowStateRecord,
   diffSchema19Profiles,
   exportSchema19BackupJson,
   exportShadowBackupJson,
+  fitBiquadPresetTo10BandDac,
+  type GgUniversalPidEntry,
+  isBuiltInQuickSetLoadoutId,
   type Locale,
   LogicalDeviceManager,
+  loadGgFactoryEqCatalog,
   type MouseButtonSlotWriteInput,
   mergeSelectedSchema19Sections,
   type NovaProPersistedSettings,
   PacketDemuxer,
   type ParsedBackupResult,
   parseAndVerifyBackupJson,
+  parseQuickSetLoadoutsJson,
+  type QuickSetLoadoutRecord,
+  type RgbColorRecord,
   requestPersistentStorage,
   resolveDeviceByPid,
   resolveSiblingModePid,
+  resolveUniversalSteelSeriesPid,
   SafetyFirewall,
   type Schema19VisualDiff,
   SleepCommandQueue,
+  exportQuickSetLoadoutsJson as serializeQuickSetLoadoutsJson,
   type TimelineUndoEntry,
   TimelineUndoManager,
+  validateQuickSetLoadoutRecord,
   WebGGLocalStore,
 } from "@webgg/core";
 import {
@@ -34,16 +46,38 @@ import {
   Arena9Driver,
   type Arena9Status,
   type BatteryState,
+  computeDynamicDualSenseLightbar,
   createDeviceDriver,
   DEFAULT_AEROX3_RGB,
   DEFAULT_AEROX3_STAGES,
   DEFAULT_AEROX5_STAGES,
   DEFAULT_ARENA9_RGB,
   DEFAULT_ARENA9_STATUS,
+  DEFAULT_AUDIO_TO_HAPTICS_CONFIG,
+  DEFAULT_DUALSENSE_OUTPUT_STATE,
   DEFAULT_QCK_PRISM_RGB,
   type DecodedSchema19KeyState,
   type DpiStage,
+  type DualSenseAdaptiveTriggerConfig,
+  DualSenseAudioHapticsEngine,
+  type DualSenseAudioHapticsStatus,
+  type DualSenseAudioSpectrumBands,
+  type DualSenseAudioToHapticsConfig,
+  DualSenseButtonMatrixTracker,
+  type DualSenseButtonStats,
+  type DualSenseDeviceIdentity,
+  DualSenseDriver,
+  type DualSenseDynamicLightbarMode,
+  type DualSenseHapticTexture,
+  type DualSenseInputTelemetry,
+  type DualSenseOutputState,
+  type DualSensePollingSnapshot,
+  DualSensePollingTracker,
+  DualSenseTouchGestureTracker,
+  type DualSenseTouchSnapshot,
   decodeSchema19Profile,
+  EMPTY_DUALSENSE_POLLING_SNAPSHOT,
+  evaluateDualSenseSceneShortcut,
   ISO_UK_TKL_88_KEYS,
   isSleepNackError,
   NovaProDriver,
@@ -57,32 +91,46 @@ import {
   ShadowConfirmationRequiredError,
 } from "@webgg/drivers";
 import {
+  type DeviceDeskPlacement,
   EffectsScheduler,
   evaluatePerKeyRgb,
+  evaluatePrismDeskPlacements,
   evaluateRgbZones,
+  loadUnifontGlyphMap,
   Oled128x40Buffer,
   PerKeyEffectsScheduler,
   type PerKeyRgbEffectSpec,
+  PRISM_TEMPLATES,
+  type PrismTemplateId,
+  renderQuickSetBadgeOledWidget128x40,
+  renderQuickSetBadgeOledWidget128x64,
   type StreamingPolicyMode,
   shouldPauseLiveStream,
 } from "@webgg/effects";
 import {
-  getGrantedSteelSeriesDevices,
+  DUALSENSE_EDGE_PRODUCT_ID,
+  DUALSENSE_PRODUCT_ID,
+  getGrantedSupportedDevices,
   type HidChannelKind,
   type ITransport,
   isWebHidSupported,
   listDeviceChannels,
+  requestSonyDualSenseDevice,
   requestSteelSeriesDevice,
+  requestSupportedControlDevices,
   subscribeWebHidHotplug,
   WebHidTransport,
 } from "@webgg/transport";
-import type {
-  BentoDeviceCardItem,
-  DualActuationUpdate,
-  RapidTapPair,
-  ScenePresetId,
-  WebGGAccent,
-  WebGGThemeMode,
+import {
+  type AimConnectedMouse,
+  type BentoDeviceCardItem,
+  buildDefaultDeskPlacements,
+  type DualActuationUpdate,
+  type RapidTapPair,
+  type ScenePresetId,
+  type SonarConnectedAudioDevice,
+  type WebGGAccent,
+  type WebGGThemeMode,
 } from "@webgg/ui";
 import { create } from "zustand";
 
@@ -143,6 +191,10 @@ interface LogicalRuntime {
   qckPrismBrightness: number;
   arena9Status: Arena9Status;
   arena9RgbZones: readonly [RgbColor, RgbColor, RgbColor, RgbColor];
+  dualSenseIdentity: DualSenseDeviceIdentity | null;
+  dualSenseTelemetry: DualSenseInputTelemetry | null;
+  dualSenseOutput: DualSenseOutputState;
+  universalEntry: GgUniversalPidEntry | null;
 }
 
 const DEFAULT_KEYS: readonly DecodedSchema19KeyState[] = Array.from({ length: 68 }, (_, idx) => ({
@@ -214,6 +266,15 @@ const asyncSubscribedTransportIds = new Map<string, string>(); // family -> tran
 const logicalRuntimes = new Map<string, LogicalRuntime>();
 const logicalManager = new LogicalDeviceManager();
 const firewall = new SafetyFirewall();
+const dualSenseAudio = new DualSenseAudioHapticsEngine();
+const dualSenseTelemetryUnsubs = new Map<string, () => void>();
+const dualSensePollingTracker = new DualSensePollingTracker();
+const dualSenseButtonTracker = new DualSenseButtonMatrixTracker();
+const dualSenseTouchTracker = new DualSenseTouchGestureTracker();
+let dualSenseLightbarTimer: ReturnType<typeof setInterval> | null = null;
+let lastDualSenseLightbarSyncMs = 0;
+let dualSensePrismSyncInFlight = false;
+let rumbleStopTimer: ReturnType<typeof setTimeout> | null = null;
 let localStore = new WebGGLocalStore();
 let hotplugUnsubscribe: (() => void) | null = null;
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
@@ -227,6 +288,7 @@ let apexTempRgbApplied = false;
 let apexStreamInFlight = false;
 let aeroxStreamInFlight = false;
 let qckPrismStreamInFlight = false;
+let prismPushInFlight = false;
 let visibilityHandler: (() => void) | null = null;
 
 function formatActionError(err: unknown, locale: Locale): string {
@@ -365,10 +427,30 @@ function getOrCreateLogicalRuntime(logicalId: string): LogicalRuntime {
       qckPrismBrightness: 0xff,
       arena9Status: DEFAULT_ARENA9_STATUS,
       arena9RgbZones: DEFAULT_ARENA9_RGB,
+      dualSenseIdentity: null,
+      dualSenseTelemetry: null,
+      dualSenseOutput: DEFAULT_DUALSENSE_OUTPUT_STATE,
+      universalEntry: null,
     };
     logicalRuntimes.set(logicalId, rt);
   }
   return rt;
+}
+
+function mapUniversalCategory(raw: string | null | undefined): DeviceCategory | null {
+  if (!raw) return null;
+  const lower = raw.toLowerCase();
+  if (lower.includes("keyboard")) return "keyboard";
+  if (lower.includes("mousemat") || lower.includes("mousepad")) return "mousepad";
+  if (lower.includes("mouse") || lower.includes("mice")) return "mouse";
+  if (lower.includes("speaker")) return "speaker";
+  if (lower.includes("headset") || lower.includes("audio")) return "headset";
+  if (lower.includes("controller") || lower.includes("gamepad")) return "controller";
+  return null;
+}
+
+function isPrismTemplateId(value: string): value is PrismTemplateId {
+  return PRISM_TEMPLATES.some((tpl) => tpl.id === value);
 }
 
 function runWithViewTransition(update: () => void): void {
@@ -403,12 +485,21 @@ function buildDeviceCards(): BentoDeviceCardItem[] {
     const sibling = resolveSiblingModePid(pid);
     const ungrantedSiblingMode =
       sibling && !snap.availableModes.includes(sibling.siblingMode) ? sibling.siblingMode : null;
+    const isUniversalReadOnly = snap.catalog === null;
+    const displayName =
+      isUniversalReadOnly && rt.universalEntry
+        ? rt.universalEntry.fullName || rt.universalEntry.name || snap.displayName
+        : snap.displayName;
+    const category = snap.catalog?.category ?? mapUniversalCategory(rt.universalEntry?.category);
+    const usbPidHex = isUniversalReadOnly
+      ? `0x${pid.toString(16).toUpperCase().padStart(4, "0")}`
+      : undefined;
     return {
       logicalId: snap.logicalId,
-      displayName: snap.displayName,
+      displayName,
       family,
       vendor: snap.catalog?.vendor ?? "steelseries",
-      category: snap.catalog?.category ?? null,
+      category,
       imagePath: snap.catalog?.imagePath ?? null,
       firmware: rt.firmware,
       activeMode: snap.activeMode,
@@ -430,9 +521,58 @@ function buildDeviceCards(): BentoDeviceCardItem[] {
           : family === "mouse-aerox3-gen2"
             ? false
             : undefined,
-      isWave3ReadOnly: snap.catalog?.wave === 3 && snap.catalog.family !== "audio-arena-9",
+      isWave3ReadOnly:
+        snap.catalog?.wave === 3 &&
+        snap.catalog.family !== "audio-arena-9" &&
+        snap.catalog.family !== "controller-dualsense",
+      isUniversalReadOnly,
+      usbPidHex,
     };
   });
+}
+
+function buildSonarConnectedDevices(): SonarConnectedAudioDevice[] {
+  const out: SonarConnectedAudioDevice[] = [];
+  for (const snap of logicalManager.listLogicalDevices()) {
+    const family = snap.catalog?.family;
+    if (family === "headset-nova-pro") {
+      const rt = getOrCreateLogicalRuntime(snap.logicalId);
+      out.push({
+        logicalId: snap.logicalId,
+        displayName: snap.displayName,
+        family,
+        currentBands10Db: [...(rt.novaStatus?.eqBandsDb ?? DEFAULT_NOVA_STATUS.eqBandsDb)],
+      });
+    } else if (family === "audio-arena-9") {
+      const rt = getOrCreateLogicalRuntime(snap.logicalId);
+      out.push({
+        logicalId: snap.logicalId,
+        displayName: snap.displayName,
+        family,
+        currentBands10Db: [...rt.arena9Status.eqBandsDb],
+      });
+    }
+  }
+  return out;
+}
+
+function buildAimConnectedMice(): AimConnectedMouse[] {
+  const out: AimConnectedMouse[] = [];
+  for (const snap of logicalManager.listLogicalDevices()) {
+    const family = snap.catalog?.family;
+    if (family === "mouse-aerox3-gen2" || family === "mouse-aerox5-wireless") {
+      const rt = getOrCreateLogicalRuntime(snap.logicalId);
+      const shadow = rt.mouseShadow ?? defaultShadowFor(snap.logicalId, family);
+      const activeStage = shadow.dpiStages[shadow.activeDpiIndex] ?? shadow.dpiStages[0];
+      out.push({
+        logicalId: snap.logicalId,
+        displayName: snap.displayName,
+        maxDpi: family === "mouse-aerox3-gen2" ? 26000 : 18000,
+        currentDpi: activeStage?.x ?? 1600,
+      });
+    }
+  }
+  return out;
 }
 
 function createDriverForSnapshot(logicalId: string) {
@@ -486,6 +626,13 @@ export interface WebAppState {
   readonly streamingActive: boolean;
   readonly streamingPaused: boolean;
   readonly activeScenePreset: ScenePresetId | null;
+  readonly customLoadouts: readonly QuickSetLoadoutRecord[];
+  readonly activeLoadoutId: string | null;
+  readonly prismTemplateId: PrismTemplateId;
+  readonly prismPlacements: readonly DeviceDeskPlacement[];
+  readonly prismStreamingActive: boolean;
+  readonly sonarConnectedDevices: readonly SonarConnectedAudioDevice[];
+  readonly aimConnectedMice: readonly AimConnectedMouse[];
   readonly pollingByte: number;
   readonly protectionDurationMs: number;
   readonly primaryBindings: readonly Schema19KeyBindingEntry[];
@@ -496,6 +643,23 @@ export interface WebAppState {
   readonly qckPrismBrightness: number;
   readonly activeArena9Status: Arena9Status;
   readonly arena9RgbZones: readonly [RgbColor, RgbColor, RgbColor, RgbColor];
+  readonly activeDualSenseIdentity: DualSenseDeviceIdentity | null;
+  readonly activeDualSenseTelemetry: DualSenseInputTelemetry | null;
+  readonly activeDualSenseOutput: DualSenseOutputState;
+  readonly activeDualSenseAudioStatus: DualSenseAudioHapticsStatus;
+  readonly dualSenseProductId: number;
+  readonly dualSensePolling: DualSensePollingSnapshot;
+  readonly dualSenseButtonStats: readonly DualSenseButtonStats[];
+  readonly dualSenseTouchSnapshot: DualSenseTouchSnapshot;
+  readonly dualSenseDynamicLightbarMode: DualSenseDynamicLightbarMode;
+  readonly dualSensePrismSync: boolean;
+  readonly dualSenseSceneShortcuts: boolean;
+  readonly dualSenseBtSlotAliases: Readonly<Record<string, string>>;
+  readonly dualSenseAudioToHapticsConfig: DualSenseAudioToHapticsConfig;
+  readonly dualSenseAudioBands: DualSenseAudioSpectrumBands;
+  readonly dualSenseNvsUnlocked: boolean;
+  readonly dualSenseMicActive: boolean;
+  readonly dualSenseMicLevel: number;
   readonly pendingSiblingPrompt: PendingSiblingPrompt | null;
   readonly statusMessage: string;
   clearStatusMessage(): void;
@@ -506,6 +670,25 @@ export interface WebAppState {
   setStreamingPolicy(policy: StreamingPolicyMode): void;
   toggleStreaming(active: boolean): Promise<void>;
   applyScenePreset(presetId: ScenePresetId): Promise<void>;
+  setPrismTemplateId(templateId: PrismTemplateId): void;
+  setPrismPlacements(placements: readonly DeviceDeskPlacement[]): void;
+  setPrismStreamingActive(active: boolean): void;
+  applySonarEqToDac(
+    logicalId: string,
+    bands10Db: readonly number[],
+    presetName?: string,
+  ): Promise<void>;
+  applyAimDpiToMouse(logicalId: string, dpi: number): Promise<void>;
+  pushPrismSpatialFrame(
+    colors: ReadonlyMap<string, RgbColorRecord> | Readonly<Record<string, RgbColorRecord>>,
+  ): Promise<void>;
+  saveCustomQuickSetLoadout(loadout: QuickSetLoadoutRecord): Promise<QuickSetLoadoutRecord>;
+  applyQuickSetLoadout(loadoutOrId: QuickSetLoadoutRecord | string): Promise<void>;
+  deleteCustomQuickSetLoadout(loadoutId: string): Promise<void>;
+  importQuickSetLoadoutsJson(
+    rawJsonOrLoadouts: string | readonly QuickSetLoadoutRecord[],
+  ): Promise<QuickSetLoadoutRecord[]>;
+  exportQuickSetLoadoutsJson(): string;
   initStorageAndReconnect(): Promise<void>;
   connectControlDevices(): Promise<void>;
   connectAsyncChannel(): Promise<void>;
@@ -588,6 +771,31 @@ export interface WebAppState {
   setArena9LightingIdleTimeout(level: number): Promise<void>;
   writeArena9RgbZones(zones: readonly [RgbColor, RgbColor, RgbColor, RgbColor]): Promise<void>;
   saveArena9Onboard(): Promise<void>;
+  connectDualSense(): Promise<void>;
+  updateDualSenseOutput(patch: Partial<DualSenseOutputState>): Promise<void>;
+  pulseDualSenseRumble(left: number, right: number): Promise<void>;
+  releaseDualSenseLeds(): Promise<void>;
+  powerOffDualSenseBt(): Promise<void>;
+  selectDualSenseAudioSink(): Promise<void>;
+  pulseDualSenseVoiceCoil(side: "left" | "right" | "both", frequencyHz?: number): Promise<void>;
+  playDualSenseHapticTexture(texture: DualSenseHapticTexture, frequencyHz?: number): Promise<void>;
+  playDualSenseSpeakerChime(): Promise<void>;
+  startDualSenseMicTest(loopback: boolean): Promise<void>;
+  stopDualSenseMicTest(): void;
+  recordAndPlayDualSenseMic(): Promise<void>;
+  startDualSenseAudioToHaptics(): Promise<void>;
+  updateDualSenseAudioToHapticsConfig(patch: Partial<DualSenseAudioToHapticsConfig>): void;
+  stopDualSenseAudioToHaptics(): void;
+  setDualSenseDynamicLightbarMode(mode: DualSenseDynamicLightbarMode): Promise<void>;
+  setDualSensePrismSync(enabled: boolean): Promise<void>;
+  setDualSenseSceneShortcuts(enabled: boolean): Promise<void>;
+  setDualSenseBtSlotAlias(slotIndex: number, alias: string): Promise<void>;
+  resetDualSensePollingStats(): void;
+  resetDualSenseButtonStats(): void;
+  resetDualSenseTouchpad(): void;
+  refreshDualSenseIdentity(): Promise<void>;
+  setDualSenseNvsUnlocked(unlocked: boolean): void;
+  runDualSenseCalibration(kind: "center" | "range", commitPermanent: boolean): Promise<void>;
   flushSleepQueue(logicalId: string): Promise<void>;
   resetForTests(dbName?: string): Promise<void>;
 }
@@ -616,8 +824,14 @@ function defaultShadowFor(
       deviceFamily: snapFamily,
       firstWriteConfirmed: false,
       confirmedAtUtc: null,
-      dpiStages: DEFAULT_AEROX5_STAGES,
-      activeDpiIndex: 1,
+      dpiStages: [
+        { x: 400, y: 400, lod: 0 },
+        { x: 800, y: 800, lod: 0 },
+        { x: 1200, y: 1200, lod: 0 },
+        { x: 2400, y: 2400, lod: 0 },
+        { x: 3200, y: 3200, lod: 0 },
+      ],
+      activeDpiIndex: 2,
       pollingWirelessHz: 1000,
       pollingWiredHz: 1000,
       rgbZones: DEFAULT_AEROX3_RGB,
@@ -682,12 +896,39 @@ export const useWebStore = create<WebAppState>((set, get) => {
     const focusedId = get().focusedLogicalId;
     const rt = focusedId ? getOrCreateLogicalRuntime(focusedId) : null;
     const snap = focusedId ? logicalManager.getLogicalDevice(focusedId) : null;
+    const dsLogicalId =
+      snap?.catalog?.family === "controller-dualsense"
+        ? snap.logicalId
+        : (logicalManager.getLogicalDevice("controller-dualsense")?.logicalId ?? null);
+    const dsRt = dsLogicalId ? getOrCreateLogicalRuntime(dsLogicalId) : null;
 
     const streamingPaused = evaluateUiStreamingPaused();
+    const cards = buildDeviceCards();
+    const currentPlacements = get().prismPlacements;
+    const syncedPlacements =
+      cards.length === 0
+        ? currentPlacements
+        : (() => {
+            const existingById = new Map(currentPlacements.map((p) => [p.logicalId, p]));
+            return buildDefaultDeskPlacements(cards).map(
+              (def) => existingById.get(def.logicalId) ?? def,
+            );
+          })();
 
     set({
-      devices: buildDeviceCards(),
+      devices: cards,
       streamingPaused,
+      prismPlacements: syncedPlacements,
+      sonarConnectedDevices: buildSonarConnectedDevices(),
+      aimConnectedMice: buildAimConnectedMice(),
+      ...(dsRt
+        ? {
+            activeDualSenseIdentity: dsRt.dualSenseIdentity,
+            activeDualSenseTelemetry: dsRt.dualSenseTelemetry,
+            activeDualSenseOutput: dsRt.dualSenseOutput,
+            activeDualSenseAudioStatus: dualSenseAudio.getStatus(),
+          }
+        : {}),
       ...(rt
         ? {
             activeSlot: rt.activeSlot,
@@ -723,6 +964,84 @@ export const useWebStore = create<WebAppState>((set, get) => {
         : {}),
       ...(statusMessage !== undefined ? { statusMessage } : {}),
     });
+  };
+
+  const pushDynamicDualSenseColor = async (
+    logicalId: string,
+    telemetry: DualSenseInputTelemetry | null,
+    bands?: DualSenseAudioSpectrumBands,
+  ): Promise<void> => {
+    const state = get();
+    if (state.dualSenseDynamicLightbarMode === "static") return;
+    const now = Date.now();
+    if (now - lastDualSenseLightbarSyncMs < 95) return;
+    lastDualSenseLightbarSyncMs = now;
+
+    const rt = getOrCreateLogicalRuntime(logicalId);
+    const rumblePeak = Math.max(rt.dualSenseOutput.rumbleLeft, rt.dualSenseOutput.rumbleRight);
+    const nextColor = computeDynamicDualSenseLightbar(state.dualSenseDynamicLightbarMode, {
+      baseColor: rt.dualSenseOutput.lightbar,
+      telemetry,
+      audioBands: bands ?? state.dualSenseAudioBands,
+      rumblePeak,
+      phaseMs: now,
+    });
+
+    const driver = createDriverForSnapshot(logicalId);
+    if (driver instanceof DualSenseDriver) {
+      await driver
+        .applyOutputState({ ...rt.dualSenseOutput, lightbar: nextColor })
+        .catch(() => undefined);
+    }
+
+    if (state.dualSensePrismSync && !dualSensePrismSyncInFlight) {
+      dualSensePrismSyncInFlight = true;
+      try {
+        for (const snap of logicalManager.listLogicalDevices()) {
+          const devFamily = snap.catalog?.family;
+          if (!devFamily || devFamily === "controller-dualsense") continue;
+          const d = createDriverForSnapshot(snap.logicalId);
+          if (d instanceof QckPrismDriver) {
+            await d.writeTwoZoneRgb([nextColor, nextColor]).catch(() => undefined);
+          } else if (d instanceof Aerox3Gen2Driver || d instanceof Aerox5Driver) {
+            await d.writeZoneRgb([nextColor, nextColor, nextColor]).catch(() => undefined);
+          } else if (d instanceof Arena9Driver) {
+            await d
+              .writeFourZoneRgb([nextColor, nextColor, nextColor, nextColor])
+              .catch(() => undefined);
+          }
+        }
+      } finally {
+        dualSensePrismSyncInFlight = false;
+      }
+    }
+  };
+
+  const stopDualSenseLightbarTimer = () => {
+    if (dualSenseLightbarTimer !== null) {
+      clearInterval(dualSenseLightbarTimer);
+      dualSenseLightbarTimer = null;
+    }
+  };
+
+  const syncDualSenseLightbarTimer = () => {
+    const mode = get().dualSenseDynamicLightbarMode;
+    const dsSnap = logicalManager.getLogicalDevice("controller-dualsense");
+    if (!dsSnap || (mode !== "rainbow_prism" && mode !== "battery")) {
+      stopDualSenseLightbarTimer();
+      return;
+    }
+    if (dualSenseLightbarTimer !== null) return;
+    dualSenseLightbarTimer = setInterval(() => {
+      const curSnap = logicalManager.getLogicalDevice("controller-dualsense");
+      const curMode = get().dualSenseDynamicLightbarMode;
+      if (!curSnap || (curMode !== "rainbow_prism" && curMode !== "battery")) {
+        stopDualSenseLightbarTimer();
+        return;
+      }
+      const rt = getOrCreateLogicalRuntime(curSnap.logicalId);
+      void pushDynamicDualSenseColor(curSnap.logicalId, rt.dualSenseTelemetry);
+    }, 150);
   };
 
   const syncStreamingState = async (): Promise<void> => {
@@ -988,7 +1307,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
     if (existingSnap?.availableModes.includes(sibling.siblingMode)) {
       return;
     }
-    const granted = await getGrantedSteelSeriesDevices().catch(() => []);
+    const granted = await getGrantedSupportedDevices().catch(() => []);
     const alreadyGranted = granted.some((d) => d.productId === sibling.siblingPid);
     if (!alreadyGranted) {
       set({
@@ -1196,6 +1515,118 @@ export const useWebStore = create<WebAppState>((set, get) => {
           rt.firmware = hw.firmware;
         }
       }
+    } else if (family === "controller-dualsense" && driver instanceof DualSenseDriver) {
+      const activePid = snap.activeTransport.getSummary().productId;
+      const isEdge = activePid === DUALSENSE_EDGE_PRODUCT_ID;
+      set({
+        dualSenseProductId: activePid,
+        dualSenseButtonStats: dualSenseButtonTracker.getSnapshot(isEdge),
+        dualSenseTouchSnapshot: dualSenseTouchTracker.getSnapshot(),
+      });
+      const identity = await driver.readDeviceIdentity().catch(() => null);
+      if (identity) {
+        rt.dualSenseIdentity = identity;
+        if (identity.firmware) {
+          rt.firmware = `${identity.firmware.bdmRevision} · ${identity.firmware.updateVersionHex}`;
+        }
+      }
+      const existingShadow = await driver.readShadow().catch(() => null);
+      if (existingShadow?.dualSenseSettings) {
+        const saved = existingShadow.dualSenseSettings;
+        rt.dualSenseOutput = {
+          ...rt.dualSenseOutput,
+          lightbar: saved.lightbar,
+          lightbarBrightness: saved.lightbarBrightness,
+          playerLeds: saved.playerLeds,
+          muteLed: saved.muteLed,
+          headphoneVolume: saved.headphoneVolume,
+          speakerVolume: saved.speakerVolume,
+          micVolume: saved.micVolume,
+          speakerPreampGain: saved.speakerPreampGain,
+          rumbleAttenuation: saved.rumbleAttenuation,
+          triggerAttenuation: saved.triggerAttenuation,
+          audioRoute: saved.audioRoute,
+          hapticLowPassFilter: saved.hapticLowPassFilter,
+          leftTrigger: saved.leftTrigger as unknown as DualSenseAdaptiveTriggerConfig,
+          rightTrigger: saved.rightTrigger as unknown as DualSenseAdaptiveTriggerConfig,
+        };
+        set({
+          ...(saved.dynamicLightbarMode !== undefined
+            ? { dualSenseDynamicLightbarMode: saved.dynamicLightbarMode }
+            : {}),
+          ...(saved.prismSyncEnabled !== undefined
+            ? { dualSensePrismSync: saved.prismSyncEnabled }
+            : {}),
+          ...(saved.sceneShortcutsEnabled !== undefined
+            ? { dualSenseSceneShortcuts: saved.sceneShortcutsEnabled }
+            : {}),
+          ...(saved.btSlotAliases !== undefined
+            ? { dualSenseBtSlotAliases: saved.btSlotAliases }
+            : {}),
+        });
+        await driver.applyOutputState(rt.dualSenseOutput).catch(() => undefined);
+      }
+      syncDualSenseLightbarTimer();
+      if (!dualSenseTelemetryUnsubs.has(snap.activeTransport.id)) {
+        let lastUiSyncMs = 0;
+        let prevShortcutTel: DualSenseInputTelemetry | null = null;
+        const unsub = driver.subscribeTelemetry((telemetry, frameTimestampMs) => {
+          const prevTel = prevShortcutTel;
+          prevShortcutTel = telemetry;
+          rt.dualSenseTelemetry = telemetry;
+          rt.battery = {
+            connectionState: "connected",
+            percent: telemetry.batteryPercent,
+            isCharging: telemetry.isCharging,
+            rawStatus: null,
+            dockBatteryBars: null,
+          };
+          const now = Date.now();
+          const sampleTs =
+            typeof frameTimestampMs === "number" &&
+            Number.isFinite(frameTimestampMs) &&
+            frameTimestampMs > 0
+              ? frameTimestampMs
+              : now;
+          const curEdge =
+            (logicalManager.getLogicalDevice(logicalId)?.activeTransport.getSummary().productId ??
+              activePid) === DUALSENSE_EDGE_PRODUCT_ID;
+          dualSensePollingTracker.ingest(sampleTs, telemetry.crcValid, telemetry.transportMode);
+          const nextButtonStats = dualSenseButtonTracker.ingest(telemetry, sampleTs, curEdge);
+          const nextTouchSnapshot = dualSenseTouchTracker.ingest(telemetry, sampleTs);
+
+          if (get().dualSenseSceneShortcuts) {
+            const shortcut = evaluateDualSenseSceneShortcut(prevTel, telemetry);
+            if (shortcut) {
+              const targetPreset: ScenePresetId =
+                shortcut === "competitive"
+                  ? "fps"
+                  : shortcut === "stealth"
+                    ? "silent"
+                    : "productivity";
+              void get().applyScenePreset(targetPreset);
+            }
+          }
+
+          if (get().dualSenseDynamicLightbarMode !== "static") {
+            void pushDynamicDualSenseColor(logicalId, telemetry);
+          }
+
+          if (now - lastUiSyncMs >= 40) {
+            lastUiSyncMs = now;
+            const focusedIsDs = get().focusedLogicalId === logicalId;
+            set({
+              activeDualSenseTelemetry: telemetry,
+              ...(focusedIsDs ? { activeBattery: rt.battery } : {}),
+              dualSensePolling: dualSensePollingTracker.getSnapshot(),
+              dualSenseButtonStats: nextButtonStats,
+              dualSenseTouchSnapshot: nextTouchSnapshot,
+              devices: buildDeviceCards(),
+            });
+          }
+        });
+        dualSenseTelemetryUnsubs.set(snap.activeTransport.id, unsub);
+      }
     }
 
     if (
@@ -1316,7 +1747,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
 
   const ingestTransport = async (transport: ITransport): Promise<void> => {
     const summary = transport.getSummary();
-    const match = resolveDeviceByPid(summary.productId);
+    const match = resolveDeviceByPid(summary.productId, summary);
     if ((summary.channel === "asyncEvent" || summary.channel === "novaSync") && match) {
       if (!transport.isOpen()) await transport.open();
       const family = match.entry.family;
@@ -1350,6 +1781,9 @@ export const useWebStore = create<WebAppState>((set, get) => {
     const prevSnap = match ? logicalManager.getLogicalDevice(match.entry.family) : null;
     const snap = logicalManager.attachTransport(transport);
     const rt = getOrCreateLogicalRuntime(snap.logicalId);
+    if (!match && summary.vendorId === 0x1038) {
+      rt.universalEntry = await resolveUniversalSteelSeriesPid(summary.productId).catch(() => null);
+    }
 
     if (snap.activeMode === "wired" && prevSnap?.activeMode !== "wired") {
       if (rt.battery?.connectionState === "connected_sleeping") {
@@ -1438,7 +1872,18 @@ export const useWebStore = create<WebAppState>((set, get) => {
     if (channelMap) {
       for (const [channel, transportId] of channelMap.entries()) {
         transportIdToHid.delete(transportId);
-        if (channel === "control") {
+        dualSenseTelemetryUnsubs.get(transportId)?.();
+        dualSenseTelemetryUnsubs.delete(transportId);
+        if (channel === "gamepad" || match?.entry.family === "controller-dualsense") {
+          dualSenseAudio.stopAudioToHaptics();
+          dualSenseAudio.stopMicTest();
+          set({
+            dualSenseMicActive: false,
+            dualSenseMicLevel: 0,
+            activeDualSenseAudioStatus: dualSenseAudio.getStatus(),
+          });
+        }
+        if (channel === "control" || channel === "gamepad") {
           for (const dev of logicalManager.listLogicalDevices()) {
             if (Object.values(dev.transportsByMode).some((t) => t?.id === transportId)) {
               affectedLogicalIds.add(dev.logicalId);
@@ -1491,6 +1936,8 @@ export const useWebStore = create<WebAppState>((set, get) => {
           aeroxRainbowScheduler?.stop();
           aeroxRainbowScheduler = null;
           aeroxStreamInFlight = false;
+        } else if (logicalId === "controller-dualsense") {
+          stopDualSenseLightbarTimer();
         }
         if (get().focusedLogicalId === logicalId) {
           lastFocusedLogicalId = logicalId;
@@ -1667,6 +2114,13 @@ export const useWebStore = create<WebAppState>((set, get) => {
     streamingActive: false,
     streamingPaused: false,
     activeScenePreset: null,
+    customLoadouts: [],
+    activeLoadoutId: null,
+    prismTemplateId: "rainbow_wave",
+    prismPlacements: [],
+    prismStreamingActive: false,
+    sonarConnectedDevices: [],
+    aimConnectedMice: [],
     pollingByte: 0x01,
     protectionDurationMs: 120,
     primaryBindings: [],
@@ -1677,6 +2131,23 @@ export const useWebStore = create<WebAppState>((set, get) => {
     qckPrismBrightness: 0xff,
     activeArena9Status: DEFAULT_ARENA9_STATUS,
     arena9RgbZones: DEFAULT_ARENA9_RGB,
+    activeDualSenseIdentity: null,
+    activeDualSenseTelemetry: null,
+    activeDualSenseOutput: DEFAULT_DUALSENSE_OUTPUT_STATE,
+    activeDualSenseAudioStatus: dualSenseAudio.getStatus(),
+    dualSenseProductId: DUALSENSE_PRODUCT_ID,
+    dualSensePolling: EMPTY_DUALSENSE_POLLING_SNAPSHOT,
+    dualSenseButtonStats: dualSenseButtonTracker.getSnapshot(false),
+    dualSenseTouchSnapshot: dualSenseTouchTracker.getSnapshot(),
+    dualSenseDynamicLightbarMode: "static",
+    dualSensePrismSync: false,
+    dualSenseSceneShortcuts: true,
+    dualSenseBtSlotAliases: {},
+    dualSenseAudioToHapticsConfig: DEFAULT_AUDIO_TO_HAPTICS_CONFIG,
+    dualSenseAudioBands: { bass: 0, mid: 0, treble: 0, rms: 0 },
+    dualSenseNvsUnlocked: false,
+    dualSenseMicActive: false,
+    dualSenseMicLevel: 0,
     pendingSiblingPrompt: null,
     statusMessage: "",
     clearStatusMessage: () => set({ statusMessage: "" }),
@@ -1714,6 +2185,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
     },
 
     applyScenePreset: async (presetId) => {
+      set({ activeLoadoutId: presetId });
       const runPresetDeviceStep = async (
         snap: NonNullable<ReturnType<typeof logicalManager.getLogicalDevice>>,
         rt: LogicalRuntime,
@@ -1978,15 +2450,426 @@ export const useWebStore = create<WebAppState>((set, get) => {
             rt.mouseShadow = await driver.writeTwoZoneRgb(targetZones);
             rt.qckPrismRgbZones = targetZones;
           });
+        } else if (family === "controller-dualsense" && driver instanceof DualSenseDriver) {
+          const patch: Partial<DualSenseOutputState> =
+            presetId === "fps"
+              ? {
+                  leftTrigger: {
+                    mode: "bow",
+                    startPosition: 1,
+                    endPosition: 7,
+                    strength: 5,
+                    snapForce: 7,
+                  },
+                  rightTrigger: {
+                    mode: "weapon",
+                    startPosition: 2,
+                    endPosition: 6,
+                    strength: 8,
+                  },
+                  lightbar: { r: 255, g: 81, b: 0 },
+                  lightbarBrightness: 0,
+                }
+              : presetId === "productivity"
+                ? {
+                    leftTrigger: { mode: "off" },
+                    rightTrigger: { mode: "off" },
+                    lightbar: { r: 0, g: 229, b: 255 },
+                    lightbarBrightness: 1,
+                  }
+                : {
+                    leftTrigger: { mode: "off" },
+                    rightTrigger: { mode: "off" },
+                    lightbar: { r: 16, g: 24, b: 36 },
+                    lightbarBrightness: 2,
+                  };
+          const merged = { ...rt.dualSenseOutput, ...patch };
+          await driver.applyOutputState(merged).catch(() => undefined);
+          rt.dualSenseOutput = merged;
+          await driver.saveShadow(merged).catch(() => undefined);
         }
       }
 
-      set({ activeScenePreset: presetId });
+      set({ activeScenePreset: presetId, activeLoadoutId: presetId });
       syncViewState(`Sahne ön ayarı RAM'e uygulandı: ${presetId}`);
+    },
+
+    setPrismTemplateId: (templateId) => set({ prismTemplateId: templateId }),
+
+    setPrismPlacements: (placements) => set({ prismPlacements: [...placements] }),
+
+    setPrismStreamingActive: (active) => set({ prismStreamingActive: active }),
+
+    applySonarEqToDac: async (logicalId, bands10Db, presetName = "Sonar EQ") => {
+      const driver = createDriverForSnapshot(logicalId);
+      if (!(driver instanceof NovaProDriver || driver instanceof Arena9Driver)) {
+        syncViewState(
+          get().locale === "tr"
+            ? "Bağlı Nova Pro veya Arena 9 DAC bulunamadı."
+            : "No connected Nova Pro or Arena 9 DAC found.",
+        );
+        return;
+      }
+      const rt = getOrCreateLogicalRuntime(logicalId);
+      const clamped = bands10Db.slice(0, 10).map((db) => {
+        if (!Number.isFinite(db)) return 0;
+        const c = Math.max(-10, Math.min(10, db));
+        const q = Math.round(c * 2) / 2;
+        return q === 0 ? 0 : q;
+      });
+      while (clamped.length < 10) clamped.push(0);
+      await runSafeAction(
+        async () => {
+          await driver.setCustomEq(clamped);
+          if (driver instanceof NovaProDriver) {
+            rt.novaStatus = {
+              ...(rt.novaStatus ?? DEFAULT_NOVA_STATUS),
+              eqPreset: 4,
+              eqBandsDb: clamped,
+            };
+          } else {
+            rt.arena9Status = {
+              ...rt.arena9Status,
+              eqPreset: 5,
+              eqBandsDb: clamped,
+            };
+          }
+        },
+        get().locale === "tr"
+          ? `${presetName} → DAC RAM'e uygulandı (0x33)`
+          : `Applied ${presetName} → DAC RAM (0x33)`,
+      );
+    },
+
+    applyAimDpiToMouse: async (logicalId, dpi) => {
+      const driver = createDriverForSnapshot(logicalId);
+      if (!(driver instanceof Aerox3Gen2Driver || driver instanceof Aerox5Driver)) {
+        syncViewState(
+          get().locale === "tr"
+            ? "Bağlı Aerox 3 veya Aerox 5 fare bulunamadı."
+            : "No connected Aerox 3 or Aerox 5 mouse found.",
+        );
+        return;
+      }
+      const snap = logicalManager.getLogicalDevice(logicalId);
+      const family = snap?.catalog?.family ?? "mouse-aerox3-gen2";
+      const rt = getOrCreateLogicalRuntime(logicalId);
+      const maxDpi = driver instanceof Aerox3Gen2Driver ? 26000 : 18000;
+      const quantized = Math.max(100, Math.min(maxDpi, Math.round(dpi / 100) * 100));
+      const baseShadow = rt.mouseShadow ?? defaultShadowFor(logicalId, family);
+      const existingStages =
+        baseShadow.dpiStages.length > 0
+          ? baseShadow.dpiStages
+          : driver instanceof Aerox3Gen2Driver
+            ? DEFAULT_AEROX3_STAGES
+            : DEFAULT_AEROX5_STAGES;
+      const activeIdx = Math.max(0, Math.min(existingStages.length - 1, baseShadow.activeDpiIndex));
+      const nextStages = existingStages.map((s, idx) =>
+        idx === activeIdx ? { x: quantized, y: quantized, lod: s.lod } : s,
+      );
+      const res = await runQueueableAction(rt, "mouse-dpi", `Aim CPI ${quantized}`, async () => {
+        rt.mouseShadow = await driver.writeDpiStages(nextStages, activeIdx);
+      });
+      if (res === "ok") {
+        syncViewState(
+          get().locale === "tr"
+            ? `${snap?.displayName ?? "Fare"} → ${quantized} CPI (RAM) uygulandı`
+            : `Applied ${quantized} CPI (RAM) to ${snap?.displayName ?? "Mouse"}`,
+        );
+      }
+    },
+
+    pushPrismSpatialFrame: async (colors) => {
+      if (prismPushInFlight) return;
+      prismPushInFlight = true;
+      try {
+        const policy = get().streamingPolicy;
+        const entries: [string, RgbColorRecord][] =
+          colors instanceof Map
+            ? Array.from(colors.entries())
+            : Object.entries(colors as Readonly<Record<string, RgbColorRecord>>);
+        for (const [logicalId, rawColor] of entries) {
+          if (!rawColor) continue;
+          const color: RgbColor = {
+            r: Math.max(0, Math.min(255, Math.round(rawColor.r))),
+            g: Math.max(0, Math.min(255, Math.round(rawColor.g))),
+            b: Math.max(0, Math.min(255, Math.round(rawColor.b))),
+          };
+          const snap = logicalManager.getLogicalDevice(logicalId);
+          const driver = createDriverForSnapshot(logicalId);
+          const rt = getOrCreateLogicalRuntime(logicalId);
+          if (!snap || !driver) continue;
+          if (
+            policy !== "singleFrame" &&
+            (computePauseForBattery(policy, rt.battery) ||
+              rt.battery?.connectionState === "connected_sleeping")
+          ) {
+            continue;
+          }
+          if (driver instanceof ApexProGen3Driver) {
+            const perKeyMap: Record<string, RgbColor> = {};
+            for (const k of ISO_UK_TKL_88_KEYS) {
+              if (k.hidUsage !== null) {
+                perKeyMap[k.id] = color;
+              }
+            }
+            rt.perKeyRgb = perKeyMap;
+            apexTempRgbApplied = true;
+            await driver.applyTemporaryRgb(toApexRgbUpdates(perKeyMap)).catch(() => undefined);
+          } else if (driver instanceof Aerox3Gen2Driver) {
+            const nextShadow = await driver.writeZoneRgb([color, color, color]).catch(() => null);
+            if (nextShadow) rt.mouseShadow = nextShadow;
+          } else if (driver instanceof Aerox5Driver && rt.mouseShadow?.firstWriteConfirmed) {
+            const nextShadow = await driver.writeZoneRgb([color, color, color]).catch(() => null);
+            if (nextShadow) rt.mouseShadow = nextShadow;
+          } else if (driver instanceof QckPrismDriver) {
+            const nextShadow = await driver.writeTwoZoneRgb([color, color]).catch(() => null);
+            rt.qckPrismRgbZones = [color, color];
+            if (nextShadow) rt.mouseShadow = nextShadow;
+          } else if (driver instanceof Arena9Driver) {
+            await driver.writeFourZoneRgb([color, color, color, color]).catch(() => undefined);
+            rt.arena9RgbZones = [color, color, color, color];
+          } else if (driver instanceof DualSenseDriver) {
+            const merged = { ...rt.dualSenseOutput, lightbar: color };
+            await driver.applyOutputState(merged).catch(() => undefined);
+            rt.dualSenseOutput = merged;
+          }
+        }
+        syncViewState();
+      } finally {
+        prismPushInFlight = false;
+      }
+    },
+
+    saveCustomQuickSetLoadout: async (loadout) => {
+      const validated = validateQuickSetLoadoutRecord({
+        ...loadout,
+        builtIn: false,
+        updatedAtUtc: new Date().toISOString(),
+      });
+      await localStore.putQuickSetLoadout(validated);
+      await localStore
+        .appendAuditEntry({
+          category: "quickset_loadout",
+          severity: "info",
+          summary: `Saved QuickSet loadout "${validated.name}" (${validated.id})`,
+        })
+        .catch(() => undefined);
+      const all = await localStore.listQuickSetLoadouts();
+      set({ customLoadouts: all.filter((item) => !item.builtIn) });
+      syncViewState(
+        get().locale === "tr"
+          ? `QuickSet profili kaydedildi: ${validated.name}`
+          : `Saved QuickSet loadout: ${validated.name}`,
+      );
+      return validated;
+    },
+
+    deleteCustomQuickSetLoadout: async (loadoutId) => {
+      await localStore.deleteQuickSetLoadout(loadoutId);
+      const all = await localStore.listQuickSetLoadouts();
+      set((prev) => ({
+        customLoadouts: all.filter((item) => !item.builtIn),
+        activeLoadoutId: prev.activeLoadoutId === loadoutId ? null : prev.activeLoadoutId,
+      }));
+      syncViewState(
+        get().locale === "tr" ? "QuickSet profili silindi." : "QuickSet loadout deleted.",
+      );
+    },
+
+    importQuickSetLoadoutsJson: async (rawJsonOrLoadouts) => {
+      const parsed =
+        typeof rawJsonOrLoadouts === "string"
+          ? parseQuickSetLoadoutsJson(rawJsonOrLoadouts)
+          : rawJsonOrLoadouts.map((item, idx) =>
+              validateQuickSetLoadoutRecord(item, `loadouts[${idx}]`),
+            );
+      const saved: QuickSetLoadoutRecord[] = [];
+      for (const item of parsed) {
+        if (item.builtIn || isBuiltInQuickSetLoadoutId(item.id)) continue;
+        const put = await localStore.putQuickSetLoadout({ ...item, builtIn: false });
+        saved.push(put);
+      }
+      const all = await localStore.listQuickSetLoadouts();
+      set({ customLoadouts: all.filter((item) => !item.builtIn) });
+      syncViewState(
+        get().locale === "tr"
+          ? `${saved.length} QuickSet profili içe aktarıldı.`
+          : `Imported ${saved.length} QuickSet loadout(s).`,
+      );
+      return saved;
+    },
+
+    exportQuickSetLoadoutsJson: () => serializeQuickSetLoadoutsJson(get().customLoadouts),
+
+    applyQuickSetLoadout: async (loadoutOrId) => {
+      const loadout =
+        typeof loadoutOrId === "string"
+          ? ([...BUILTIN_QUICKSET_LOADOUTS, ...get().customLoadouts].find(
+              (l) => l.id === loadoutOrId,
+            ) ?? null)
+          : loadoutOrId;
+      if (!loadout) return;
+
+      if (isBuiltInQuickSetLoadoutId(loadout.id)) {
+        await get().applyScenePreset(loadout.id);
+        return;
+      }
+
+      const eqCatalog =
+        loadout.dacEqPresetId !== null ? await loadGgFactoryEqCatalog().catch(() => []) : [];
+      const matchedEq =
+        loadout.dacEqPresetId !== null
+          ? (eqCatalog.find(
+              (p) =>
+                p.id === loadout.dacEqPresetId ||
+                p.name.toLowerCase() === loadout.dacEqPresetId?.toLowerCase(),
+            ) ?? null)
+          : null;
+      const fittedEqBands = matchedEq ? fitBiquadPresetTo10BandDac(matchedEq) : null;
+
+      const oledGlyphMap =
+        loadout.oledBadgeText !== null
+          ? await loadUnifontGlyphMap().catch(() => undefined)
+          : undefined;
+      const renderBadge128x40 =
+        loadout.oledBadgeText !== null ? renderQuickSetBadgeOledWidget128x40 : null;
+      const renderBadge128x64 =
+        loadout.oledBadgeText !== null ? renderQuickSetBadgeOledWidget128x64 : null;
+
+      const connectedCount = logicalManager.listLogicalDevices().length;
+
+      for (const snap of logicalManager.listLogicalDevices()) {
+        const driver = createDriverForSnapshot(snap.logicalId);
+        const rt = getOrCreateLogicalRuntime(snap.logicalId);
+        const family = snap.catalog?.family;
+        if (!driver || !family) continue;
+
+        if (family === "keyboard-apex-pro-gen3" && driver instanceof ApexProGen3Driver) {
+          if (loadout.apexSlot !== null) {
+            await driver.activateSlot(loadout.apexSlot).catch(() => undefined);
+            rt.activeSlot = loadout.apexSlot;
+          }
+          if (loadout.apexActuationTenthsMm !== null) {
+            const wasd = ISO_UK_TKL_88_KEYS.filter(
+              (k) => k.isAnalog && k.hidUsage !== null && ["W", "A", "S", "D"].includes(k.id),
+            );
+            const wasdIndices = new Set(wasd.map((k) => k.physicalIndex));
+            await driver
+              .applyLiveActuation(
+                wasd.map((k) => ({
+                  hidUsage: k.hidUsage ?? 0,
+                  tenthsMm: loadout.apexActuationTenthsMm ?? 20,
+                })),
+              )
+              .catch(() => undefined);
+            if (rt.workingBlob) {
+              rt.workingBlob = patchSchema19Profile(rt.workingBlob, {
+                keyUpdates: wasd.map((k) => ({
+                  physicalIndex: k.physicalIndex,
+                  actuationTenthsMm: loadout.apexActuationTenthsMm ?? 20,
+                })),
+              });
+              rt.undoManager.recordChange(`QuickSet: ${loadout.name}`, rt.workingBlob.slice());
+            }
+            rt.decodedKeys = rt.decodedKeys.map((k) =>
+              wasdIndices.has(k.physicalIndex)
+                ? { ...k, actuationTenthsMm: loadout.apexActuationTenthsMm ?? 20 }
+                : k,
+            );
+            rt.dirtyRam = true;
+          }
+          if (loadout.apexRapidTap !== null) {
+            await driver
+              .applyLiveRapidTap(loadout.apexRapidTap, rt.rapidTapPairs)
+              .catch(() => undefined);
+            rt.rapidTapEnabled = loadout.apexRapidTap;
+          }
+          if (loadout.oledBadgeText !== null && renderBadge128x40) {
+            const buf = renderBadge128x40({
+              loadoutName: loadout.oledBadgeText,
+              deviceCount: connectedCount,
+              active: true,
+              ...(oledGlyphMap ? { glyphMap: oledGlyphMap } : {}),
+            });
+            const packed = buf.packVerticalPages640();
+            rt.oledBitmap640 = packed;
+            await driver.drawTemporaryOled(packed).catch(() => undefined);
+          }
+        } else if (
+          (family === "mouse-aerox3-gen2" || family === "mouse-aerox5-wireless") &&
+          (driver instanceof Aerox3Gen2Driver || driver instanceof Aerox5Driver)
+        ) {
+          if (loadout.mouseDpi !== null) {
+            await get().applyAimDpiToMouse(snap.logicalId, loadout.mouseDpi);
+          }
+          const pollingHz = loadout.mousePollingHz;
+          if (
+            pollingHz !== null &&
+            (driver.supportedWirelessRatesHz as readonly number[]).includes(pollingHz)
+          ) {
+            await driver.writePollingRate(pollingHz, 1000).catch(() => undefined);
+          }
+        } else if (family === "headset-nova-pro" && driver instanceof NovaProDriver) {
+          if (fittedEqBands) {
+            await driver.setCustomEq(fittedEqBands).catch(() => undefined);
+            rt.novaStatus = {
+              ...(rt.novaStatus ?? DEFAULT_NOVA_STATUS),
+              eqPreset: 4,
+              eqBandsDb: fittedEqBands,
+            };
+          }
+          if (loadout.oledBadgeText !== null && renderBadge128x64) {
+            const oled = renderBadge128x64({
+              loadoutName: loadout.oledBadgeText,
+              deviceCount: connectedCount,
+              active: true,
+              ...(oledGlyphMap ? { glyphMap: oledGlyphMap } : {}),
+            });
+            await driver.drawBaseStationOled(oled).catch(() => undefined);
+          }
+        } else if (family === "audio-arena-9" && driver instanceof Arena9Driver) {
+          if (fittedEqBands) {
+            await driver.setCustomEq(fittedEqBands).catch(() => undefined);
+            rt.arena9Status = {
+              ...rt.arena9Status,
+              eqPreset: 5,
+              eqBandsDb: fittedEqBands,
+            };
+          }
+        }
+      }
+
+      if (loadout.prismTemplateId !== null && isPrismTemplateId(loadout.prismTemplateId)) {
+        set({ prismTemplateId: loadout.prismTemplateId });
+        const cards = buildDeviceCards();
+        const placements =
+          get().prismPlacements.length > 0
+            ? get().prismPlacements
+            : buildDefaultDeskPlacements(cards);
+        const frame = evaluatePrismDeskPlacements(loadout.prismTemplateId, placements, 0, {
+          r: 255,
+          g: 81,
+          b: 0,
+        });
+        await get().pushPrismSpatialFrame(frame);
+      }
+
+      set({
+        activeScenePreset: null,
+        activeLoadoutId: loadout.id,
+      });
+      syncViewState(
+        get().locale === "tr"
+          ? `QuickSet profili RAM'e uygulandı: ${loadout.name}`
+          : `Applied QuickSet loadout to RAM: ${loadout.name}`,
+      );
     },
 
     initStorageAndReconnect: async () => {
       await requestPersistentStorage();
+      const loadedLoadouts = await localStore.listQuickSetLoadouts().catch(() => []);
+      set({ customLoadouts: loadedLoadouts.filter((item) => !item.builtIn) });
       if (typeof document !== "undefined" && !visibilityHandler) {
         visibilityHandler = () => {
           void syncStreamingState();
@@ -2037,40 +2920,67 @@ export const useWebStore = create<WebAppState>((set, get) => {
     },
 
     connectControlDevices: async () => {
-      const hidDevices = await requestSteelSeriesDevice("control");
-      for (const hid of hidDevices) {
-        await ingestHidDevice(hid);
+      try {
+        const hidDevices = await requestSupportedControlDevices();
+        for (const hid of hidDevices) {
+          await ingestHidDevice(hid);
+        }
+      } catch (err: unknown) {
+        syncViewState(formatActionError(err, get().locale));
+      }
+    },
+
+    connectDualSense: async () => {
+      try {
+        const hidDevices = await requestSonyDualSenseDevice();
+        for (const hid of hidDevices) {
+          await ingestHidDevice(hid);
+        }
+      } catch (err: unknown) {
+        syncViewState(formatActionError(err, get().locale));
       }
     },
 
     connectAsyncChannel: async () => {
-      const hidDevices = await requestSteelSeriesDevice("asyncEvent");
-      for (const hid of hidDevices) {
-        await ingestHidDevice(hid);
+      try {
+        const hidDevices = await requestSteelSeriesDevice("asyncEvent");
+        for (const hid of hidDevices) {
+          await ingestHidDevice(hid);
+        }
+        syncViewState("0xFFC1 Olay Akışı bağlandı");
+      } catch (err: unknown) {
+        syncViewState(formatActionError(err, get().locale));
       }
-      syncViewState("0xFFC1 Olay Akışı bağlandı");
     },
 
     connectNovaSyncChannel: async () => {
-      const hidDevices = await requestSteelSeriesDevice("novaSync");
-      for (const hid of hidDevices) {
-        await ingestHidDevice(hid);
+      try {
+        const hidDevices = await requestSteelSeriesDevice("novaSync");
+        for (const hid of hidDevices) {
+          await ingestHidDevice(hid);
+        }
+        syncViewState("Nova Pro 0xFF00 Sync bağlandı");
+      } catch (err: unknown) {
+        syncViewState(formatActionError(err, get().locale));
       }
-      syncViewState("Nova Pro 0xFF00 Sync bağlandı");
     },
 
     scanGrantedDevices: async () => {
-      const mocks =
-        typeof window !== "undefined" ? window.__WEBGG_E2E_MOCKS__?.getTransports() : undefined;
-      if (mocks && mocks.length > 0) {
-        for (const t of mocks) {
-          await ingestTransport(t);
+      try {
+        const mocks =
+          typeof window !== "undefined" ? window.__WEBGG_E2E_MOCKS__?.getTransports() : undefined;
+        if (mocks && mocks.length > 0) {
+          for (const t of mocks) {
+            await ingestTransport(t);
+          }
+          return;
         }
-        return;
-      }
-      const hidDevices = await getGrantedSteelSeriesDevices();
-      for (const hid of hidDevices) {
-        await ingestHidDevice(hid);
+        const hidDevices = await getGrantedSupportedDevices();
+        for (const hid of hidDevices) {
+          await ingestHidDevice(hid);
+        }
+      } catch (err: unknown) {
+        syncViewState(formatActionError(err, get().locale));
       }
     },
 
@@ -2552,6 +3462,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
     releaseApexTemporaryRgb: async () => {
       const id = get().focusedLogicalId ?? "keyboard-apex-pro-gen3";
       stopAllStreamSchedulers();
+      prismPushInFlight = false;
       apexTempRgbApplied = false;
       set({ streamingActive: false });
       const driver = createDriverForSnapshot(id);
@@ -2672,6 +3583,15 @@ export const useWebStore = create<WebAppState>((set, get) => {
       ) {
         const shadow = rt.mouseShadow ?? defaultShadowFor(id, snap.catalog.family);
         const json = await exportShadowBackupJson(snap.catalog.family, shadow);
+        set({ exportedJson: json });
+      } else if (snap?.catalog?.family === "controller-dualsense") {
+        const driver = createDriverForSnapshot(id);
+        const shadow =
+          (driver instanceof DualSenseDriver
+            ? ((await driver.readShadow().catch(() => null)) ??
+              (await driver.saveShadow(rt.dualSenseOutput)))
+            : null) ?? defaultShadowFor(id, "controller-dualsense");
+        const json = await exportShadowBackupJson("controller-dualsense", shadow);
         set({ exportedJson: json });
       }
     },
@@ -3330,6 +4250,335 @@ export const useWebStore = create<WebAppState>((set, get) => {
       );
     },
 
+    updateDualSenseOutput: async (patch) => {
+      const id = get().focusedLogicalId ?? "controller-dualsense";
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof DualSenseDriver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      const st = get();
+      await runSafeAction(async () => {
+        const merged: DualSenseOutputState = { ...rt.dualSenseOutput, ...patch };
+        await driver.applyOutputState(merged);
+        rt.dualSenseOutput = merged;
+        await driver
+          .saveShadow(merged, {
+            dynamicLightbarMode: st.dualSenseDynamicLightbarMode,
+            prismSyncEnabled: st.dualSensePrismSync,
+            sceneShortcutsEnabled: st.dualSenseSceneShortcuts,
+            btSlotAliases: st.dualSenseBtSlotAliases,
+          })
+          .catch(() => undefined);
+      });
+    },
+
+    pulseDualSenseRumble: async (left, right) => {
+      const id = get().focusedLogicalId ?? "controller-dualsense";
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof DualSenseDriver)) return;
+      const rt = getOrCreateLogicalRuntime(id);
+      await runSafeAction(async () => {
+        const activeOut: DualSenseOutputState = {
+          ...rt.dualSenseOutput,
+          rumbleLeft: left,
+          rumbleRight: right,
+        };
+        await driver.applyOutputState(activeOut);
+        rt.dualSenseOutput = activeOut;
+        if (rumbleStopTimer !== null) clearTimeout(rumbleStopTimer);
+        rumbleStopTimer = setTimeout(() => {
+          rumbleStopTimer = null;
+          const stopOut: DualSenseOutputState = {
+            ...rt.dualSenseOutput,
+            rumbleLeft: 0,
+            rumbleRight: 0,
+          };
+          rt.dualSenseOutput = stopOut;
+          void driver
+            .applyOutputState(stopOut)
+            .catch(() => undefined)
+            .finally(() => syncViewState());
+        }, 1000);
+      });
+    },
+
+    releaseDualSenseLeds: async () => {
+      const id = get().focusedLogicalId ?? "controller-dualsense";
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof DualSenseDriver)) return;
+      await runSafeAction(
+        () => driver.releaseLeds(),
+        get().locale === "tr"
+          ? "DualSense LED kontrolü serbest bırakıldı"
+          : "DualSense LEDs released",
+      );
+    },
+
+    powerOffDualSenseBt: async () => {
+      const id = get().focusedLogicalId ?? "controller-dualsense";
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof DualSenseDriver)) return;
+      await runSafeAction(
+        () => driver.powerOffBluetooth(),
+        get().locale === "tr"
+          ? "Bluetooth güç kapatma komutu gönderildi (0x08)"
+          : "Bluetooth power-off sent (0x08)",
+      );
+    },
+
+    selectDualSenseAudioSink: async () => {
+      await dualSenseAudio.selectDualSenseAudioSink().catch((err) => {
+        syncViewState(formatActionError(err, get().locale));
+      });
+      set({ activeDualSenseAudioStatus: dualSenseAudio.getStatus() });
+    },
+
+    pulseDualSenseVoiceCoil: async (side, frequencyHz = 140) => {
+      await dualSenseAudio
+        .pulseVoiceCoils({
+          leftGain: side === "right" ? 0 : 0.65,
+          rightGain: side === "left" ? 0 : 0.65,
+          frequencyHz,
+          durationMs: 260,
+        })
+        .catch((err) => {
+          syncViewState(formatActionError(err, get().locale));
+        });
+    },
+
+    playDualSenseHapticTexture: async (texture, frequencyHz = 120) => {
+      await dualSenseAudio
+        .playHapticTexture(texture, { intensity: 0.72, frequencyHz })
+        .catch((err) => {
+          syncViewState(formatActionError(err, get().locale));
+        });
+    },
+
+    playDualSenseSpeakerChime: async () => {
+      await dualSenseAudio.playSpeakerTestChime().catch((err) => {
+        syncViewState(formatActionError(err, get().locale));
+      });
+    },
+
+    startDualSenseMicTest: async (loopback) => {
+      try {
+        await dualSenseAudio.startMicTest((lvl) => set({ dualSenseMicLevel: lvl }), loopback);
+        set({
+          dualSenseMicActive: true,
+          activeDualSenseAudioStatus: dualSenseAudio.getStatus(),
+        });
+      } catch (err) {
+        syncViewState(formatActionError(err, get().locale));
+      }
+    },
+
+    stopDualSenseMicTest: () => {
+      dualSenseAudio.stopMicTest();
+      set({
+        dualSenseMicActive: false,
+        dualSenseMicLevel: 0,
+        activeDualSenseAudioStatus: dualSenseAudio.getStatus(),
+      });
+    },
+
+    recordAndPlayDualSenseMic: async () => {
+      try {
+        set({ dualSenseMicActive: false, dualSenseMicLevel: 0 });
+        await dualSenseAudio.recordAndPlayMicSample(3000, (status) => {
+          set({ activeDualSenseAudioStatus: status });
+        });
+        set({ activeDualSenseAudioStatus: dualSenseAudio.getStatus() });
+      } catch (err) {
+        set({ activeDualSenseAudioStatus: dualSenseAudio.getStatus() });
+        syncViewState(formatActionError(err, get().locale));
+      }
+    },
+
+    startDualSenseAudioToHaptics: async () => {
+      try {
+        const id = get().focusedLogicalId ?? "controller-dualsense";
+        const driver = createDriverForSnapshot(id);
+        if (driver instanceof DualSenseDriver) {
+          const rt = getOrCreateLogicalRuntime(id);
+          if (
+            rt.dualSenseOutput.hapticsMode === "rumble" ||
+            rt.dualSenseOutput.rumbleLeft > 0 ||
+            rt.dualSenseOutput.rumbleRight > 0
+          ) {
+            const unmuted: DualSenseOutputState = {
+              ...rt.dualSenseOutput,
+              hapticsMode: "audio_voice_coil",
+              rumbleLeft: 0,
+              rumbleRight: 0,
+            };
+            rt.dualSenseOutput = unmuted;
+            await driver.applyOutputState(unmuted).catch(() => undefined);
+            set({ activeDualSenseOutput: unmuted });
+          }
+        }
+        const cfg = get().dualSenseAudioToHapticsConfig;
+        await dualSenseAudio.startAudioToHaptics(
+          cfg,
+          (bands) => {
+            set({ dualSenseAudioBands: bands });
+            if (get().dualSenseDynamicLightbarMode === "audio_reactive") {
+              const dsId = get().focusedLogicalId ?? "controller-dualsense";
+              const rt = getOrCreateLogicalRuntime(dsId);
+              void pushDynamicDualSenseColor(dsId, rt.dualSenseTelemetry, bands);
+            }
+          },
+          () => {
+            set({
+              dualSenseAudioBands: { bass: 0, mid: 0, treble: 0, rms: 0 },
+              activeDualSenseAudioStatus: dualSenseAudio.getStatus(),
+            });
+          },
+        );
+        set({ activeDualSenseAudioStatus: dualSenseAudio.getStatus() });
+      } catch (err) {
+        syncViewState(formatActionError(err, get().locale));
+      }
+    },
+
+    updateDualSenseAudioToHapticsConfig: (patch) => {
+      const next = { ...get().dualSenseAudioToHapticsConfig, ...patch };
+      dualSenseAudio.updateAudioToHapticsConfig(patch);
+      set({ dualSenseAudioToHapticsConfig: next });
+    },
+
+    stopDualSenseAudioToHaptics: () => {
+      dualSenseAudio.stopAudioToHaptics();
+      set({
+        dualSenseAudioBands: { bass: 0, mid: 0, treble: 0, rms: 0 },
+        activeDualSenseAudioStatus: dualSenseAudio.getStatus(),
+      });
+    },
+
+    setDualSenseDynamicLightbarMode: async (mode) => {
+      set({ dualSenseDynamicLightbarMode: mode });
+      syncDualSenseLightbarTimer();
+      const id = get().focusedLogicalId ?? "controller-dualsense";
+      const driver = createDriverForSnapshot(id);
+      if (driver instanceof DualSenseDriver) {
+        const rt = getOrCreateLogicalRuntime(id);
+        const st = get();
+        await driver
+          .saveShadow(rt.dualSenseOutput, {
+            dynamicLightbarMode: mode,
+            prismSyncEnabled: st.dualSensePrismSync,
+            sceneShortcutsEnabled: st.dualSenseSceneShortcuts,
+            btSlotAliases: st.dualSenseBtSlotAliases,
+          })
+          .catch(() => undefined);
+        if (mode === "static") {
+          await driver.applyOutputState(rt.dualSenseOutput).catch(() => undefined);
+        } else {
+          lastDualSenseLightbarSyncMs = 0;
+          await pushDynamicDualSenseColor(id, rt.dualSenseTelemetry);
+        }
+      }
+    },
+
+    setDualSensePrismSync: async (enabled) => {
+      set({ dualSensePrismSync: enabled });
+      const id = get().focusedLogicalId ?? "controller-dualsense";
+      const driver = createDriverForSnapshot(id);
+      if (driver instanceof DualSenseDriver) {
+        const rt = getOrCreateLogicalRuntime(id);
+        const st = get();
+        await driver
+          .saveShadow(rt.dualSenseOutput, {
+            dynamicLightbarMode: st.dualSenseDynamicLightbarMode,
+            prismSyncEnabled: enabled,
+            sceneShortcutsEnabled: st.dualSenseSceneShortcuts,
+            btSlotAliases: st.dualSenseBtSlotAliases,
+          })
+          .catch(() => undefined);
+      }
+    },
+
+    setDualSenseSceneShortcuts: async (enabled) => {
+      set({ dualSenseSceneShortcuts: enabled });
+      const id = get().focusedLogicalId ?? "controller-dualsense";
+      const driver = createDriverForSnapshot(id);
+      if (driver instanceof DualSenseDriver) {
+        const rt = getOrCreateLogicalRuntime(id);
+        const st = get();
+        await driver
+          .saveShadow(rt.dualSenseOutput, {
+            dynamicLightbarMode: st.dualSenseDynamicLightbarMode,
+            prismSyncEnabled: st.dualSensePrismSync,
+            sceneShortcutsEnabled: enabled,
+            btSlotAliases: st.dualSenseBtSlotAliases,
+          })
+          .catch(() => undefined);
+      }
+    },
+
+    setDualSenseBtSlotAlias: async (slotIndex, alias) => {
+      const nextAliases = { ...get().dualSenseBtSlotAliases, [String(slotIndex)]: alias };
+      set({ dualSenseBtSlotAliases: nextAliases });
+      const id = get().focusedLogicalId ?? "controller-dualsense";
+      const driver = createDriverForSnapshot(id);
+      if (driver instanceof DualSenseDriver) {
+        const rt = getOrCreateLogicalRuntime(id);
+        const st = get();
+        await driver
+          .saveShadow(rt.dualSenseOutput, {
+            dynamicLightbarMode: st.dualSenseDynamicLightbarMode,
+            prismSyncEnabled: st.dualSensePrismSync,
+            sceneShortcutsEnabled: st.dualSenseSceneShortcuts,
+            btSlotAliases: nextAliases,
+          })
+          .catch(() => undefined);
+      }
+    },
+
+    resetDualSensePollingStats: () => {
+      dualSensePollingTracker.reset();
+      set({ dualSensePolling: EMPTY_DUALSENSE_POLLING_SNAPSHOT });
+    },
+
+    resetDualSenseButtonStats: () => {
+      dualSenseButtonTracker.reset();
+      set({
+        dualSenseButtonStats: dualSenseButtonTracker.getSnapshot(
+          get().dualSenseProductId === DUALSENSE_EDGE_PRODUCT_ID,
+        ),
+      });
+    },
+
+    resetDualSenseTouchpad: () => {
+      dualSenseTouchTracker.reset();
+      set({ dualSenseTouchSnapshot: dualSenseTouchTracker.getSnapshot() });
+    },
+
+    refreshDualSenseIdentity: async () => {
+      const id = get().focusedLogicalId ?? "controller-dualsense";
+      await refreshDeviceState(id);
+    },
+
+    setDualSenseNvsUnlocked: (unlocked) => {
+      firewall.setDualSenseNvsWriteUnlocked(unlocked);
+      set({ dualSenseNvsUnlocked: unlocked });
+    },
+
+    runDualSenseCalibration: async (kind, commitPermanent) => {
+      const id = get().focusedLogicalId ?? "controller-dualsense";
+      const driver = createDriverForSnapshot(id);
+      if (!(driver instanceof DualSenseDriver)) {
+        throw new Error("DualSense controller is not connected.");
+      }
+      const rt = getOrCreateLogicalRuntime(id);
+      const res = await driver.runStickCalibration({ kind, commitPermanent });
+      const identity = await driver.readDeviceIdentity().catch(() => rt.dualSenseIdentity);
+      rt.dualSenseIdentity = identity;
+      syncViewState(
+        get().locale === "tr"
+          ? `DualSense kalibrasyon tamamlandı (durum=${res.statusCode}, nvs=${res.nvsStatus})`
+          : `DualSense calibration done (status=${res.statusCode}, nvs=${res.nvsStatus})`,
+      );
+    },
+
     flushSleepQueue: async (logicalId) => {
       const rt = getOrCreateLogicalRuntime(logicalId);
       const res = await rt.sleepQueue.flush();
@@ -3343,6 +4592,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
 
     resetForTests: async (dbName) => {
       stopAllStreamSchedulers();
+      prismPushInFlight = false;
       apexTempRgbApplied = false;
       if (visibilityHandler && typeof document !== "undefined") {
         document.removeEventListener("visibilitychange", visibilityHandler);
@@ -3359,6 +4609,23 @@ export const useWebStore = create<WebAppState>((set, get) => {
         clearTimeout(timer);
       }
       disconnectRetryTimers.clear();
+      for (const unsub of dualSenseTelemetryUnsubs.values()) {
+        unsub();
+      }
+      dualSenseTelemetryUnsubs.clear();
+      if (rumbleStopTimer !== null) {
+        clearTimeout(rumbleStopTimer);
+        rumbleStopTimer = null;
+      }
+      stopDualSenseLightbarTimer();
+      firewall.setDualSenseNvsWriteUnlocked(false);
+      dualSenseAudio.stopMicTest();
+      dualSenseAudio.stopAudioToHaptics();
+      dualSensePollingTracker.reset();
+      dualSenseButtonTracker.reset();
+      dualSenseTouchTracker.reset();
+      lastDualSenseLightbarSyncMs = 0;
+      dualSensePrismSyncInFlight = false;
       for (const unsub of asyncUnsubscribers.values()) {
         unsub();
       }
@@ -3401,10 +4668,34 @@ export const useWebStore = create<WebAppState>((set, get) => {
         qckPrismBrightness: 0xff,
         activeArena9Status: DEFAULT_ARENA9_STATUS,
         arena9RgbZones: DEFAULT_ARENA9_RGB,
+        activeDualSenseIdentity: null,
+        activeDualSenseTelemetry: null,
+        activeDualSenseOutput: DEFAULT_DUALSENSE_OUTPUT_STATE,
+        activeDualSenseAudioStatus: dualSenseAudio.getStatus(),
+        dualSenseProductId: DUALSENSE_PRODUCT_ID,
+        dualSensePolling: EMPTY_DUALSENSE_POLLING_SNAPSHOT,
+        dualSenseButtonStats: dualSenseButtonTracker.getSnapshot(false),
+        dualSenseTouchSnapshot: dualSenseTouchTracker.getSnapshot(),
+        dualSenseDynamicLightbarMode: "static",
+        dualSensePrismSync: false,
+        dualSenseSceneShortcuts: true,
+        dualSenseBtSlotAliases: {},
+        dualSenseAudioToHapticsConfig: DEFAULT_AUDIO_TO_HAPTICS_CONFIG,
+        dualSenseAudioBands: { bass: 0, mid: 0, treble: 0, rms: 0 },
+        dualSenseNvsUnlocked: false,
+        dualSenseMicActive: false,
+        dualSenseMicLevel: 0,
         streamingPolicy: "smartBattery",
         streamingActive: false,
         streamingPaused: false,
         activeScenePreset: null,
+        customLoadouts: [],
+        activeLoadoutId: null,
+        prismTemplateId: "rainbow_wave",
+        prismPlacements: [],
+        prismStreamingActive: false,
+        sonarConnectedDevices: [],
+        aimConnectedMice: [],
         activeShadow: null,
         activeButtons: null,
         activeNovaStatus: DEFAULT_NOVA_STATUS,

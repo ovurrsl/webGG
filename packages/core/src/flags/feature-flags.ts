@@ -3,6 +3,7 @@ export interface FeatureFlags {
   readonly aerox3ExperimentalWrites: boolean;
   readonly apexGen3RamWrites: boolean;
   readonly apexGen3FlashNoOpWrite: boolean;
+  readonly dualsenseNvsCalibration: boolean;
 }
 
 export type FeatureFlagKey = keyof FeatureFlags;
@@ -13,6 +14,7 @@ export const DEFAULT_FEATURE_FLAGS: FeatureFlags = {
   aerox3ExperimentalWrites: false,
   apexGen3RamWrites: false,
   apexGen3FlashNoOpWrite: false,
+  dualsenseNvsCalibration: false,
 };
 
 export function withFeatureFlag(

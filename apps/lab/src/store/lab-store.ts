@@ -22,11 +22,12 @@ import {
   withFeatureFlag,
 } from "@webgg/core";
 import {
-  getGrantedSteelSeriesDevices,
+  getGrantedSupportedDevices,
   type HidChannelKind,
   type ITransport,
   isWebHidSupported,
   listAvailableChannels,
+  requestSonyDualSenseDevice,
   requestSteelSeriesDevice,
   WebHidTransport,
 } from "@webgg/transport";
@@ -161,7 +162,7 @@ function attachSingleTransport(
   handles.rawTransports.set(transport.id, transport);
   const summary = transport.getSummary();
 
-  if (summary.channel === "control") {
+  if (summary.channel === "control" || summary.channel === "gamepad") {
     handles.manager.attachTransport(transport);
     handles.channelBundles.set(transport.id, createSharedGateForTransport(transport));
   }
@@ -268,16 +269,22 @@ export const useLabStore = create<LabState>((set, get) => ({
   setFlag: (key, value) => {
     set((state) => {
       if (key === "labWriteUnlock" && !value) {
+        handles.firewall.setDualSenseNvsWriteUnlocked(false);
         return {
           flags: {
             labWriteUnlock: false,
             aerox3ExperimentalWrites: false,
             apexGen3RamWrites: false,
             apexGen3FlashNoOpWrite: false,
+            dualsenseNvsCalibration: false,
           },
         };
       }
-      return { flags: withFeatureFlag(state.flags, key, value) };
+      const next = withFeatureFlag(state.flags, key, value);
+      handles.firewall.setDualSenseNvsWriteUnlocked(
+        next.labWriteUnlock && next.dualsenseNvsCalibration,
+      );
+      return { flags: next };
     });
   },
 
@@ -317,7 +324,10 @@ export const useLabStore = create<LabState>((set, get) => ({
   connectChannel: async (channel) => {
     ensureDisconnectListener(set, get);
     try {
-      const devices = await requestSteelSeriesDevice(channel);
+      const devices =
+        channel === "gamepad"
+          ? await requestSonyDualSenseDevice()
+          : await requestSteelSeriesDevice(channel);
       let newlyOpened = 0;
       for (const dev of devices) {
         // Check BEFORE calling open() so repeat connect never leaks duplicate inputreport listeners
@@ -355,7 +365,7 @@ export const useLabStore = create<LabState>((set, get) => ({
     ensureDisconnectListener(set, get);
     let granted: HIDDevice[];
     try {
-      granted = await getGrantedSteelSeriesDevices();
+      granted = await getGrantedSupportedDevices();
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       get().recordPacket({

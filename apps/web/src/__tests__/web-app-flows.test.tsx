@@ -180,20 +180,25 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
     expect(res.violations).toEqual([]);
   });
 
-  it("mounts 6 virtual SteelSeries devices only when ?preview=ui is requested (iPad/tablet preview)", async () => {
+  it("mounts 7 virtual devices (3x2 showcase + Aerox 5 capsule + DualSense strip) only when ?preview=ui is requested (iPad/tablet preview)", async () => {
     window.history.replaceState({}, "", "/?preview=ui");
     try {
       render(<App webHidSupportedOverride={false} />);
       expect(screen.getByTestId("webgg-preview-banner")).toBeTruthy();
       await waitFor(
         () => {
-          expect(screen.getByText(/6 mantıksal cihaz bağlı/i)).toBeTruthy();
+          expect(screen.getByText(/7 mantıksal cihaz bağlı/i)).toBeTruthy();
         },
         { timeout: 6000 },
       );
-      expect(screen.getAllByText(/Apex Pro TKL Wireless Gen 3/i).length).toBeGreaterThanOrEqual(1);
-      expect(screen.getAllByText(/Arctis Nova Pro Wireless/i).length).toBeGreaterThanOrEqual(1);
-      expect(screen.getAllByText(/Arena 9/i).length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText(/APEX PRO TKL WIRELESS/i).length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText(/ARCTIS NOVA PRO WIRELESS/i).length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText(/ARENA 9/i).length).toBeGreaterThanOrEqual(1);
+      expect(
+        screen.getByRole("button", {
+          name: /PlayStation DualSense Wireless Controller — Düzenle/i,
+        }),
+      ).toBeTruthy();
     } finally {
       window.history.replaceState({}, "", "/");
     }
@@ -269,7 +274,7 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
     });
 
     // Desk / Bento shows both cards + low battery alert on Aerox 3 (14%) + Donanımdan okundu badge
-    expect(screen.getAllByText(/Apex Pro TKL Wireless Gen 3/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/APEX PRO TKL WIRELESS/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/Düşük Pil Uyarısı/i)).toBeTruthy();
     expect(screen.getByText(/Donanımdan okundu/i)).toBeTruthy();
 
@@ -307,23 +312,23 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
     });
 
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: /#2 · 1600/i }).getAttribute("data-active")).toBe(
-        "true",
-      ),
+      expect(
+        screen.getByRole("button", { name: /Seviye 2\s*1600 DPI/i }).getAttribute("data-active"),
+      ).toBe("true"),
     );
     expect(screen.getByText(/Donanımdan okundu/i)).toBeTruthy();
-    expect(screen.getByRole("button", { name: /#4 · 3000/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Seviye 4\s*3000 DPI/i })).toBeTruthy();
     expect(screen.queryByText(/İlk Yazma Onayı Gerekli/i)).toBeNull();
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /4000 Hz/i }));
+      fireEvent.click(screen.getByRole("button", { name: /Kablosuz:\s*4000 Hz/i }));
     });
     expect(screen.queryByText(/Tek Seferlik Fare Yazma Onayı/i)).toBeNull();
     await waitFor(() =>
       expect(aeroxMock.sentOutputs.some((f) => f.payload[0] === 0x6b)).toBe(true),
     );
     await new Promise((resolve) => setTimeout(resolve, 350));
-    expect(screen.getByRole("button", { name: /4000 Hz/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Kablosuz:\s*\d+ Hz/i })).toBeTruthy();
   });
 
   it("decodes Apex Pro Gen 3 battery byte 0x05 as %20 (never %25) and applies 0xFFC1 + 0xFF00 async events live", async () => {
@@ -467,9 +472,9 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
       aeroxAsync.emitInputReport(0x00, new Uint8Array([0x2e, 0x02]));
       aeroxAsync.emitInputReport(0x00, new Uint8Array([0x12, 0x01, 77]));
     });
-    expect(screen.getByRole("button", { name: /#3 · 2400/i }).getAttribute("data-active")).toBe(
-      "true",
-    );
+    expect(
+      screen.getByRole("button", { name: /Seviye 3\s*2400 DPI/i }).getAttribute("data-active"),
+    ).toBe("true");
     expect(screen.getAllByText(/%77 ⚡/i).length).toBeGreaterThanOrEqual(1);
 
     // Focus Nova Pro, then emit 0xFF00 battery + volume sync and verify live update
@@ -661,9 +666,9 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
         { vendorId: STEELSERIES_VENDOR_ID, usagePage: 0xff00, productId: 0x1892 },
       ],
     });
-    expect(screen.getByRole("button", { name: /#2 · 1600/i }).getAttribute("data-active")).toBe(
-      "true",
-    );
+    expect(
+      screen.getByRole("button", { name: /Seviye 2\s*1600 DPI/i }).getAttribute("data-active"),
+    ).toBe("true");
   });
 
   it("handles sleeping Aerox 3 dongle without hanging (battery-first skip), 1-click + USB-C pairing, 3D Desk/Bento/Quality/Preset HUD, and Wave 3 read-only preview", async () => {
@@ -810,10 +815,10 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
     await act(async () => {
       fireEvent.click(arenaBtn);
     });
-    expect(screen.getAllByText(/Stage 3 · Live HID \(0x1A05\)/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/WebHID Connected • 5\.1 USB/i).length).toBeGreaterThanOrEqual(1);
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /5\.1 Upmix/i }));
-      fireEvent.click(screen.getByRole("button", { name: /Donanıma Kaydet \(0x09\)/i }));
+      fireEvent.click(screen.getByRole("switch", { name: /Surround Upmix/i }));
+      fireEvent.click(screen.getByRole("button", { name: /^Kaydet$/i }));
     });
     await waitFor(() => {
       expect(arenaOutputs.some((o) => o[0] === 0x51 && o[1] === 0x01)).toBe(true);
@@ -873,7 +878,8 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
       await useWebStore.getState().openFocus("keyboard-apex-pro-gen3");
     });
 
-    fireEvent.click(screen.getByRole("tab", { name: /Per-Key RGB & Sahneler/i }));
+    fireEvent.click(screen.getByRole("tab", { name: /^Tuş Atamaları$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Per-Key RGB$/i }));
 
     // 1. Smart Battery (default) at 80% battery -> streams 0x61
     await act(async () => {
@@ -1037,7 +1043,7 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
     });
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /FPS Rekabetçi/i }));
+      fireEvent.click(screen.getByRole("button", { name: /^CS2$/i }));
     });
 
     await waitFor(() => expect(useWebStore.getState().activeScenePreset).toBe("fps"));
@@ -1065,7 +1071,8 @@ describe("@webgg/web full UI + WebHID driver integration & accessibility", () =>
     await act(async () => {
       await useWebStore.getState().openFocus("headset-nova-pro");
     });
-    fireEvent.click(screen.getByRole("tab", { name: /Baz İstasyonu OLED/i }));
+    fireEvent.click(screen.getByRole("tab", { name: /^Ayarlar$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /128×64 OLED Tuval/i }));
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /Saat Widget'ı/i }));
     });

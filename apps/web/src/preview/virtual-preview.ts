@@ -1,21 +1,64 @@
 import {
   computeCrc32Ieee,
+  encodeTenthsMmToActuationPair,
   SCHEMA19_BODY_END,
   SCHEMA19_BODY_START,
   SCHEMA19_PROFILE_SIZE,
 } from "@webgg/core";
-import { createHardwareFixtureTransport, type MockTransport } from "@webgg/transport";
+import {
+  createDualSenseUsbMock,
+  createHardwareFixtureTransport,
+  DUALSENSE_CAPTURED_INPUT_0X01_PAYLOAD,
+  type MockTransport,
+} from "@webgg/transport";
 
 export function isUiPreviewModeRequested(): boolean {
   if (typeof window === "undefined") return false;
   return new URLSearchParams(window.location.search).get("preview") === "ui";
 }
 
-function makePreviewSchema19Blob(name: string): Uint8Array {
+export function getDualSenseOverlayConfig(): {
+  readonly enabled: boolean;
+  readonly background: "transparent" | "chroma" | "dark";
+} | null {
+  if (typeof window === "undefined") return null;
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("overlay") !== "dualsense") return null;
+  const rawBg = params.get("bg");
+  const background: "transparent" | "chroma" | "dark" =
+    rawBg === "chroma" || rawBg === "dark" ? rawBg : "transparent";
+  return { enabled: true, background };
+}
+
+function makePreviewSchema19Blob(
+  name: string,
+  actuationTenthsMm = 9,
+  rtEnabled = true,
+): Uint8Array {
   const blob = new Uint8Array(SCHEMA19_PROFILE_SIZE);
   const view = new DataView(blob.buffer);
   view.setUint32(4, 19, true);
   blob.set(new TextEncoder().encode(name).slice(0, 21), 10);
+
+  const pair = encodeTenthsMmToActuationPair(actuationTenthsMm);
+  for (let idx = 0; idx < 68; idx++) {
+    const actOff = 10_998 + idx * 2;
+    blob[actOff] = pair.actuationByte;
+    blob[actOff + 1] = pair.releaseByte;
+
+    if (rtEnabled) {
+      const byteIdx = Math.floor(idx / 8);
+      const bitIdx = idx % 8;
+      blob[12_055 + byteIdx] = (blob[12_055 + byteIdx] ?? 0) | (1 << bitIdx);
+    }
+    blob[12_068 + idx] = 2; // 0.2 mm Rapid Trigger sensitivity
+    const protByteIdx = Math.floor(idx / 8);
+    const protBitIdx = idx % 8;
+    blob[12_138 + protByteIdx] = (blob[12_138 + protByteIdx] ?? 0) | (1 << protBitIdx);
+  }
+  blob[11_414] = 0x01; // 1000 Hz polling rate
+  view.setUint32(12_152, 120, true); // 120 ms protection duration
+
   blob.fill(0xff, SCHEMA19_BODY_END, SCHEMA19_PROFILE_SIZE);
   view.setUint32(0, computeCrc32Ieee(blob.subarray(SCHEMA19_BODY_START, SCHEMA19_BODY_END)), true);
   return blob;
@@ -48,11 +91,11 @@ function makeAerox3DpiReply(
 export function createVirtualPreviewTransports(): readonly MockTransport[] {
   let apexSlot = 1;
   const apexBlobs = new Map<number, Uint8Array>([
-    [0, makePreviewSchema19Blob("Default 1")],
-    [1, makePreviewSchema19Blob("Valorant FPS")],
-    [2, makePreviewSchema19Blob("CS2 Precision")],
-    [3, makePreviewSchema19Blob("Work")],
-    [4, makePreviewSchema19Blob("Night")],
+    [0, makePreviewSchema19Blob("Default 1", 9, true)],
+    [1, makePreviewSchema19Blob("Default 1", 9, true)],
+    [2, makePreviewSchema19Blob("CS2 Precision", 4, true)],
+    [3, makePreviewSchema19Blob("Work", 20, false)],
+    [4, makePreviewSchema19Blob("Night", 16, false)],
   ]);
 
   const apexMock = createHardwareFixtureTransport("apex-pro-gen3-dongle");
@@ -61,9 +104,10 @@ export function createVirtualPreviewTransports(): readonly MockTransport[] {
     if (op === 0xbc) {
       emit(0x00, new Uint8Array([0xbc, 0x01]));
     } else if (op === 0xd2) {
-      emit(0x00, new Uint8Array([0xd2, 0x11]));
+      emit(0x00, new Uint8Array([0xd2, 0x08])); // step 8 -> 35%
     } else if (op === 0x83) {
-      const slot = Math.min(4, Math.max(0, report.payload[1] ?? apexSlot));
+      const fileId = report.payload[2] ?? 12;
+      const slot = Math.min(4, Math.max(0, (fileId >= 10 ? fileId - 10 : fileId) - 1));
       const offset = new DataView(
         report.payload.buffer,
         report.payload.byteOffset,
@@ -86,24 +130,25 @@ export function createVirtualPreviewTransports(): readonly MockTransport[] {
 
   const aerox3Mock = createHardwareFixtureTransport("aerox-3-gen2-dongle");
   let a3Stages = [
-    { x: 400, y: 400, lod: 0 },
-    { x: 800, y: 800, lod: 0 },
+    { x: 1000, y: 1000, lod: 0 },
     { x: 1600, y: 1600, lod: 0 },
     { x: 2400, y: 2400, lod: 0 },
-    { x: 3200, y: 3200, lod: 0 },
+    { x: 3000, y: 3000, lod: 0 },
   ];
-  let a3Active = 2;
+  let a3Active = 3;
   let a3HighEff = false;
   aerox3Mock.setAutoResponder((report, emit) => {
     const op = report.payload[0] ?? 0;
     if (op === 0xd0) emit(0x00, new Uint8Array([0xd0, 0x31, 0x2e, 0x31, 0x2e, 0x36]));
-    else if (op === 0xd2) emit(0x00, new Uint8Array([0xd2, 0x00, 84]));
+    else if (op === 0xd2)
+      emit(0x00, new Uint8Array([0xd2, 0x00, 0x64])); // 100%
     else if (op === 0xed) emit(0x00, makeAerox3DpiReply(a3Stages, a3Active));
-    else if (op === 0xeb) emit(0x00, new Uint8Array([0xeb, 0x00, 0x02]));
+    else if (op === 0xeb)
+      emit(0x00, new Uint8Array([0xeb, 0x00, 0x02])); // 4000 Hz wireless, 1000 Hz wired
     else if (op === 0xea) emit(0x00, new Uint8Array([0xea]));
     else if (op === 0xe8) emit(0x00, new Uint8Array([0xe8, a3HighEff ? 1 : 0]));
     else if (op === 0x6d) {
-      const cnt = Math.min(5, Math.max(1, report.payload[1] ?? 5));
+      const cnt = Math.min(5, Math.max(1, report.payload[1] ?? 4));
       a3Active = Math.min(cnt - 1, report.payload[2] ?? 0);
       a3Stages = a3Stages.slice(0, cnt);
     } else if (op === 0x68) {
@@ -112,10 +157,19 @@ export function createVirtualPreviewTransports(): readonly MockTransport[] {
   });
 
   const aerox5Mock = createHardwareFixtureTransport("aerox-5-dongle");
+  const a5Stages = [
+    { x: 400, y: 400, lod: 0 },
+    { x: 800, y: 800, lod: 0 },
+    { x: 1200, y: 1200, lod: 0 },
+    { x: 2400, y: 2400, lod: 0 },
+    { x: 3200, y: 3200, lod: 0 },
+  ];
   aerox5Mock.setAutoResponder((report, emit) => {
     const op = report.payload[0] ?? 0;
     if (op === 0xd0) emit(0x00, new Uint8Array([0xd0, 0x31, 0x2e, 0x31, 0x31, 0x2e, 0x34]));
-    else if (op === 0xd2) emit(0x00, new Uint8Array([0xd2, 0x00, 90]));
+    else if (op === 0xd2)
+      emit(0x00, new Uint8Array([0xd2, 0x13])); // step 19 -> 90%
+    else if (op === 0xed) emit(0x00, makeAerox3DpiReply(a5Stages, 2)); // 1200 CPI (Seviye 3)
   });
 
   const novaMock = createHardwareFixtureTransport("nova-pro-base");
@@ -127,8 +181,8 @@ export function createVirtualPreviewTransports(): readonly MockTransport[] {
       const rep = new Uint8Array(63);
       rep[0] = 0xb0;
       rep[2] = novaAnc;
-      rep[5] = 6; // 75% headset
-      rep[6] = 8; // 100% dock spare
+      rep[5] = 8; // 100% headset (8/8 bars)
+      rep[6] = 8; // 100% dock spare (8/8 bars)
       rep[12] = 0;
       rep[14] = 0x08; // headset ON
       emit(0x06, rep);
@@ -136,7 +190,7 @@ export function createVirtualPreviewTransports(): readonly MockTransport[] {
       const rep = new Uint8Array(63);
       rep[0] = 0x20;
       rep[2] = 44;
-      rep[4] = novaEqPreset;
+      rep[5] = novaEqPreset;
       for (let i = 0; i < 10; i++) rep[6 + i] = 20;
       rep[17] = 8;
       rep[18] = 4;
@@ -147,7 +201,7 @@ export function createVirtualPreviewTransports(): readonly MockTransport[] {
     } else if (op === 0x80) {
       const rep = new Uint8Array(63);
       rep[0] = 0x80;
-      rep[1] = 3;
+      rep[1] = 2;
       rep[2] = 7;
       rep[3] = 0;
       emit(0x06, rep);
@@ -183,11 +237,33 @@ export function createVirtualPreviewTransports(): readonly MockTransport[] {
     } else if (op === 0x80) {
       const rep = new Uint8Array(63);
       rep[0] = 0x80;
-      rep[1] = 3;
-      rep[2] = 8;
+      rep[1] = 2;
+      rep[2] = 1;
       emit(0x06, rep);
     }
   });
 
-  return [apexMock, aerox3Mock, aerox5Mock, novaMock, qckMock, arenaMock];
+  const dualSenseMock = createDualSenseUsbMock();
+  const origDualSenseOpen = dualSenseMock.open.bind(dualSenseMock);
+  dualSenseMock.open = async () => {
+    await origDualSenseOpen();
+    for (let step = 0; step < 6; step++) {
+      setTimeout(
+        () => {
+          if (!dualSenseMock.isOpen()) return;
+          const frame = DUALSENSE_CAPTURED_INPUT_0X01_PAYLOAD.slice();
+          frame[6] = ((frame[6] ?? 0) + step) & 0xff;
+          const nextTicks = (0x01d4c000 + step * 60_000) >>> 0;
+          frame[27] = nextTicks & 0xff;
+          frame[28] = (nextTicks >>> 8) & 0xff;
+          frame[29] = (nextTicks >>> 16) & 0xff;
+          frame[30] = (nextTicks >>> 24) & 0xff;
+          dualSenseMock.emitInputReport(0x01, frame);
+        },
+        20 * (step + 1),
+      );
+    }
+  };
+
+  return [apexMock, aerox3Mock, aerox5Mock, novaMock, qckMock, arenaMock, dualSenseMock];
 }

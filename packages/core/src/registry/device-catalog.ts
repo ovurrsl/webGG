@@ -1,4 +1,11 @@
-import { STEELSERIES_VENDOR_ID } from "@webgg/transport";
+import {
+  type DescriptorSummary,
+  DUALSENSE_PRODUCT_ID,
+  detectDualSenseTransportFromSummary,
+  isDualSenseProductId,
+  SONY_VENDOR_ID,
+  STEELSERIES_VENDOR_ID,
+} from "@webgg/transport";
 
 export type DeviceFamilyId =
   | "mouse-aerox3-gen2"
@@ -6,7 +13,8 @@ export type DeviceFamilyId =
   | "mouse-aerox5-wireless"
   | "headset-nova-pro"
   | "audio-arena-9"
-  | "mousemat-qck-prism";
+  | "mousemat-qck-prism"
+  | "controller-dualsense";
 
 export type DeviceVendorId = "steelseries" | "sony";
 
@@ -130,26 +138,30 @@ export const DEVICE_CATALOG: readonly DeviceCatalogEntry[] = [
     minCommandIntervalMs: 30,
     hasReceiverCacheWarning: false,
   },
-] as const;
-
-export const PLANNED_MULTI_VENDOR_DEVICES: readonly PlannedMultiVendorDevice[] = [
   {
-    id: "sony-dualsense",
+    family: "controller-dualsense",
     vendor: "sony",
     category: "controller",
     displayName: "PlayStation DualSense Wireless Controller",
-    vendorId: 0x054c,
-    productId: 0x0ce6,
-    notes: "Adaptive Triggers, Haptic Feedback, Lightbar, Mute LED & Battery over WebHID.",
+    imagePath: "/assets/devices/dualsense-wireless.svg",
+    wave: 3,
+    vendorId: SONY_VENDOR_ID,
+    pids: { wired: DUALSENSE_PRODUCT_ID, wireless: DUALSENSE_PRODUCT_ID },
+    minCommandIntervalMs: 8,
+    hasReceiverCacheWarning: false,
   },
+] as const;
+
+export const PLANNED_MULTI_VENDOR_DEVICES: readonly PlannedMultiVendorDevice[] = [
   {
     id: "sony-dualsense-edge",
     vendor: "sony",
     category: "controller",
     displayName: "PlayStation DualSense Edge Wireless Controller",
-    vendorId: 0x054c,
+    vendorId: SONY_VENDOR_ID,
     productId: 0x0df2,
-    notes: "DualSense features + Stick Curves, Trigger Stops, Back Paddles & Onboard Profiles.",
+    notes:
+      "Fn buttons, Back Paddles, Onboard Profile Indicator & EEPROM calibration notice supported via controller-dualsense.",
   },
 ] as const;
 
@@ -172,8 +184,21 @@ export function getDeviceCatalogEntryByFamily(
   return DEVICE_CATALOG.find((entry) => entry.family === family) ?? null;
 }
 
-export function resolveDeviceByPid(productId: number): ResolvedPidMatch | null {
+export function resolveDeviceByPid(
+  productId: number,
+  summary?: Pick<
+    DescriptorSummary,
+    "input" | "output" | "inputReports" | "outputReports" | "allCollections"
+  >,
+): ResolvedPidMatch | null {
   for (const entry of DEVICE_CATALOG) {
+    if (entry.family === "controller-dualsense" && isDualSenseProductId(productId)) {
+      const mode: ConnectionMode =
+        summary && detectDualSenseTransportFromSummary(summary) === "bluetooth"
+          ? "wireless"
+          : "wired";
+      return { entry, mode };
+    }
     for (const [mode, pid] of Object.entries(entry.pids) as [ConnectionMode, number][]) {
       if (pid === productId) {
         return { entry, mode };
@@ -187,7 +212,7 @@ export function resolveSiblingModePid(productId: number): SiblingPidInfo | null 
   const match = resolveDeviceByPid(productId);
   if (!match) return null;
   for (const [mode, pid] of Object.entries(match.entry.pids) as [ConnectionMode, number][]) {
-    if (mode !== match.mode && pid !== undefined) {
+    if (mode !== match.mode && pid !== undefined && pid !== productId) {
       return {
         entry: match.entry,
         currentMode: match.mode,

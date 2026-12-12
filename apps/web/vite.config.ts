@@ -30,6 +30,20 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,webp,png,jpg,woff2,webmanifest}"],
+        globIgnores: ["**/onnx/**", "**/models/**"],
+        runtimeCaching: [
+          {
+            urlPattern: /\/(onnx|models)\//,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "webgg-onnx-models",
+              expiration: {
+                maxEntries: 20,
+                maxAgeSeconds: 60 * 60 * 24 * 30,
+              },
+            },
+          },
+        ],
       },
     }),
   ],

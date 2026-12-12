@@ -9,9 +9,11 @@ import {
   rgbaToOled128x40,
   type StreamingPolicyMode,
 } from "@webgg/effects";
+import { ChevronDown, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { StreamingPolicyBar } from "../primitives/Primitives.js";
+import { HeroSlider, HeroSwitch, StreamingPolicyBar } from "../primitives/Primitives.js";
 import { Button, Card, Chip, Input } from "../primitives/ui-kit.js";
+import { OledAdvancedStudioControls } from "./OledAdvancedStudioControls.js";
 import { OledImageDitherUploader } from "./OledImageDitherUploader.js";
 
 export function ApexOledTab({
@@ -23,6 +25,7 @@ export function ApexOledTab({
   streamingPolicy,
   streamingActive,
   streamingPaused,
+  defaultExpanded = true,
   onOledChange,
   onSendTemporaryOled,
   onRestoreOled,
@@ -37,6 +40,7 @@ export function ApexOledTab({
   readonly streamingPolicy: StreamingPolicyMode;
   readonly streamingActive: boolean;
   readonly streamingPaused: boolean;
+  readonly defaultExpanded?: boolean | undefined;
   readonly onOledChange: (bitmap640: Uint8Array) => void;
   readonly onSendTemporaryOled?: ((bitmap640: Uint8Array) => void) | undefined;
   readonly onRestoreOled?: (() => void) | undefined;
@@ -47,6 +51,10 @@ export function ApexOledTab({
   const [oledText, setOledText] = useState("WEBGG");
   const [drawing, setDrawing] = useState(false);
   const [ditherThreshold, setDitherThreshold] = useState(128);
+  const [telemetryEnabled, setTelemetryEnabled] = useState(false);
+  const [oledBrightnessPct, setOledBrightnessPct] = useState(75);
+  const [textAndAnimEnabled, setTextAndAnimEnabled] = useState(false);
+  const [studioExpanded, setStudioExpanded] = useState(defaultExpanded);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -58,9 +66,9 @@ export function ApexOledTab({
       oledBitmap640.byteLength === 640
         ? Oled128x40Buffer.unpackVerticalPages640(oledBitmap640)
         : new Oled128x40Buffer();
-    ctx.fillStyle = "#030712";
+    ctx.fillStyle = "#080b11";
     ctx.fillRect(0, 0, OLED_WIDTH * 4, OLED_HEIGHT * 4);
-    ctx.fillStyle = "#38bdf8";
+    ctx.fillStyle = "#e2e8f0";
     for (let y = 0; y < OLED_HEIGHT; y++) {
       for (let x = 0; x < OLED_WIDTH; x++) {
         if (buf.getPixel(x, y)) {
@@ -87,60 +95,140 @@ export function ApexOledTab({
   };
 
   return (
-    <Card className="p-1">
-      <Card.Header className="flex flex-row items-center justify-between gap-2">
-        <Card.Title className="text-sm">128×40 OLED Editörü</Card.Title>
+    <Card className="p-3.5 space-y-3 text-xs">
+      <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/[0.08]">
+        <div>
+          <h3 className="text-[11px] font-bold tracking-[0.06em] text-foreground">
+            {locale === "tr" ? "OLED AKILLI EKRAN TUVALİ" : "OLED SMART SCREEN CANVAS"}
+          </h3>
+          <span className="text-[10px] text-muted">128×40 OLED Editörü</span>
+        </div>
         <Chip size="sm" variant="tertiary" color="default">
-          <Chip.Label className="font-mono">640 B Vertical LSB</Chip.Label>
+          <Chip.Label className="font-mono text-[10px]">640 B</Chip.Label>
         </Chip>
-      </Card.Header>
+      </div>
 
-      <Card.Content className="space-y-4">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="space-y-3">
-            <canvas
-              ref={canvasRef}
-              width={OLED_WIDTH * 4}
-              height={OLED_HEIGHT * 4}
-              className="webgg-oled-canvas"
-              aria-label={
-                locale === "tr" ? "128x40 OLED çizim alanı" : "128x40 OLED drawing canvas"
+      <div className="space-y-2.5">
+        <canvas
+          ref={canvasRef}
+          width={OLED_WIDTH * 4}
+          height={OLED_HEIGHT * 4}
+          className="webgg-oled-canvas"
+          aria-label={locale === "tr" ? "128x40 OLED çizim alanı" : "128x40 OLED drawing canvas"}
+          onPointerDown={(e) => {
+            setDrawing(true);
+            paintPixelAtEvent(e);
+          }}
+          onPointerMove={(e) => {
+            if (drawing) paintPixelAtEvent(e);
+          }}
+          onPointerUp={() => setDrawing(false)}
+          onPointerLeave={() => setDrawing(false)}
+        />
+
+        <Button
+          size="sm"
+          variant="secondary"
+          fullWidth
+          onPress={() => setStudioExpanded((v) => !v)}
+        >
+          <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{locale === "tr" ? "GIF / Görsel Yükle" : "Upload GIF / Image"}</span>
+        </Button>
+
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-foreground/90">
+            {locale === "tr" ? "Sistem Telemetrisi: CPU / GPU" : "System Telemetry: CPU / GPU"}
+          </span>
+          <HeroSwitch
+            label=""
+            ariaLabel={
+              locale === "tr" ? "Sistem Telemetrisi: CPU / GPU" : "System Telemetry: CPU / GPU"
+            }
+            checked={telemetryEnabled}
+            onChange={(next) => {
+              setTelemetryEnabled(next);
+              if (next) {
+                onOledChange(
+                  renderTelemetryOledWidget128x40({
+                    title: "APEX PRO GEN 3",
+                    primaryMetric: `ACT ${(currentActuationTenthsMm / 10).toFixed(1)}MM`,
+                    secondaryMetric: batteryPercent !== null ? `BAT ${batteryPercent}%` : "USB-C",
+                  }).packVerticalPages640(),
+                );
               }
-              onPointerDown={(e) => {
-                setDrawing(true);
-                paintPixelAtEvent(e);
-              }}
-              onPointerMove={(e) => {
-                if (drawing) paintPixelAtEvent(e);
-              }}
-              onPointerUp={() => setDrawing(false)}
-              onPointerLeave={() => setDrawing(false)}
+            }}
+          />
+        </div>
+
+        <HeroSlider
+          label={locale === "tr" ? "Ekran Parlaklığı" : "Screen Brightness"}
+          min={10}
+          max={100}
+          step={5}
+          value={oledBrightnessPct}
+          displayValue={`%${oledBrightnessPct}`}
+          onChange={setOledBrightnessPct}
+        />
+
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-foreground/90">
+            {locale === "tr" ? "Metin ve Animasyon" : "Text & Animation"}
+          </span>
+          <HeroSwitch
+            label=""
+            ariaLabel={locale === "tr" ? "Metin ve Animasyon" : "Text & Animation"}
+            checked={textAndAnimEnabled}
+            onChange={(next) => {
+              setTextAndAnimEnabled(next);
+              if (next) setStudioExpanded(true);
+            }}
+          />
+        </div>
+
+        <button
+          type="button"
+          aria-expanded={studioExpanded}
+          onClick={() => setStudioExpanded((v) => !v)}
+          className="w-full h-8 px-2.5 rounded-lg border border-white/10 bg-white/[0.03] hover:bg-white/[0.07] text-[11px] font-medium text-muted hover:text-foreground flex items-center justify-between transition-colors cursor-pointer"
+        >
+          <span>
+            {locale === "tr" ? "Gelişmiş OLED Stüdyo Araçları" : "Advanced OLED Studio Tools"}
+          </span>
+          <ChevronDown
+            className={`h-3.5 w-3.5 transition-transform ${studioExpanded ? "rotate-180" : ""}`}
+            aria-hidden="true"
+          />
+        </button>
+      </div>
+
+      {studioExpanded && (
+        <div className="space-y-3 pt-2 border-t border-white/[0.08]">
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              aria-label={locale === "tr" ? "OLED Metin" : "OLED Text"}
+              variant="secondary"
+              value={oledText}
+              maxLength={18}
+              onChange={(e) => setOledText(e.target.value)}
+              className="flex-1 min-w-[120px] font-mono h-8 text-xs"
             />
+            <Button
+              size="sm"
+              variant="secondary"
+              onPress={() => {
+                const buf = new Oled128x40Buffer();
+                buf.drawRect(0, 0, OLED_WIDTH, OLED_HEIGHT, false, true);
+                buf.drawBitmapText5x7(oledText, 8, 16, true);
+                onOledChange(buf.packVerticalPages640());
+              }}
+            >
+              {locale === "tr" ? "Metni Yaz" : "Stamp Text"}
+            </Button>
+          </div>
 
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <Input
-                aria-label={locale === "tr" ? "OLED Metin" : "OLED Text"}
-                variant="secondary"
-                value={oledText}
-                maxLength={18}
-                onChange={(e) => setOledText(e.target.value)}
-                className="flex-1 min-w-[140px] font-mono h-8 text-xs"
-              />
-              <Button
-                size="sm"
-                variant="secondary"
-                onPress={() => {
-                  const buf = new Oled128x40Buffer();
-                  buf.drawRect(0, 0, OLED_WIDTH, OLED_HEIGHT, false, true);
-                  buf.drawBitmapText5x7(oledText, 8, 16, true);
-                  onOledChange(buf.packVerticalPages640());
-                }}
-              >
-                {locale === "tr" ? "Metni Yaz" : "Stamp Text"}
-              </Button>
-            </div>
-
-            <div className="flex flex-wrap gap-2 text-xs">
+          {(onSendTemporaryOled || onRestoreOled) && (
+            <div className="flex flex-wrap gap-1.5">
               {onSendTemporaryOled && (
                 <Button
                   size="sm"
@@ -156,63 +244,68 @@ export function ApexOledTab({
                 </Button>
               )}
             </div>
-          </div>
+          )}
 
-          <div className="space-y-3">
-            <OledImageDitherUploader
-              locale={locale}
-              targetWidth={128}
-              targetHeight={40}
-              threshold={ditherThreshold}
-              onThresholdChange={setDitherThreshold}
-              onDithered={(rgba, threshold) => {
-                const buf = rgbaToOled128x40(rgba, threshold);
-                onOledChange(buf.packVerticalPages640());
-              }}
-              onApplyClockWidget={() =>
-                onOledChange(renderClockOledWidget128x40().packVerticalPages640())
-              }
-              onApplyBatteryWidget={() =>
-                onOledChange(
-                  renderBatteryOledWidget128x40({
-                    primaryPercent: batteryPercent,
-                    isCharging,
-                  }).packVerticalPages640(),
-                )
-              }
-              onApplyTelemetryWidget={() =>
-                onOledChange(
-                  renderTelemetryOledWidget128x40({
-                    title: "APEX PRO GEN 3",
-                    primaryMetric: `ACT ${(currentActuationTenthsMm / 10).toFixed(1)}MM`,
-                    secondaryMetric: batteryPercent !== null ? `BAT ${batteryPercent}%` : "USB-C",
-                  }).packVerticalPages640(),
-                )
-              }
-              onInvert={() => {
-                const buf = unpackCurrent();
-                buf.invert();
-                onOledChange(buf.packVerticalPages640());
-              }}
-              onClear={() => onOledChange(new Oled128x40Buffer().packVerticalPages640())}
-              onRestoreStock={onRestoreOled}
-            />
-          </div>
+          <OledImageDitherUploader
+            locale={locale}
+            targetWidth={128}
+            targetHeight={40}
+            threshold={ditherThreshold}
+            onThresholdChange={setDitherThreshold}
+            onDithered={(rgba, threshold) => {
+              const buf = rgbaToOled128x40(rgba, threshold);
+              onOledChange(buf.packVerticalPages640());
+            }}
+            onApplyClockWidget={() =>
+              onOledChange(renderClockOledWidget128x40().packVerticalPages640())
+            }
+            onApplyBatteryWidget={() =>
+              onOledChange(
+                renderBatteryOledWidget128x40({
+                  primaryPercent: batteryPercent,
+                  isCharging,
+                }).packVerticalPages640(),
+              )
+            }
+            onApplyTelemetryWidget={() =>
+              onOledChange(
+                renderTelemetryOledWidget128x40({
+                  title: "APEX PRO GEN 3",
+                  primaryMetric: `ACT ${(currentActuationTenthsMm / 10).toFixed(1)}MM`,
+                  secondaryMetric: batteryPercent !== null ? `BAT ${batteryPercent}%` : "USB-C",
+                }).packVerticalPages640(),
+              )
+            }
+            onInvert={() => {
+              const buf = unpackCurrent();
+              buf.invert();
+              onOledChange(buf.packVerticalPages640());
+            }}
+            onClear={() => onOledChange(new Oled128x40Buffer().packVerticalPages640())}
+            onRestoreStock={onRestoreOled}
+          />
+
+          <OledAdvancedStudioControls
+            locale={locale}
+            target="128x40"
+            ditherThreshold={ditherThreshold}
+            onApplyPackedFrame={onOledChange}
+          />
+
+          <StreamingPolicyBar
+            locale={locale}
+            policy={streamingPolicy}
+            streamingActive={streamingActive}
+            paused={streamingPaused}
+            onChangePolicy={onChangeStreamingPolicy}
+            onToggleStreaming={onToggleStreaming}
+            onReleaseToHardware={onRestoreOled}
+            releaseLabel={
+              locale === "tr" ? "OLED Geri Yükle (0x4B/0x0B)" : "Restore OLED (0x4B/0x0B)"
+            }
+          />
         </div>
-
-        <StreamingPolicyBar
-          locale={locale}
-          policy={streamingPolicy}
-          streamingActive={streamingActive}
-          paused={streamingPaused}
-          onChangePolicy={onChangeStreamingPolicy}
-          onToggleStreaming={onToggleStreaming}
-          onReleaseToHardware={onRestoreOled}
-          releaseLabel={
-            locale === "tr" ? "OLED Geri Yükle (0x4B/0x0B)" : "Restore OLED (0x4B/0x0B)"
-          }
-        />
-      </Card.Content>
+      )}
     </Card>
   );
 }

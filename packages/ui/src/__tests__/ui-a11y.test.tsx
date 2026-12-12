@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { DEFAULT_AEROX5_BUTTON_SLOTS } from "@webgg/core";
 import {
   DEFAULT_AEROX3_RGB,
@@ -596,10 +596,10 @@ describe("@webgg/ui React Aria WCAG AA accessibility & component compliance", ()
       </WebGGStage>,
     );
 
-    // Scene Presets Bar
-    fireEvent.click(screen.getByRole("button", { name: /Üretkenlik & Yazım/i }));
+    // Scene Presets Bar (capsule variant in BentoOverviewGrid)
+    fireEvent.click(screen.getByRole("button", { name: /Masaüstü Varsayılan/i }));
     expect(onApplyScenePreset).toHaveBeenCalledWith("productivity");
-    fireEvent.click(screen.getByRole("button", { name: /Sessiz Gece/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Apex Legends/i }));
     expect(onApplyScenePreset).toHaveBeenCalledWith("silent");
 
     // StreamingPolicyBar all 3 modes + paused hint + start/stop + release
@@ -613,62 +613,78 @@ describe("@webgg/ui React Aria WCAG AA accessibility & component compliance", ()
     fireEvent.click(screen.getByRole("button", { name: /Donanıma Bırak/i }));
     expect(onReleaseHardware).toHaveBeenCalledTimes(1);
 
-    // Apex Tab 1 preserves existing controls + enforces 8/8 Dual Actuation limit on W (physicalIndex 25 >= 8)
+    // Apex 6-tab Studio: Aktivasyon (default) preserves Actuation slider + SOCD subview
+    const apexTabs = screen.getByRole("tablist", { name: /Apex Pro Stüdyo Sekmeleri/i });
     expect(screen.getByRole("slider", { name: /Actuation Noktası/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /SOCD Çiftlerini Düzenle/i }));
+    expect(screen.getByRole("button", { name: /SOCD Çifti Ekle/i })).toBeTruthy();
+
+    // Çift Aktivasyon enforces 8/8 Dual Actuation limit on W (physicalIndex 25 >= 8)
+    fireEvent.click(within(apexTabs).getByRole("tab", { name: /^Çift Aktivasyon$/i }));
     expect(screen.getByText(/8\/8 Çift Actuation Tuşu/i)).toBeTruthy();
     const dualToggle = screen.getByLabelText(
       /Seçili Tuşlarda 2'si 1 Arada Aktif/i,
     ) as HTMLInputElement;
     expect(dualToggle.disabled).toBe(true);
 
-    // Apex Tabs 2..5
-    fireEvent.click(screen.getByRole("tab", { name: /Rapid Tap \(SOCD\) & Protection/i }));
-    expect(screen.getByRole("button", { name: /SOCD Çifti Ekle/i })).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("tab", { name: /Tuş Atamaları/i }));
+    // Tuş Atamaları (0x71 macro) + Per-Key RGB subview
+    fireEvent.click(within(apexTabs).getByRole("tab", { name: /^Tuş Atamaları$/i }));
     expect(screen.getByText(/Makro Bölgesi Korumalı \(0x71\)/i)).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("tab", { name: /Per-Key RGB & Sahneler/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Per-Key RGB$/i }));
     expect(screen.getByRole("button", { name: /Tactical WASD/i })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("tab", { name: /OLED 128×40 Stüdyo/i }));
+    // Meta Atamaları + OLED ve Ayarlar tabs
+    fireEvent.click(within(apexTabs).getByRole("tab", { name: /^Meta Atamaları$/i }));
+    expect(screen.getByText(/META KATMANI AYARLARI/i)).toBeTruthy();
+    fireEvent.click(within(apexTabs).getByRole("tab", { name: /^OLED ve Ayarlar$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Gelişmiş OLED Stüdyo Araçları/i }));
     expect(screen.getByRole("slider", { name: /Floyd-Steinberg Eşiği/i })).toBeTruthy();
 
-    // Mouse Tab 1: Unlink X/Y + change LOD via React Aria Select
+    // Mouse Ayarlar Tab: Unlink X/Y + change LOD via radiogroup
+    const mouseTabs = screen.getByRole("tablist", { name: /Fare Stüdyo Sekmeleri/i });
     fireEvent.click(screen.getByLabelText(/X \/ Y CPI Kilitle/i));
     expect(screen.getByLabelText(/Stage 1 X DPI/i)).toBeTruthy();
     expect(screen.getByLabelText(/Stage 1 Y DPI/i)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Kalkış Mesafesi \(LOD\)/i }));
-    fireEvent.click(screen.getByRole("option", { name: /Yüksek/i }));
+    fireEvent.click(screen.getByLabelText(/Yüksek \(2mm\)/i));
     expect(onWriteDpi).toHaveBeenCalled();
 
-    // Mouse Tab 2: 11-slot mapper + Left Click Guard via React Aria Select
-    fireEvent.click(screen.getByRole("tab", { name: /Tuş Haritası/i }));
+    // Mouse Button Mapping Modal: 11-slot mapper + Left Click Guard
+    fireEvent.click(screen.getByRole("button", { name: /^Makro Düzenleyici$/i }));
     expect(screen.getByLabelText(/Button 9 \(Sniper\)/i)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Button 1 \(Left\)/i }));
     fireEvent.click(screen.getByRole("option", { name: /Sağ Tık/i }));
     expect(screen.getByText(/En az bir tuşta Sol Tık \(0x01\) zorunludur/i)).toBeTruthy();
     expect(onWriteButtonMap).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /^Close$/i }));
 
-    // Mouse Tab 3: RGB & Güç
-    fireEvent.click(screen.getByRole("tab", { name: /RGB & Güç/i }));
+    // Mouse Aydınlatma Tab
+    fireEvent.click(within(mouseTabs).getByRole("tab", { name: /^Aydınlatma$/i }));
     expect(screen.getByRole("slider", { name: /Uyku Süresi \(dk\)/i })).toBeTruthy();
 
-    // Nova Pro Tab 1..3
+    // Nova Pro 2 Tabs: Ses (default) + Ayarlar
+    const novaTabs = screen.getByRole("tablist", { name: /Arctis Nova Pro Wireless Sekmeleri/i });
     expect(screen.getByRole("slider", { name: /Şeffaflık Seviyesi \(1–10\)/i })).toBeTruthy();
-    fireEvent.click(screen.getByRole("tab", { name: /Mikrofon & Güç/i }));
-    expect(screen.getByRole("button", { name: /Menzil \(Geniş Kapsama\)/i })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "15dk" }));
-    expect(onSetNovaAutoOff).toHaveBeenCalledWith(15);
-    fireEvent.click(screen.getByRole("button", { name: "Sessiz" }));
-    expect(onSetNovaBtCall).toHaveBeenCalledWith("mute");
     expect(screen.getByRole("slider", { name: /Ana Ses \(Main\)/i })).toBeTruthy();
     expect(screen.getByRole("slider", { name: /Aux/i })).toBeTruthy();
     await runAxe(view.container);
 
-    fireEvent.click(screen.getByRole("tab", { name: /Baz İstasyonu OLED/i }));
-    fireEvent.click(screen.getByRole("button", { name: "Sade" }));
+    fireEvent.click(within(novaTabs).getByRole("tab", { name: /^Ayarlar$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Kablosuz Modu/i }));
+    expect(screen.getByRole("option", { name: /Menzil \(Geniş Kapsama\)/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole("option", { name: /Menzil \(Geniş Kapsama\)/i }));
+
+    fireEvent.click(screen.getByRole("button", { name: /Otomatik Kapanma/i }));
+    fireEvent.click(screen.getByRole("option", { name: "15 Dakika" }));
+    expect(onSetNovaAutoOff).toHaveBeenCalledWith(15);
+
+    fireEvent.click(screen.getByLabelText(/Çağrılar sırasında oyun sesini sessize al/i));
+    expect(onSetNovaBtCall).toHaveBeenCalledWith("mute");
+
+    fireEvent.click(screen.getByRole("button", { name: /Ana Ekran Görünümü \(0x89\)/i }));
+    fireEvent.click(screen.getByRole("option", { name: "Sade" }));
     expect(onSetNovaHomeScreen).toHaveBeenCalledWith("simple");
+
+    fireEvent.click(screen.getByRole("button", { name: /128×64 OLED Tuval/i }));
     fireEvent.click(screen.getByRole("button", { name: /Varsayılan OLED'e Dön/i }));
     expect(onRestoreNovaOled).toHaveBeenCalledTimes(1);
 
@@ -774,20 +790,19 @@ describe("@webgg/ui React Aria WCAG AA accessibility & component compliance", ()
       </WebGGStage>,
     );
 
-    expect(screen.getByText(/Stage 3 · Live HID \(0x1A05\)/i)).toBeTruthy();
+    expect(screen.getByText(/WebHID Connected • 5\.1 USB/i)).toBeTruthy();
     await runAxe(view.container);
 
-    fireEvent.click(screen.getByRole("button", { name: /5\.1 Upmix/i }));
+    fireEvent.click(screen.getByRole("switch", { name: /Surround Upmix/i }));
     expect(onSetSurroundUpmix).toHaveBeenCalledWith(true);
 
-    fireEvent.click(screen.getByRole("tab", { name: /4-Bölge Prism RGB/i }));
+    fireEvent.click(screen.getByRole("tab", { name: /^Aydınlatma$/i }));
     await runAxe(view.container);
-    fireEvent.click(screen.getByRole("button", { name: /Turuncu \+ Mor/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Aydınlatma Efekti/i }));
+    fireEvent.click(screen.getByRole("option", { name: /Turuncu \+ Mor/i }));
     expect(onWriteFourZoneRgb).toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("tab", { name: /OLED & Kayıt/i }));
-    await runAxe(view.container);
-    fireEvent.click(screen.getByRole("button", { name: /Donanıma Kaydet \(0x09\)/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Kaydet$/i }));
     expect(onSaveOnboard).toHaveBeenCalledTimes(1);
   });
 
@@ -1042,7 +1057,7 @@ describe("@webgg/ui React Aria WCAG AA accessibility & component compliance", ()
 
     expect(screen.getByText(/2\.4 GHz Kablosuz Mod İzni Gerekebilir/i)).toBeTruthy();
     expect(screen.queryByText(/Aşırı yüklü bir USB 2\.0 hub/i)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Donanıma Kaydet \(0x09\)/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Kaydet$/i }));
     expect(onSaveOnboard).toHaveBeenCalledTimes(1);
 
     cleanup();

@@ -9,6 +9,10 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./shell": {
+      "types": "./src/shell.ts",
+      "default": "./src/shell.ts"
+    },
     "./styles.css": "./src/styles/webgg-theme.css"
   },
   "scripts": {
@@ -23,6 +27,7 @@
     "@webgg/core": "workspace:*",
     "@webgg/drivers": "workspace:*",
     "@webgg/effects": "workspace:*",
+    "@webgg/media-ai": "workspace:*",
     "@webgg/transport": "workspace:*",
     "clsx": "^2.1.1",
     "lucide-react": "^1.89.0",

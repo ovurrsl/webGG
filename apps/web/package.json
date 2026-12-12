@@ -15,6 +15,7 @@
     "@webgg/core": "workspace:*",
     "@webgg/drivers": "workspace:*",
     "@webgg/effects": "workspace:*",
+    "@webgg/media-ai": "workspace:*",
     "@webgg/transport": "workspace:*",
     "@webgg/ui": "workspace:*",
     "react": "^19.3.1",

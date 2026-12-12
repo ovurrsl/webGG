@@ -8,16 +8,21 @@ import {
 export type ReportKind = "output" | "feature";
 
 export interface FirewallCheckContext {
+  readonly vendorId?: number;
   readonly productId: number;
+  readonly connectionMode?: ConnectionMode;
   readonly reportId: number;
   readonly reportType: ReportKind;
   readonly payload: Uint8Array;
+  readonly allowDualSenseNvsWrite?: boolean;
 }
 
 export type SafetyViolationCode =
   | "BOOTLOADER_PID_BLOCKED"
   | "UNREGISTERED_DEVICE"
   | "WAVE3_WRITE_LOCKED"
+  | "DUALSENSE_NVS_LOCKED"
+  | "BLUETOOTH_NVS_FORBIDDEN"
   | "EMPTY_PAYLOAD"
   | "FORBIDDEN_OPCODE"
   | "INVALID_REPORT_ID"
@@ -161,6 +166,16 @@ function hex(n: number): string {
 }
 
 export class SafetyFirewall {
+  private dualSenseNvsWriteUnlocked = false;
+
+  setDualSenseNvsWriteUnlocked(unlocked: boolean): void {
+    this.dualSenseNvsWriteUnlocked = unlocked;
+  }
+
+  isDualSenseNvsWriteUnlocked(): boolean {
+    return this.dualSenseNvsWriteUnlocked;
+  }
+
   assertAllowed(ctx: FirewallCheckContext): void {
     if (isBootloaderPid(ctx.productId)) {
       throw new SafetyViolationError(
@@ -178,6 +193,13 @@ export class SafetyFirewall {
       throw new SafetyViolationError(
         "UNREGISTERED_DEVICE",
         `Refusing command to unregistered PID 0x${ctx.productId.toString(16)}.`,
+      );
+    }
+
+    if (ctx.vendorId !== undefined && ctx.vendorId !== match.entry.vendorId) {
+      throw new SafetyViolationError(
+        "UNREGISTERED_DEVICE",
+        `Vendor ID mismatch 0x${ctx.vendorId.toString(16)} for PID 0x${ctx.productId.toString(16)}.`,
       );
     }
 
@@ -201,6 +223,9 @@ export class SafetyFirewall {
         return;
       case "audio-arena-9":
         this.checkArena9(ctx.reportId, ctx.reportType, opcode, ctx.payload);
+        return;
+      case "controller-dualsense":
+        this.checkDualSense(ctx);
         return;
     }
   }
@@ -738,5 +763,224 @@ export class SafetyFirewall {
         `Arena 9 4-zone RGB 0xA7 requires at least 14 bytes, received ${payload.byteLength}.`,
       );
     }
+  }
+
+  private checkDualSense(ctx: FirewallCheckContext): void {
+    const { reportId, reportType, payload } = ctx;
+    const nvsAllowed = ctx.allowDualSenseNvsWrite ?? this.dualSenseNvsWriteUnlocked;
+    const isBluetooth = ctx.connectionMode === "wireless";
+
+    if (reportType === "output") {
+      if (reportId !== 0x02 && reportId !== 0x31 && reportId !== 0x32) {
+        throw new SafetyViolationError(
+          "INVALID_REPORT_ID",
+          `DualSense output requires ReportID 0x02 (USB), 0x31 (BT), or 0x32 (BT Haptics), received ${hex(reportId)}.`,
+        );
+      }
+      if (reportId === 0x02 && payload.byteLength > 47) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `DualSense USB output 0x02 max payload is 47 bytes, received ${payload.byteLength}.`,
+        );
+      }
+      if (reportId === 0x31 && payload.byteLength !== 77) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `DualSense Bluetooth output 0x31 requires 77 bytes, received ${payload.byteLength}.`,
+        );
+      }
+      if (reportId === 0x32) {
+        if (!isBluetooth) {
+          throw new SafetyViolationError(
+            "INVALID_REPORT_ID",
+            "DualSense BT haptic report 0x32 is only permitted over Bluetooth.",
+          );
+        }
+        if (payload.byteLength !== 141) {
+          throw new SafetyViolationError(
+            "INVALID_PAYLOAD_BOUNDS",
+            `DualSense BT haptic output 0x32 requires 141 bytes, received ${payload.byteLength}.`,
+          );
+        }
+        return;
+      }
+
+      const commonOff = reportId === 0x31 ? 2 : 0;
+      const validFlag0 = payload[commonOff] ?? 0;
+      if ((validFlag0 & 0x04) !== 0) {
+        const r2Mode = payload[commonOff + 10] ?? 0;
+        if (r2Mode === 0xfc || r2Mode === 0xfd || r2Mode === 0xfe) {
+          throw new SafetyViolationError(
+            "FORBIDDEN_OPCODE",
+            `Blocked forbidden DualSense R2 debug trigger mode ${hex(r2Mode)}.`,
+          );
+        }
+      }
+      if ((validFlag0 & 0x08) !== 0) {
+        const l2Mode = payload[commonOff + 21] ?? 0;
+        if (l2Mode === 0xfc || l2Mode === 0xfd || l2Mode === 0xfe) {
+          throw new SafetyViolationError(
+            "FORBIDDEN_OPCODE",
+            `Blocked forbidden DualSense L2 debug trigger mode ${hex(l2Mode)}.`,
+          );
+        }
+      }
+      return;
+    }
+
+    // Feature reports (write path)
+    if ((reportId >= 0xf0 && reportId <= 0xff) || reportId === 0xe0 || reportId === 0xa0) {
+      throw new SafetyViolationError(
+        "FORBIDDEN_OPCODE",
+        `DualSense firmware/DFU feature report ${hex(reportId)} is permanently blocked.`,
+      );
+    }
+
+    if (reportId === 0x80) {
+      if (payload.byteLength < 2 || payload.byteLength > 63) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `DualSense 0x80 test control requires 2..63 bytes, received ${payload.byteLength}.`,
+        );
+      }
+      const devId = payload[0] ?? 0;
+      const actId = payload[1] ?? 0;
+
+      // Factory reset [1, 1] is permanently forbidden
+      if (devId === 0x01 && actId === 0x01) {
+        throw new SafetyViolationError(
+          "FORBIDDEN_OPCODE",
+          "DualSense factory reset command (0x80 [0x01, 0x01]) is permanently blocked.",
+        );
+      }
+
+      // Safe read-only diagnostic queries
+      const isReadQuery =
+        (devId === 0x03 && actId === 0x03) || // NVS lock status
+        (devId === 0x01 && actId === 0x13) || // Serial / color / BDM query
+        (devId === 0x01 && actId === 0x12) || // PCBA ID query
+        (devId === 0x04 && actId === 0x03) || // Battery millivolts
+        (devId === 0x09 && actId === 0x02) || // Hardware info query
+        (devId === 0x0c && actId === 0x02); // Extended hardware query
+
+      if (isReadQuery) {
+        return;
+      }
+
+      // NVS Lock [3, 1] — always allowed over USB (safe re-lock even if state just toggled)
+      if (devId === 0x03 && actId === 0x01) {
+        if (isBluetooth) {
+          throw new SafetyViolationError(
+            "BLUETOOTH_NVS_FORBIDDEN",
+            "DualSense NVS commands (0x80) are only permitted over USB.",
+          );
+        }
+        return;
+      }
+
+      // NVS Unlock [3, 2, 101, 50, 64, 12]
+      if (devId === 0x03 && actId === 0x02) {
+        if (isBluetooth) {
+          throw new SafetyViolationError(
+            "BLUETOOTH_NVS_FORBIDDEN",
+            "DualSense NVS unlock is strictly forbidden over Bluetooth; connect USB.",
+          );
+        }
+        if (!nvsAllowed) {
+          throw new SafetyViolationError(
+            "DUALSENSE_NVS_LOCKED",
+            "DualSense NVS calibration writes are locked behind explicit user opt-in.",
+          );
+        }
+        if (
+          payload.byteLength < 6 ||
+          payload[2] !== 101 ||
+          payload[3] !== 50 ||
+          payload[4] !== 64 ||
+          payload[5] !== 12
+        ) {
+          throw new SafetyViolationError(
+            "INVALID_PAYLOAD_BOUNDS",
+            "DualSense NVS unlock 0x80 [3,2,...] requires exact unlock magic [101,50,64,12].",
+          );
+        }
+        return;
+      }
+
+      throw new SafetyViolationError(
+        "OPCODE_NOT_ALLOWLISTED",
+        `DualSense 0x80 subcommand [${hex(devId)}, ${hex(actId)}] is not allowlisted.`,
+      );
+    }
+
+    if (reportId === 0x82) {
+      if (isBluetooth) {
+        throw new SafetyViolationError(
+          "BLUETOOTH_NVS_FORBIDDEN",
+          "DualSense stick calibration 0x82 is only permitted over USB.",
+        );
+      }
+      if (!nvsAllowed) {
+        throw new SafetyViolationError(
+          "DUALSENSE_NVS_LOCKED",
+          "DualSense NVS calibration 0x82 is locked behind explicit user opt-in.",
+        );
+      }
+      if (payload.byteLength < 3 || payload.byteLength > 9) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `DualSense 0x82 requires 3..9 bytes, received ${payload.byteLength}.`,
+        );
+      }
+      const action = payload[0] ?? 0;
+      const target = payload[1] ?? 0;
+      const mode = payload[2] ?? 0;
+      const isStickCenter =
+        target === 1 && mode === 1 && (action === 1 || action === 2 || action === 3);
+      const isStickRange = target === 1 && mode === 2 && (action === 1 || action === 2);
+      if (!isStickCenter && !isStickRange) {
+        throw new SafetyViolationError(
+          "OPCODE_NOT_ALLOWLISTED",
+          `DualSense 0x82 calibration tuple [${action}, ${target}, ${mode}] is not allowlisted.`,
+        );
+      }
+      return;
+    }
+
+    // Bluetooth Power-Off Feature 0x08 (46-byte WebHID payload: [0x02, 0..0, crc32_LE])
+    if (reportId === 0x08) {
+      if (!isBluetooth) {
+        throw new SafetyViolationError(
+          "INVALID_REPORT_ID",
+          "DualSense BT Power-Off (0x08) is only permitted over Bluetooth.",
+        );
+      }
+      if (payload.byteLength !== 46) {
+        throw new SafetyViolationError(
+          "INVALID_PAYLOAD_BOUNDS",
+          `DualSense BT control 0x08 requires 46 bytes, received ${payload.byteLength}.`,
+        );
+      }
+      if (payload[0] !== 0x02) {
+        throw new SafetyViolationError(
+          "FORBIDDEN_OPCODE",
+          `DualSense BT control 0x08 only permits power-off opcode 0x02, blocked ${hex(payload[0] ?? 0)}.`,
+        );
+      }
+      for (let i = 1; i < 42; i++) {
+        if ((payload[i] ?? 0) !== 0) {
+          throw new SafetyViolationError(
+            "INVALID_PAYLOAD_BOUNDS",
+            "DualSense BT Power-Off 0x08 payload bytes 1..41 must be zero.",
+          );
+        }
+      }
+      return;
+    }
+
+    throw new SafetyViolationError(
+      "OPCODE_NOT_ALLOWLISTED",
+      `DualSense feature write ReportID ${hex(reportId)} is not allowlisted.`,
+    );
   }
 }

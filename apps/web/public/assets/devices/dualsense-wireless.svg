@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420" fill="none">
+  <title>PlayStation DualSense Wireless Controller</title>
+  <defs>
+    <linearGradient id="dsBody" x1="120" y1="60" x2="520" y2="360" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F5F7FA"/>
+      <stop offset="0.55" stop-color="#D8E0EB"/>
+      <stop offset="1" stop-color="#B8C4D4"/>
+    </linearGradient>
+    <linearGradient id="dsTrim" x1="200" y1="120" x2="440" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#232834"/>
+      <stop offset="1" stop-color="#0F131B"/>
+    </linearGradient>
+    <linearGradient id="dsGlow" x1="210" y1="70" x2="430" y2="165" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#00A6FF"/>
+      <stop offset="0.5" stop-color="#3B82F6"/>
+      <stop offset="1" stop-color="#FF5100"/>
+    </linearGradient>
+  </defs>
+  <!-- Shoulders L1/R1 & Triggers -->
+  <path d="M132 95 C140 68 182 62 214 70 L218 96 L128 106 Z" fill="#1E2430"/>
+  <path d="M508 95 C500 68 458 62 426 70 L422 96 L512 106 Z" fill="#1E2430"/>
+  <!-- Outer Two-Tone Shell -->
+  <path d="M180 86 C235 80 405 80 460 86 C512 92 548 148 566 232 C580 298 552 356 508 360 C474 363 450 324 426 278 C406 244 234 244 214 278 C190 324 166 363 132 360 C88 356 60 298 74 232 C92 148 128 92 180 86 Z" fill="url(#dsBody)" stroke="#94A3B8" stroke-width="2"/>
+  <!-- Lower Black Faceplate -->
+  <path d="M214 198 C240 186 400 186 426 198 L458 292 C442 296 428 272 414 258 C394 240 246 240 226 258 C212 272 198 296 182 292 Z" fill="url(#dsTrim)"/>
+  <!-- Touchpad & Lightbar -->
+  <path d="M216 90 L424 90 L408 176 C405 184 398 188 388 188 L252 188 C242 188 235 184 232 176 Z" fill="#E6ECF5" stroke="#475569" stroke-width="2"/>
+  <path d="M217 94 L232 174 M423 94 L408 174" stroke="url(#dsGlow)" stroke-width="5" stroke-linecap="round"/>
+  <!-- D-Pad -->
+  <g fill="#2B313F">
+    <rect x="148" y="132" width="24" height="72" rx="6"/>
+    <rect x="124" y="156" width="72" height="24" rx="6"/>
+  </g>
+  <!-- Action Buttons -->
+  <g fill="#2B313F">
+    <circle cx="480" cy="140" r="14"/>
+    <circle cx="510" cy="168" r="14"/>
+    <circle cx="480" cy="196" r="14"/>
+    <circle cx="450" cy="168" r="14"/>
+  </g>
+  <polygon points="480,132 487,145 473,145" stroke="#34D399" stroke-width="2.2" fill="none"/>
+  <circle cx="510" cy="168" r="7" stroke="#FB7185" stroke-width="2.2" fill="none"/>
+  <path d="M474 190 L486 202 M486 190 L474 202" stroke="#60A5FA" stroke-width="2.2" stroke-linecap="round"/>
+  <rect x="443" y="161" width="14" height="14" rx="2" stroke="#F472B6" stroke-width="2.2" fill="none"/>
+  <!-- Analog Sticks -->
+  <circle cx="250" cy="232" r="32" fill="#181C24" stroke="#475569" stroke-width="3"/>
+  <circle cx="250" cy="232" r="22" fill="#2A303E"/>
+  <circle cx="390" cy="232" r="32" fill="#181C24" stroke="#475569" stroke-width="3"/>
+  <circle cx="390" cy="232" r="22" fill="#2A303E"/>
+  <!-- PS & Mute -->
+  <circle cx="320" cy="222" r="11" fill="#3B82F6"/>
+  <rect x="308" y="246" width="24" height="7" rx="3.5" fill="#FF5100"/>
+</svg>

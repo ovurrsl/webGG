@@ -36,6 +36,25 @@ export function computeCrc32Ieee(bytes: Uint8Array): number {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
+/**
+ * CRC-32 IEEE with leading protocol seed bytes (used for DualSense Bluetooth reports:
+ * 0xA1 Input, 0xA2 Output, 0xA3 Feature Get, 0x53 Feature Set).
+ */
+export function computeSeededCrc32Ieee(seedBytes: readonly number[], bytes: Uint8Array): number {
+  let crc = 0xffffffff;
+  for (let i = 0; i < seedBytes.length; i++) {
+    const byte = seedBytes[i] ?? 0;
+    const idx = (crc ^ byte) & 0xff;
+    crc = ((CRC32_TABLE[idx] ?? 0) ^ (crc >>> 8)) >>> 0;
+  }
+  for (let i = 0; i < bytes.byteLength; i++) {
+    const byte = bytes[i] ?? 0;
+    const idx = (crc ^ byte) & 0xff;
+    crc = ((CRC32_TABLE[idx] ?? 0) ^ (crc >>> 8)) >>> 0;
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
 export type Schema19ValidationResult =
   | {
       readonly valid: true;

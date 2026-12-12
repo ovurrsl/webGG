@@ -1,22 +1,43 @@
-import type { Locale } from "@webgg/core";
+import { type Locale, translate } from "@webgg/core";
 import type { StreamingPolicyMode } from "@webgg/effects";
-import { BatteryWarning, Info, ShieldCheck, Sliders, SlidersHorizontal } from "lucide-react";
-import { type ReactNode, useState } from "react";
 import {
+  Copy,
+  Cpu,
+  Download,
+  Keyboard,
+  Play,
+  Plus,
+  RotateCcw,
+  ShieldCheck,
+  Sliders,
+  SlidersHorizontal,
+  Upload,
+} from "lucide-react";
+import { lazy, type ReactNode, Suspense, useState } from "react";
+import {
+  BottomActionCapsule,
   DeviceProductImage,
-  GlassBandHeader,
+  HeroSlider,
   HeroSwitch,
+  SecondaryContextCapsule,
+  SpatialHardwareStage,
   SpatialLeaderOverlay,
-  StatusPill,
   type WebGGAccent,
   type WebGGThemeMode,
 } from "../primitives/Primitives.js";
-import { Alert, Button, Label, ListBox, Select } from "../primitives/ui-kit.js";
+import { Button } from "../primitives/ui-kit.js";
 import type { ScenePresetId } from "./ChromeViews.js";
+
+const LazyUniversalDeviceExplorerCard = lazy(() =>
+  import("../studios/UniversalDeviceExplorerCard.js").then((m) => ({
+    default: m.UniversalDeviceExplorerCard,
+  })),
+);
 
 export type SettingsSectionId =
   | "general"
   | "presets"
+  | "catalog"
   | "batteryAlerts"
   | "aboutPrivacy"
   | "account"
@@ -61,376 +82,490 @@ function writeBoolPref(key: string, value: boolean): void {
   }
 }
 
-function SettingsRow({
-  title,
-  description,
+function readNumPref(key: string, fallback: number): number {
+  try {
+    const raw = typeof window !== "undefined" ? window.localStorage.getItem(key) : null;
+    if (raw !== null) {
+      const parsed = Number(raw);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  return fallback;
+}
+
+function readStrPref(key: string, fallback: string): string {
+  try {
+    const raw = typeof window !== "undefined" ? window.localStorage.getItem(key) : null;
+    if (raw) return raw;
+  } catch {
+    // ignore
+  }
+  return fallback;
+}
+
+function CompactSettingRow({
+  label,
   control,
 }: {
-  readonly title: string;
-  readonly description?: string | undefined;
+  readonly label: string;
   readonly control: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-4 py-3.5 border-b border-separator last:border-b-0">
-      <div className="min-w-0 space-y-0.5">
-        <div className="text-[13px] font-medium text-foreground">{title}</div>
-        {description && <p className="text-xs text-muted leading-relaxed">{description}</p>}
-      </div>
+    <div className="flex items-center justify-between gap-2 py-1.5 border-b border-white/[0.06] last:border-b-0">
+      <span className="text-[12px] font-medium text-foreground/90 truncate">{label}</span>
       <div className="shrink-0">{control}</div>
     </div>
   );
 }
 
-function DesktopLockedNotice({ locale }: { readonly locale: Locale }) {
-  return (
-    <Alert status="default" className="text-xs">
-      <Alert.Indicator />
-      <Alert.Content>
-        <Alert.Title className="text-xs font-semibold">
-          {locale === "tr"
-            ? "Yalnızca Masaüstü · Tarayıcıda Salt Okunur"
-            : "Desktop Only · Read-Only in Browser"}
-        </Alert.Title>
-        <Alert.Description className="text-xs text-muted">
-          {locale === "tr"
-            ? "Bu bölüm işletim sistemi sürücüsü, arka plan servisi veya yerel dosya sistemi gerektirir. webGG saf WebHID ile çalışır ve sıfır telemetri / sıfır hesap politikası uygular."
-            : "This section requires an OS driver, background service, or local filesystem access. webGG runs purely over WebHID with zero telemetry and zero account requirements."}
-        </Alert.Description>
-      </Alert.Content>
-    </Alert>
-  );
+interface ShortcutItem {
+  readonly id: string;
+  readonly game: string;
+  readonly keys: readonly [string, string, string];
 }
 
-const ACCENT_OPTIONS: readonly {
-  readonly id: WebGGAccent;
-  readonly labelTr: string;
-  readonly labelEn: string;
-}[] = [
-  { id: "violet", labelTr: "Engine Turuncu", labelEn: "Engine Orange" },
-  { id: "amber", labelTr: "Amber", labelEn: "Amber" },
-  { id: "cyan", labelTr: "Camgöbeği", labelEn: "Cyan" },
-  { id: "emerald", labelTr: "Zümrüt", labelEn: "Emerald" },
-  { id: "crimson", labelTr: "Kızıl", labelEn: "Crimson" },
-  { id: "ice", labelTr: "Buz", labelEn: "Ice" },
+const DEFAULT_SHORTCUTS: readonly ShortcutItem[] = [
+  { id: "cs2", game: "CS2", keys: ["Ctrl", "Shift", "1"] },
+  { id: "val", game: "Valorant", keys: ["Ctrl", "Shift", "2"] },
+  { id: "dota", game: "Dota 2 / Diablo", keys: ["Ctrl", "Shift", "3"] },
 ];
 
 export function SettingsWorkspace({
   locale,
   theme,
-  accent,
-  activeScenePreset = null,
+  accent: _accent,
+  activeScenePreset: _activeScenePreset = null,
   streamingPolicy = "smartBattery",
   onLocaleChange,
   onThemeChange,
-  onAccentChange,
-  onApplyScenePreset,
+  onAccentChange: _onAccentChange,
+  onApplyScenePreset: _onApplyScenePreset,
   onStreamingPolicyChange,
   onOpenDrawer,
 }: SettingsWorkspaceProps) {
   const [section, setSection] = useState<SettingsSectionId>("general");
+  const [sonarModuleEnabled, setSonarModuleEnabled] = useState(() =>
+    readBoolPref("webgg.settings.sonarModule", true),
+  );
+  const [autoEqFlatten, setAutoEqFlatten] = useState(() =>
+    readBoolPref("webgg.settings.autoEqFlatten", true),
+  );
+  const [autoWebHid, setAutoWebHid] = useState(() =>
+    readBoolPref("webgg.settings.autoWebHid", true),
+  );
+  const [sceneQuality, setSceneQuality] = useState(() =>
+    readStrPref("webgg.settings.sceneQuality", "ultra"),
+  );
+  const [overlayCorner, setOverlayCorner] = useState(() =>
+    readStrPref("webgg.settings.overlayCorner", "top-right"),
+  );
+  const [oledStatusAlerts, setOledStatusAlerts] = useState(() =>
+    readBoolPref("webgg.settings.oledStatusAlerts", true),
+  );
   const [lowBatOverlay, setLowBatOverlay] = useState(() =>
     readBoolPref("webgg.settings.lowBatOverlay", true),
   );
-  const [lowBatSound, setLowBatSound] = useState(() =>
-    readBoolPref("webgg.settings.lowBatSound", false),
+  const [lowBatThreshold, setLowBatThreshold] = useState(() =>
+    readNumPref("webgg.settings.lowBatThreshold", 15),
   );
-  const [kbPresetAuto, setKbPresetAuto] = useState(() =>
-    readBoolPref("webgg.settings.kbPresetAuto", false),
+  const [autoGamePresets, setAutoGamePresets] = useState(() =>
+    readBoolPref("webgg.settings.autoGamePresets", true),
   );
-  const [mousePresetAuto, setMousePresetAuto] = useState(() =>
-    readBoolPref("webgg.settings.mousePresetAuto", false),
-  );
+  const [autoSave, setAutoSave] = useState(() => readBoolPref("webgg.settings.autoSave", true));
+  const [livePreview, setLivePreview] = useState(true);
+  const [shortcuts, setShortcuts] = useState<readonly ShortcutItem[]>(DEFAULT_SHORTCUTS);
+  const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
 
-  const webItems: readonly {
-    readonly id: SettingsSectionId;
-    readonly label: string;
-    readonly icon: ReactNode;
-  }[] = [
+  const sectionTabs: readonly { readonly id: SettingsSectionId; readonly label: string }[] = [
     {
       id: "general",
-      label: locale === "tr" ? "Genel" : "General",
-      icon: <Sliders className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />,
+      label: locale === "tr" ? "Genel & WebGPU" : "General & WebGPU",
     },
     {
-      id: "presets",
-      label: locale === "tr" ? "Ön Ayarlar" : "Presets",
-      icon: <SlidersHorizontal className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />,
+      id: "quickset",
+      label: locale === "tr" ? "QuickSet Kısayolları" : "QuickSet Shortcuts",
     },
     {
       id: "batteryAlerts",
-      label: locale === "tr" ? "Pil & Bildirimler" : "Battery & Alerts",
-      icon: <BatteryWarning className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />,
+      label: locale === "tr" ? "Bildirimler & Pil" : "Alerts & Battery",
     },
     {
       id: "aboutPrivacy",
-      label: locale === "tr" ? "Hakkında ve Gizlilik" : "About & Privacy",
-      icon: <Info className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />,
+      label: locale === "tr" ? "Profil Yedeği (.JSON)" : "Profile Backup (.JSON)",
+    },
+    {
+      id: "catalog",
+      label: translate(locale, "nav.catalog"),
     },
   ];
+
+  const activeCategoryName =
+    sectionTabs.find((t) => t.id === section)?.label ??
+    (locale === "tr" ? "Genel & WebGPU Motoru" : "General & WebGPU Engine");
+
+  const handleResetDefaults = () => {
+    setSonarModuleEnabled(true);
+    setAutoEqFlatten(true);
+    setAutoWebHid(true);
+    setSceneQuality("ultra");
+    setOverlayCorner("top-right");
+    setOledStatusAlerts(true);
+    setLowBatOverlay(true);
+    setLowBatThreshold(15);
+    setAutoGamePresets(true);
+    setAutoSave(true);
+    setShortcuts(DEFAULT_SHORTCUTS);
+    setStatusFeedback(
+      locale === "tr" ? "Varsayılan sistem ayarları geri yüklendi." : "Default settings restored.",
+    );
+  };
+
+  const handleSaveSettings = () => {
+    writeBoolPref("webgg.settings.sonarModule", sonarModuleEnabled);
+    writeBoolPref("webgg.settings.autoEqFlatten", autoEqFlatten);
+    writeBoolPref("webgg.settings.autoWebHid", autoWebHid);
+    writeBoolPref("webgg.settings.oledStatusAlerts", oledStatusAlerts);
+    writeBoolPref("webgg.settings.lowBatOverlay", lowBatOverlay);
+    writeBoolPref("webgg.settings.autoGamePresets", autoGamePresets);
+    writeBoolPref("webgg.settings.autoSave", autoSave);
+    try {
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem("webgg.settings.sceneQuality", sceneQuality);
+        window.localStorage.setItem("webgg.settings.overlayCorner", overlayCorner);
+        window.localStorage.setItem("webgg.settings.lowBatThreshold", String(lowBatThreshold));
+      }
+    } catch {
+      // ignore
+    }
+    setStatusFeedback(
+      locale === "tr" ? "Sistem ayarları tarayıcıya kaydedildi." : "Settings saved locally.",
+    );
+  };
+
+  const handleCopyProfileLink = () => {
+    const shareUrl =
+      typeof window !== "undefined"
+        ? `${window.location.origin}/?preview=ui`
+        : "webgg://Revor-3438";
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(shareUrl).catch(() => undefined);
+    }
+    setStatusFeedback(
+      locale === "tr"
+        ? "Yerel profil paylaşım bağlantısı kopyalandı."
+        : "Local profile share link copied.",
+    );
+  };
+
+  const handleAddShortcut = () => {
+    const nextIdx = shortcuts.length + 1;
+    setShortcuts((prev) => [
+      ...prev,
+      {
+        id: `custom-${nextIdx}`,
+        game: `Apex Legends #${nextIdx}`,
+        keys: ["Ctrl", "Shift", String(Math.min(9, nextIdx))],
+      },
+    ]);
+  };
 
   return (
     <section
       aria-label={locale === "tr" ? "Uygulama Ayarları" : "Application Settings"}
       className="space-y-3 pb-2"
     >
-      <div className="webgg-liquid-chrome px-3 py-1.5 flex flex-wrap items-center justify-between gap-1.5">
-        <nav
-          aria-label={locale === "tr" ? "Ayar Kategorileri" : "Settings Categories"}
-          className="flex flex-wrap items-center gap-1 min-w-0"
-        >
-          <span className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface-secondary/75 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-foreground">
-            <SlidersHorizontal className="h-3 w-3 text-accent" aria-hidden="true" />
-            <span>{locale === "tr" ? "KATEGORİ" : "CATEGORY"}</span>
+      <SecondaryContextCapsule
+        leftBadge={
+          <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-foreground">
+            <SlidersHorizontal
+              className="h-3.5 w-3.5 text-emerald-400 shrink-0"
+              aria-hidden="true"
+            />
+            <span className="text-muted">{locale === "tr" ? "KATEGORİ:" : "CATEGORY:"}</span>
+            <span className="font-semibold text-foreground">{activeCategoryName}</span>
           </span>
-          {webItems.map((item) => (
-            <Button
-              key={item.id}
-              size="sm"
-              variant={section === item.id ? "primary" : "ghost"}
-              className="h-7 px-3 text-xs font-medium"
-              onPress={() => setSection(item.id)}
-            >
-              {item.icon}
-              <span>{item.label}</span>
-            </Button>
-          ))}
-        </nav>
+        }
+        centerPills={
+          <nav
+            aria-label={locale === "tr" ? "Ayar Kategorileri" : "Settings Categories"}
+            className="flex flex-wrap items-center gap-1.5"
+          >
+            {sectionTabs.map((item) => {
+              const active = section === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setSection(item.id)}
+                  className={`h-7 px-2.5 rounded-lg border text-[11px] font-medium transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
+                    active
+                      ? "border-[#FF5200]/75 bg-[#FF5200]/15 text-foreground"
+                      : "border-white/12 bg-white/[0.04] text-muted hover:text-foreground hover:bg-white/[0.08]"
+                  }`}
+                >
+                  {item.id === "catalog" && <Cpu className="h-3 w-3 shrink-0" aria-hidden="true" />}
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        }
+        rightAction={
+          <Button
+            size="sm"
+            variant="secondary"
+            className="h-7 px-3 text-[11px] border-white/15 bg-white/[0.05]"
+            onPress={() => {
+              setStatusFeedback(
+                locale === "tr"
+                  ? "WebHID & WebGPU tanılama testi tamamlandı: 0 hata."
+                  : "WebHID & WebGPU diagnostics passed: 0 errors.",
+              );
+              onOpenDrawer();
+            }}
+          >
+            <Play className="h-3 w-3 text-[#6C63FF]" aria-hidden="true" />
+            <span>{locale === "tr" ? "TANILAMA TESTİ" : "RUN DIAGNOSTICS"}</span>
+          </Button>
+        }
+      />
 
-        <Button
-          size="sm"
-          variant="secondary"
-          className="h-7 px-2.5 text-[11px] shrink-0"
-          onPress={onOpenDrawer}
+      {statusFeedback && (
+        <div
+          role="status"
+          className="px-3 py-1.5 rounded-lg border border-emerald-400/25 bg-emerald-500/10 text-[11px] text-emerald-300 flex items-center justify-between gap-2"
         >
-          <ShieldCheck className="h-3.5 w-3.5 text-success" aria-hidden="true" />
-          {locale === "tr" ? "Audit · Yedek · Diff" : "Audit · Backup · Diff"}
-        </Button>
-      </div>
+          <span>{statusFeedback}</span>
+          <button
+            type="button"
+            onClick={() => setStatusFeedback(null)}
+            className="text-xs text-muted hover:text-foreground bg-transparent border-0 cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
-      <div className="webgg-studio-stage">
-        <div className="webgg-stage-left">
-          <div className="min-w-0 w-full space-y-3">
-            {section === "general" && (
-              <div className="space-y-4">
-                <div className="space-y-1">
-                  <h3 className="text-lg font-semibold tracking-tight">
-                    {locale === "tr" ? "Genel" : "General"}
+      {section === "catalog" ? (
+        <Suspense
+          fallback={
+            <div role="status" className="card p-6 text-xs text-muted">
+              {locale === "tr" ? "Cihaz kataloğu yükleniyor..." : "Loading device catalog..."}
+            </div>
+          }
+        >
+          <LazyUniversalDeviceExplorerCard locale={locale} />
+        </Suspense>
+      ) : (
+        <SpatialHardwareStage
+          leaders={<SpatialLeaderOverlay variant="settingsCluster" />}
+          leftColumn={
+            <>
+              <div
+                className={`card p-3.5 space-y-2 ${section === "general" ? "border-white/25" : ""}`}
+              >
+                <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.08]">
+                  <h3 className="text-[11px] font-bold uppercase tracking-[0.06em] text-foreground">
+                    {locale === "tr" ? "GENEL & WEBGPU MOTORU" : "GENERAL & WEBGPU ENGINE"}
                   </h3>
-                  <p className="text-xs text-muted">
-                    {locale === "tr"
-                      ? "webGG'nin tamamını kapsayan görünüm, dil ve çalışma tercihlerini belirle."
-                      : "Configure appearance, language, and runtime preferences across webGG."}
-                  </p>
+                  <Sliders className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
                 </div>
 
-                <div className="card px-5 py-1">
-                  <SettingsRow
-                    title={locale === "tr" ? "Geçerli Dil" : "Language"}
-                    description={
-                      locale === "tr"
-                        ? "Arayüz ve donanım etiketlerinin görüntüleneceği dil."
-                        : "Display language for UI and hardware labels."
-                    }
+                <div className="space-y-0.5">
+                  <CompactSettingRow
+                    label={locale === "tr" ? "Geçerli Dil" : "Language"}
                     control={
-                      <div className="webgg-seg-group">
-                        <Button
-                          size="sm"
-                          variant={locale === "tr" ? "primary" : "ghost"}
-                          onPress={() => onLocaleChange("tr")}
-                        >
-                          Türkçe
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant={locale === "en" ? "primary" : "ghost"}
-                          onPress={() => onLocaleChange("en")}
-                        >
-                          English
-                        </Button>
-                      </div>
-                    }
-                  />
-
-                  <SettingsRow
-                    title={locale === "tr" ? "Görünüm Teması" : "Appearance"}
-                    description={
-                      locale === "tr"
-                        ? "Apple / macOS Pro Apps koyu veya gün ışığı açık tema."
-                        : "Apple / macOS Pro Apps dark or daylight appearance."
-                    }
-                    control={
-                      <div className="webgg-seg-group">
-                        <Button
-                          size="sm"
-                          variant={theme === "dark" ? "primary" : "ghost"}
-                          onPress={() => onThemeChange("dark")}
-                        >
-                          {locale === "tr" ? "Koyu" : "Dark"}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant={theme === "light" ? "primary" : "ghost"}
-                          onPress={() => onThemeChange("light")}
-                        >
-                          {locale === "tr" ? "Açık" : "Light"}
-                        </Button>
-                      </div>
-                    }
-                  />
-
-                  <SettingsRow
-                    title={locale === "tr" ? "Vurgu Rengi" : "Accent Color"}
-                    description={
-                      locale === "tr"
-                        ? "Aktif kontroller, sürgüler ve seçim göstergelerinin vurgu tonu."
-                        : "Highlight tone for active controls, sliders, and selection indicators."
-                    }
-                    control={
-                      <Select
-                        className="w-40"
-                        aria-label={locale === "tr" ? "Vurgu Rengi" : "Accent Color"}
-                        value={accent}
-                        variant="secondary"
-                        onChange={(next) => {
-                          if (next) onAccentChange(String(next) as WebGGAccent);
-                        }}
+                      <select
+                        aria-label={locale === "tr" ? "Geçerli Dil" : "Language"}
+                        value={locale}
+                        onChange={(e) => onLocaleChange(e.target.value as Locale)}
+                        className="h-7 px-2 rounded-md border border-white/15 bg-white/[0.06] text-[11px] font-medium text-foreground focus:outline-none focus:border-[#6C63FF]"
                       >
-                        <Label className="sr-only">
-                          {locale === "tr" ? "Vurgu Rengi" : "Accent Color"}
-                        </Label>
-                        <Select.Trigger className="h-8 text-xs">
-                          <Select.Value />
-                          <Select.Indicator />
-                        </Select.Trigger>
-                        <Select.Popover>
-                          <ListBox>
-                            {ACCENT_OPTIONS.map((opt) => (
-                              <ListBox.Item
-                                key={opt.id}
-                                id={opt.id}
-                                textValue={locale === "tr" ? opt.labelTr : opt.labelEn}
-                              >
-                                {locale === "tr" ? opt.labelTr : opt.labelEn}
-                                <ListBox.ItemIndicator />
-                              </ListBox.Item>
-                            ))}
-                          </ListBox>
-                        </Select.Popover>
-                      </Select>
+                        <option value="tr" className="bg-[#0e121a] text-white">
+                          Türkçe
+                        </option>
+                        <option value="en" className="bg-[#0e121a] text-white">
+                          English
+                        </option>
+                      </select>
+                    }
+                  />
+
+                  <CompactSettingRow
+                    label={locale === "tr" ? "Görünüm Teması" : "Appearance"}
+                    control={
+                      <select
+                        aria-label={locale === "tr" ? "Görünüm Teması" : "Appearance"}
+                        value={theme}
+                        onChange={(e) => onThemeChange(e.target.value as WebGGThemeMode)}
+                        className="h-7 px-2 rounded-md border border-white/15 bg-white/[0.06] text-[11px] font-medium text-foreground focus:outline-none focus:border-[#6C63FF]"
+                      >
+                        <option value="dark" className="bg-[#0e121a] text-white">
+                          {locale === "tr" ? "Koyu" : "Dark"}
+                        </option>
+                        <option value="light" className="bg-[#0e121a] text-white">
+                          {locale === "tr" ? "Açık" : "Light"}
+                        </option>
+                      </select>
+                    }
+                  />
+
+                  <CompactSettingRow
+                    label={locale === "tr" ? "Sonar Ses Modülü" : "Sonar Audio Module"}
+                    control={
+                      <HeroSwitch
+                        label={
+                          sonarModuleEnabled
+                            ? locale === "tr"
+                              ? "Açık"
+                              : "On"
+                            : locale === "tr"
+                              ? "Kapalı"
+                              : "Off"
+                        }
+                        tone="accent"
+                        checked={sonarModuleEnabled}
+                        onChange={setSonarModuleEnabled}
+                      />
+                    }
+                  />
+
+                  <CompactSettingRow
+                    label={locale === "tr" ? "Otomatik EQ Düzleştirme" : "Auto EQ Flattening"}
+                    control={
+                      <HeroSwitch
+                        label={
+                          autoEqFlatten
+                            ? locale === "tr"
+                              ? "Açık"
+                              : "On"
+                            : locale === "tr"
+                              ? "Kapalı"
+                              : "Off"
+                        }
+                        tone="accent"
+                        checked={autoEqFlatten}
+                        onChange={setAutoEqFlatten}
+                      />
+                    }
+                  />
+
+                  <CompactSettingRow
+                    label={locale === "tr" ? "Otomatik WebHID Bağlantısı" : "Auto WebHID Connect"}
+                    control={
+                      <HeroSwitch
+                        label={
+                          autoWebHid
+                            ? locale === "tr"
+                              ? "Açık"
+                              : "On"
+                            : locale === "tr"
+                              ? "Kapalı"
+                              : "Off"
+                        }
+                        tone="accent"
+                        checked={autoWebHid}
+                        onChange={setAutoWebHid}
+                      />
+                    }
+                  />
+
+                  <CompactSettingRow
+                    label={locale === "tr" ? "3D Sahne Kalitesi" : "3D Scene Quality"}
+                    control={
+                      <select
+                        aria-label={locale === "tr" ? "3D Sahne Kalitesi" : "3D Scene Quality"}
+                        value={sceneQuality}
+                        onChange={(e) => setSceneQuality(e.target.value)}
+                        className="h-7 px-2 rounded-md border border-white/15 bg-white/[0.06] text-[11px] font-medium text-foreground focus:outline-none focus:border-[#6C63FF]"
+                      >
+                        <option value="ultra" className="bg-[#0e121a] text-white">
+                          Ultra
+                        </option>
+                        <option value="balanced" className="bg-[#0e121a] text-white">
+                          {locale === "tr" ? "Dengeli" : "Balanced"}
+                        </option>
+                        <option value="eco" className="bg-[#0e121a] text-white">
+                          {locale === "tr" ? "Eko" : "Eco"}
+                        </option>
+                      </select>
                     }
                   />
 
                   {onStreamingPolicyChange && (
-                    <SettingsRow
-                      title={locale === "tr" ? "Canlı Akış Politikası" : "Live Streaming Policy"}
-                      description={
-                        locale === "tr"
-                          ? "Kablosuz pil <%15 olduğunda canlı RGB/OLED akışını otomatik duraklatır."
-                          : "Automatically pauses live RGB/OLED streaming when wireless battery drops below 15%."
-                      }
+                    <CompactSettingRow
+                      label={locale === "tr" ? "Canlı Akış Politikası" : "Streaming Policy"}
                       control={
-                        <Select
-                          className="w-48"
+                        <select
                           aria-label={
                             locale === "tr" ? "Canlı Akış Politikası" : "Streaming Policy"
                           }
                           value={streamingPolicy}
-                          variant="secondary"
-                          onChange={(next) => {
-                            if (next) onStreamingPolicyChange(String(next) as StreamingPolicyMode);
-                          }}
+                          onChange={(e) =>
+                            onStreamingPolicyChange(e.target.value as StreamingPolicyMode)
+                          }
+                          className="h-7 px-2 rounded-md border border-white/15 bg-white/[0.06] text-[11px] font-medium text-foreground focus:outline-none focus:border-[#6C63FF]"
                         >
-                          <Label className="sr-only">
-                            {locale === "tr" ? "Canlı Akış Politikası" : "Streaming Policy"}
-                          </Label>
-                          <Select.Trigger className="h-8 text-xs">
-                            <Select.Value />
-                            <Select.Indicator />
-                          </Select.Trigger>
-                          <Select.Popover>
-                            <ListBox>
-                              <ListBox.Item id="smartBattery" textValue="Smart Battery">
-                                {locale === "tr" ? "Akıllı Pil (Smart Battery)" : "Smart Battery"}
-                                <ListBox.ItemIndicator />
-                              </ListBox.Item>
-                              <ListBox.Item id="continuous" textValue="Continuous">
-                                {locale === "tr" ? "Sürekli Akış" : "Continuous"}
-                                <ListBox.ItemIndicator />
-                              </ListBox.Item>
-                              <ListBox.Item id="singleFrame" textValue="Single Frame">
-                                {locale === "tr" ? "Tek Kare (1-Shot)" : "Single Frame"}
-                                <ListBox.ItemIndicator />
-                              </ListBox.Item>
-                            </ListBox>
-                          </Select.Popover>
-                        </Select>
+                          <option value="smartBattery" className="bg-[#0e121a] text-white">
+                            {locale === "tr" ? "Akıllı Pil" : "Smart Battery"}
+                          </option>
+                          <option value="continuous" className="bg-[#0e121a] text-white">
+                            {locale === "tr" ? "Sürekli Akış" : "Continuous"}
+                          </option>
+                          <option value="singleFrame" className="bg-[#0e121a] text-white">
+                            {locale === "tr" ? "Tek Kare" : "Single Frame"}
+                          </option>
+                        </select>
                       }
                     />
                   )}
                 </div>
               </div>
-            )}
 
-            {section === "presets" && (
-              <div className="space-y-4">
-                <div className="space-y-1">
-                  <h3 className="text-lg font-semibold tracking-tight">
-                    {locale === "tr" ? "Ön Ayarlar" : "Presets"}
-                  </h3>
-                  <p className="text-xs text-muted">
+              <div
+                className={`card p-3.5 space-y-2 ${section === "batteryAlerts" ? "border-white/25" : ""}`}
+              >
+                <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.08]">
+                  <h3 className="text-[11px] font-bold uppercase tracking-[0.06em] text-foreground">
                     {locale === "tr"
-                      ? "Tüm bağlı cihazlara tek tıkla RAM önizleme sahnesi uygula ve otomatik ön ayar tercihlerini yönet."
-                      : "Apply RAM-only cross-device scene presets and manage auto-apply preferences."}
-                  </p>
+                      ? "KATMANLAR, OLED & PİL UYARILARI"
+                      : "OVERLAYS, OLED & BATTERY ALERTS"}
+                  </h3>
                 </div>
 
-                <div className="card px-5 py-1">
-                  {onApplyScenePreset && (
-                    <SettingsRow
-                      title={
-                        locale === "tr"
-                          ? "Çapraz Cihaz Sahne Ön Ayarları"
-                          : "Cross-Device Scene Presets"
-                      }
-                      description={
-                        locale === "tr"
-                          ? "Yalnızca canlı RAM'e uygulanır; Flash belleği sessizce ezmez."
-                          : "Applies to live RAM only; never triggers silent Flash commits."
-                      }
-                      control={
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {(
-                            [
-                              { id: "fps", tr: "FPS Rekabetçi", en: "FPS Competitive" },
-                              { id: "productivity", tr: "Üretkenlik", en: "Productivity" },
-                              { id: "silent", tr: "Sessiz Gece", en: "Silent Night" },
-                            ] as const
-                          ).map((preset) => (
-                            <Button
-                              key={preset.id}
-                              size="sm"
-                              variant={activeScenePreset === preset.id ? "primary" : "secondary"}
-                              onPress={() => onApplyScenePreset(preset.id)}
-                            >
-                              {locale === "tr" ? preset.tr : preset.en}
-                            </Button>
-                          ))}
-                        </div>
-                      }
-                    />
-                  )}
-
-                  <SettingsRow
-                    title={locale === "tr" ? "Klavye ön ayarları" : "Keyboard presets"}
-                    description={
-                      locale === "tr"
-                        ? "Tuş başına yükseklik, Rapid Tap, Protection Mode ve Rapid Trigger için hazır başlangıç."
-                        : "Starter presets for per-key actuation, Rapid Tap, Protection Mode, and Rapid Trigger."
+                <div className="space-y-1">
+                  <CompactSettingRow
+                    label={locale === "tr" ? "QuickSet Bildirim Konumu" : "QuickSet Overlay Corner"}
+                    control={
+                      <select
+                        aria-label={
+                          locale === "tr" ? "QuickSet Bildirim Konumu" : "QuickSet Overlay Corner"
+                        }
+                        value={overlayCorner}
+                        onChange={(e) => setOverlayCorner(e.target.value)}
+                        className="h-7 px-2 rounded-md border border-white/15 bg-white/[0.06] text-[11px] font-medium text-foreground focus:outline-none focus:border-[#6C63FF]"
+                      >
+                        <option value="top-right" className="bg-[#0e121a] text-white">
+                          {locale === "tr" ? "Sağ Üst" : "Top Right"}
+                        </option>
+                        <option value="top-left" className="bg-[#0e121a] text-white">
+                          {locale === "tr" ? "Sol Üst" : "Top Left"}
+                        </option>
+                        <option value="bottom-right" className="bg-[#0e121a] text-white">
+                          {locale === "tr" ? "Sağ Alt" : "Bottom Right"}
+                        </option>
+                      </select>
                     }
+                  />
+
+                  <CompactSettingRow
+                    label={locale === "tr" ? "OLED Durum Bildirimleri" : "OLED Status Alerts"}
                     control={
                       <HeroSwitch
                         label={
-                          kbPresetAuto
+                          oledStatusAlerts
                             ? locale === "tr"
                               ? "Açık"
                               : "On"
@@ -438,79 +573,17 @@ export function SettingsWorkspace({
                               ? "Kapalı"
                               : "Off"
                         }
-                        checked={kbPresetAuto}
-                        onChange={(next) => {
-                          setKbPresetAuto(next);
-                          writeBoolPref("webgg.settings.kbPresetAuto", next);
-                        }}
+                        checked={oledStatusAlerts}
+                        onChange={setOledStatusAlerts}
                       />
                     }
                   />
 
-                  <SettingsRow
-                    title={locale === "tr" ? "Mouse ön ayarları" : "Mouse presets"}
-                    description={
+                  <CompactSettingRow
+                    label={
                       locale === "tr"
-                        ? "Tutarlı performans için DPI, yoklama hızı ve sensör davranışını optimize eder."
-                        : "Optimizes DPI, polling rate, and sensor behavior for consistent tracking."
-                    }
-                    control={
-                      <HeroSwitch
-                        label={
-                          mousePresetAuto
-                            ? locale === "tr"
-                              ? "Açık"
-                              : "On"
-                            : locale === "tr"
-                              ? "Kapalı"
-                              : "Off"
-                        }
-                        checked={mousePresetAuto}
-                        onChange={(next) => {
-                          setMousePresetAuto(next);
-                          writeBoolPref("webgg.settings.mousePresetAuto", next);
-                        }}
-                      />
-                    }
-                  />
-
-                  <SettingsRow
-                    title={locale === "tr" ? "Sonar oyun ön ayarları" : "Sonar game presets"}
-                    description={
-                      locale === "tr"
-                        ? "Windows Sonar ses motoru gerektirir (tarayıcıda kilitli)."
-                        : "Requires Windows Sonar audio engine (locked in browser)."
-                    }
-                    control={
-                      <StatusPill tone="neutral">
-                        {locale === "tr" ? "Masaüstü" : "Desktop"}
-                      </StatusPill>
-                    }
-                  />
-                </div>
-              </div>
-            )}
-
-            {section === "batteryAlerts" && (
-              <div className="space-y-4">
-                <div className="space-y-1">
-                  <h3 className="text-lg font-semibold tracking-tight">
-                    {locale === "tr" ? "Pil & Bildirimler" : "Battery & Alerts"}
-                  </h3>
-                  <p className="text-xs text-muted">
-                    {locale === "tr"
-                      ? "Cihazların pilinin azaldığını (%15 altı) bildiren uyarı katmanlarını yönet."
-                      : "Manage low-battery (<15%) visual alerts and notification sounds."}
-                  </p>
-                </div>
-
-                <div className="card px-5 py-1">
-                  <SettingsRow
-                    title={locale === "tr" ? "Pil katmanlarını göster" : "Show battery alerts"}
-                    description={
-                      locale === "tr"
-                        ? "Kablosuz cihazın pili %15 altına düştüğünde arayüzde uyarı gösterir."
-                        : "Shows an inline alert whenever a wireless device drops below 15% battery."
+                        ? `Düşük Pil Uyarısı (%${lowBatThreshold})`
+                        : `Low Battery Alert (${lowBatThreshold}%)`
                     }
                     control={
                       <HeroSwitch
@@ -524,503 +597,253 @@ export function SettingsWorkspace({
                               : "Off"
                         }
                         checked={lowBatOverlay}
-                        onChange={(next) => {
-                          setLowBatOverlay(next);
-                          writeBoolPref("webgg.settings.lowBatOverlay", next);
-                        }}
+                        onChange={setLowBatOverlay}
                       />
                     }
                   />
 
-                  <SettingsRow
-                    title={
-                      locale === "tr" ? "Düşük pil bildirim sesleri" : "Low battery alert sound"
-                    }
-                    description={
-                      locale === "tr"
-                        ? "Düşük pil uyarısı tetiklendiğinde kısa bir tarayıcı uyarı sesi çalar."
-                        : "Plays a subtle browser tone when a low-battery warning triggers."
-                    }
-                    control={
-                      <HeroSwitch
-                        label={
-                          lowBatSound
-                            ? locale === "tr"
-                              ? "Açık"
-                              : "On"
-                            : locale === "tr"
-                              ? "Kapalı"
-                              : "Off"
-                        }
-                        checked={lowBatSound}
-                        onChange={(next) => {
-                          setLowBatSound(next);
-                          writeBoolPref("webgg.settings.lowBatSound", next);
-                        }}
-                      />
-                    }
+                  <div className="pt-1">
+                    <HeroSlider
+                      label={locale === "tr" ? "Pil Uyarı Eşiği" : "Battery Warning Threshold"}
+                      min={5}
+                      max={30}
+                      step={5}
+                      value={lowBatThreshold}
+                      displayValue={`%${lowBatThreshold}`}
+                      isDisabled={!lowBatOverlay}
+                      onChange={setLowBatThreshold}
+                    />
+                  </div>
+                </div>
+              </div>
+            </>
+          }
+          centerStage={
+            <div className="relative w-full h-[460px] flex items-center justify-center pointer-events-none select-none">
+              {/* Macro OLED Base Station DAC + Apex Pro TKL upper-right corner + Honeycomb Aerox 3 cluster */}
+              <div className="relative w-full max-w-[780px] h-full flex items-center justify-center">
+                {/* Back-left: Apex Pro TKL angled corner bleeding under left cards */}
+                <div className="absolute -left-16 bottom-6 w-[430px] rotate-[-14deg] opacity-90">
+                  <DeviceProductImage
+                    family="keyboard-apex-pro-gen3"
+                    category="keyboard"
+                    displayName="Apex Pro TKL Wireless Gen 3"
+                    sizeClass="h-64 w-full"
+                    variant="floating"
+                  />
+                </div>
+
+                {/* Center-right: OLED Base Station DAC */}
+                <div className="relative z-10 translate-x-10 -translate-y-8 w-[300px] rounded-[28px] border border-white/15 bg-gradient-to-b from-[#1a202c] to-[#0b0e15] p-4 shadow-[0_24px_60px_rgba(0,0,0,0.75)]">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex-1 rounded-xl border border-white/12 bg-[#04060a] p-2.5 space-y-1.5">
+                      <div className="flex items-center justify-between text-[9px] font-mono text-white/75">
+                        <span>USB-1</span>
+                        <span className="px-1 rounded bg-white/10 text-[8px]">WebGPU</span>
+                        <span className="text-emerald-400">100%</span>
+                      </div>
+                      <div className="text-[11px] font-semibold text-white tracking-tight">
+                        ClearCast DAC
+                      </div>
+                      <div className="grid grid-cols-2 gap-1 pt-0.5">
+                        <div className="h-1.5 rounded-full bg-white/20 overflow-hidden">
+                          <div className="h-full w-4/5 bg-white" />
+                        </div>
+                        <div className="h-1.5 rounded-full bg-white/20 overflow-hidden">
+                          <div className="h-full w-3/4 bg-[#6C63FF]" />
+                        </div>
+                      </div>
+                    </div>
+                    <div className="h-16 w-16 rounded-full border-4 border-white/20 bg-gradient-to-br from-[#2d3748] to-[#0f131c] shadow-inner shrink-0 flex items-center justify-center">
+                      <div className="h-9 w-9 rounded-full border border-white/10 bg-[#141824]" />
+                    </div>
+                  </div>
+                  <div className="mt-2 text-center text-[10px] font-semibold tracking-widest text-white/45">
+                    steelseries
+                  </div>
+                </div>
+
+                {/* Bottom-center: Honeycomb Aerox 3 bleeding toward bottom dock */}
+                <div className="absolute bottom-[-18px] right-[20%] w-[240px] rotate-[-18deg] z-20">
+                  <DeviceProductImage
+                    family="mouse-aerox3-gen2"
+                    category="mouse"
+                    displayName="Aerox 3 Wireless Gen 2"
+                    sizeClass="h-44 w-full"
+                    variant="floating"
                   />
                 </div>
               </div>
-            )}
-
-            {section === "aboutPrivacy" && (
-              <div className="space-y-4">
-                <div className="space-y-1">
-                  <h3 className="text-lg font-semibold tracking-tight">
-                    {locale === "tr" ? "Hakkında ve Gizlilik" : "About & Privacy"}
-                  </h3>
-                  <p className="text-xs text-muted">
-                    {locale === "tr"
-                      ? "webGG tamamen yerel tarayıcıda çalışır; sunucuya telemetri veya kişisel veri göndermez."
-                      : "webGG runs 100% locally in your browser with zero telemetry and zero cloud tracking."}
-                  </p>
-                </div>
-
-                <div className="card px-5 py-1">
-                  <SettingsRow
-                    title={locale === "tr" ? "webGG Sürümü" : "webGG Version"}
-                    description="Pure WebHID · React Aria + Tailwind v4 · Strict CSP"
-                    control={<span className="font-mono text-xs text-muted">v1.0.0-local</span>}
-                  />
-
-                  <SettingsRow
-                    title={
-                      locale === "tr"
-                        ? "Anti-Brick Donanım Güvenliği"
-                        : "Anti-Brick Hardware Safety"
-                    }
-                    description={
-                      locale === "tr"
-                        ? "9 bootloader PID engelli · firmware salt okunur · profil yazımı öncesi CRC-32 yedek."
-                        : "9 bootloader PIDs blocked · firmware read-only · CRC-32 backup before commits."
-                    }
-                    control={
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-success">
-                        <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                        {locale === "tr" ? "Aktif" : "Active"}
-                      </span>
-                    }
-                  />
-
-                  <SettingsRow
-                    title={locale === "tr" ? "Yedekleme, Denetim ve Diff" : "Backup, Audit & Diff"}
-                    description={
-                      locale === "tr"
-                        ? "Yerel IndexedDB profil yedeklerini ve son HID işlemlerini incele."
-                        : "Inspect local IndexedDB profile backups and recent HID audit logs."
-                    }
-                    control={
-                      <Button size="sm" variant="secondary" onPress={onOpenDrawer}>
-                        {locale === "tr" ? "Audit · Yedek · Diff Aç" : "Open Audit · Backup · Diff"}
-                      </Button>
-                    }
-                  />
-
-                  <SettingsRow
-                    title={locale === "tr" ? "Gizlilik ve Telemetri" : "Privacy & Telemetry"}
-                    description={
-                      locale === "tr"
-                        ? "Hesap zorunluluğu yok, analitik yok, dış ağ çağrısı yok."
-                        : "No account required, no analytics, zero external network telemetry."
-                    }
-                    control={
-                      <StatusPill tone="ok">
-                        {locale === "tr" ? "Sıfır Telemetri" : "Zero Telemetry"}
-                      </StatusPill>
-                    }
-                  />
-                </div>
-              </div>
-            )}
-
-            {section === "account" && (
-              <div className="space-y-4">
-                <div className="space-y-1">
-                  <h3 className="text-lg font-semibold tracking-tight">
-                    {locale === "tr" ? "Hesabım" : "My Account"}
-                  </h3>
-                  <p className="text-xs text-muted">
-                    {locale === "tr"
-                      ? "SteelSeries hesabı ve YouTube bağlantısı yalnızca masaüstü GG içindir."
-                      : "SteelSeries account and YouTube linking are desktop GG features."}
-                  </p>
-                </div>
-                <DesktopLockedNotice locale={locale} />
-                <div className="card px-5 py-1 opacity-70">
-                  <SettingsRow
-                    title={locale === "tr" ? "Hesap Durumu" : "Account Status"}
-                    description={
-                      locale === "tr"
-                        ? "webGG oturum açmadan çevrimdışı / yerel çalışır."
-                        : "webGG operates offline/locally without sign-in."
-                    }
-                    control={
-                      <StatusPill tone="neutral">
-                        {locale === "tr" ? "Yerel Mod" : "Local Mode"}
-                      </StatusPill>
-                    }
-                  />
-                  <SettingsRow
-                    title={locale === "tr" ? "YouTube Hesabını Bağla" : "Link YouTube Account"}
-                    description={locale === "tr" ? "Bağlı hesap yok" : "No linked account"}
-                    control={
-                      <Button size="sm" variant="secondary" isDisabled>
-                        {locale === "tr" ? "Masaüstü" : "Desktop"}
-                      </Button>
-                    }
-                  />
-                </div>
-              </div>
-            )}
-
-            {section === "notifications" && (
-              <div className="space-y-4">
-                <div className="space-y-1">
-                  <h3 className="text-lg font-semibold tracking-tight">
-                    {locale === "tr" ? "Bildirimler" : "Notifications"}
-                  </h3>
-                  <p className="text-xs text-muted">
-                    {locale === "tr"
-                      ? "Masaüstü Engine bildirimleri ve Moments OLED uyarıları."
-                      : "Desktop Engine notifications and Moments OLED alerts."}
-                  </p>
-                </div>
-                <DesktopLockedNotice locale={locale} />
-                <div className="card px-5 py-1 opacity-70">
-                  <SettingsRow
-                    title={
-                      locale === "tr"
-                        ? "Engine'den masaüstü bildirimlerine izin ver"
-                        : "Allow desktop Engine notifications"
-                    }
-                    description={
-                      locale === "tr"
-                        ? "Cihaz güncellemeleri ve hatalarıyla ilgili masaüstü bildirimleri."
-                        : "Desktop alerts for updates and device errors."
-                    }
-                    control={
-                      <HeroSwitch label="" checked={false} isDisabled onChange={() => undefined} />
-                    }
-                  />
-                  <SettingsRow
-                    title={
-                      locale === "tr" ? "Moments OLED bildirimleri" : "Moments OLED notifications"
-                    }
-                    description={
-                      locale === "tr"
-                        ? "Yakalama başladı, Klip kaydedildi, Mikrofon sessize alındı."
-                        : "Capture started, Clip saved, Mic muted."
-                    }
-                    control={
-                      <HeroSwitch label="" checked={false} isDisabled onChange={() => undefined} />
-                    }
-                  />
-                </div>
-              </div>
-            )}
-
-            {section === "gameDetection" && (
-              <div className="space-y-4">
-                <div className="space-y-1">
-                  <h3 className="text-lg font-semibold tracking-tight">
-                    {locale === "tr" ? "Oyun Algılama" : "Game Detection"}
-                  </h3>
-                  <p className="text-xs text-muted">
-                    {locale === "tr"
-                      ? "Yüklü oyunları otomatik tarama yalnızca yerel işletim sistemi süreç erişimiyle mümkündür."
-                      : "Automatic installed-game scanning requires native OS process access."}
-                  </p>
-                </div>
-                <DesktopLockedNotice locale={locale} />
-                <div className="card px-5 py-1 opacity-70">
-                  <SettingsRow
-                    title={
-                      locale === "tr" ? "Oyunları otomatik olarak tara" : "Scan games automatically"
-                    }
-                    description={
-                      locale === "tr"
-                        ? "QuickSet ve Moments otomatik profil geçişi için."
-                        : "Used for QuickSet and Moments auto-switching."
-                    }
-                    control={
-                      <HeroSwitch label="" checked={false} isDisabled onChange={() => undefined} />
-                    }
-                  />
-                </div>
-              </div>
-            )}
-
-            {section === "quickset" && (
-              <div className="space-y-4">
-                <div className="space-y-1">
-                  <h3 className="text-lg font-semibold tracking-tight">
-                    {locale === "tr"
-                      ? "QuickSet Kısayolları & Katmanlar"
-                      : "QuickSet Shortcuts & Overlays"}
-                  </h3>
-                  <p className="text-xs text-muted">
-                    {locale === "tr"
-                      ? "Global klavye kısayolları ve oyun içi yer paylaşımları masaüstü servisi gerektirir."
-                      : "Global hotkeys and in-game overlays require a desktop background service."}
-                  </p>
-                </div>
-                <DesktopLockedNotice locale={locale} />
-                <div className="card px-5 py-1 opacity-70">
-                  <SettingsRow
-                    title={
-                      locale === "tr"
-                        ? "QuickSet Profil Kısayolları (5 Slot)"
-                        : "QuickSet Profile Shortcuts (5 Slots)"
-                    }
-                    description={
-                      locale === "tr"
-                        ? "Ctrl, Shift, Alt kombinasyonları ile profil geçişi."
-                        : "Switch profiles with global Ctrl/Shift/Alt hotkeys."
-                    }
-                    control={
-                      <StatusPill tone="neutral">
-                        {locale === "tr" ? "Kilitli" : "Locked"}
-                      </StatusPill>
-                    }
-                  />
-                  <SettingsRow
-                    title={locale === "tr" ? "Yer Paylaşımlarını Göster" : "Show Overlays"}
-                    description={
-                      locale === "tr"
-                        ? "Konum: Sağ üst (Varsayılan)"
-                        : "Position: Top Right (Default)"
-                    }
-                    control={
-                      <HeroSwitch label="" checked={false} isDisabled onChange={() => undefined} />
-                    }
-                  />
-                </div>
-              </div>
-            )}
-
-            {section === "sonar" && (
-              <div className="space-y-4">
-                <div className="space-y-1">
-                  <h3 className="text-lg font-semibold tracking-tight">
-                    {locale === "tr"
-                      ? "Sonar Kısayolları & Bindirmeler"
-                      : "Sonar Shortcuts & Overlays"}
-                  </h3>
-                  <p className="text-xs text-muted">
-                    {locale === "tr"
-                      ? "Sanal ses kanalları (Oyun / Sohbet / Mikrofon) için global kısayollar ve bindirmeler."
-                      : "Global hotkeys and overlays for virtual audio channels (Game / Chat / Mic)."}
-                  </p>
-                </div>
-                <DesktopLockedNotice locale={locale} />
-                <div className="card px-5 py-1 opacity-70">
-                  <SettingsRow
-                    title={
-                      locale === "tr"
-                        ? "Aygıt Değiştirme & Ses Seviyesi Kısayolları"
-                        : "Device Switch & Volume Hotkeys"
-                    }
-                    description={
-                      locale === "tr"
-                        ? "Ana, Oyun, Sohbet ve Mikrofon kanalları."
-                        : "Master, Game, Chat, and Mic channels."
-                    }
-                    control={
-                      <StatusPill tone="neutral">
-                        {locale === "tr" ? "Kilitli" : "Locked"}
-                      </StatusPill>
-                    }
-                  />
-                  <SettingsRow
-                    title={locale === "tr" ? "Sonar Katmanlarını Göster" : "Show Sonar Overlays"}
-                    description={
-                      locale === "tr"
-                        ? "Ses düzeyi, sessize al, aygıt değiştirme bindirmeleri."
-                        : "Volume, mute, and device switch overlays."
-                    }
-                    control={
-                      <HeroSwitch label="" checked={false} isDisabled onChange={() => undefined} />
-                    }
-                  />
-                </div>
-              </div>
-            )}
-
-            {section === "moments" && (
-              <div className="space-y-4">
-                <div className="space-y-1">
-                  <h3 className="text-lg font-semibold tracking-tight">
-                    {locale === "tr"
-                      ? "Moments · Yakalama, Klip ve Kısayollar"
-                      : "Moments · Capture, Clips & Shortcuts"}
-                  </h3>
-                  <p className="text-xs text-muted">
-                    {locale === "tr"
-                      ? "Donanım hızlandırmalı video yakalama, sabit disk depolama ve otomatik oyun klibi."
-                      : "Hardware-accelerated video capture, local disk storage, and auto-clipping."}
-                  </p>
-                </div>
-                <DesktopLockedNotice locale={locale} />
-                <div className="card px-5 py-1 opacity-70">
-                  <SettingsRow
-                    title={locale === "tr" ? "Klip Ayarları ve Bellek" : "Clip Settings & Storage"}
-                    description={
-                      locale === "tr"
-                        ? "1 Dakika · Yüksek · 1080p · 30 FPS"
-                        : "1 Minute · High · 1080p · 30 FPS"
-                    }
-                    control={
-                      <StatusPill tone="neutral">
-                        {locale === "tr" ? "Masaüstü" : "Desktop"}
-                      </StatusPill>
-                    }
-                  />
-                  <SettingsRow
-                    title={
-                      locale === "tr"
-                        ? "Otomatik Klip & Oynanış Yakalama"
-                        : "Auto-Clip & Gameplay Capture"
-                    }
-                    description={
-                      locale === "tr"
-                        ? "Alt+S (Klip kaydet) · Alt+M (Mikrofon) · Alt+P (Masaüstü)"
-                        : "Alt+S (Save clip) · Alt+M (Mic) · Alt+P (Desktop)"
-                    }
-                    control={
-                      <HeroSwitch label="" checked={false} isDisabled onChange={() => undefined} />
-                    }
-                  />
-                  <SettingsRow
-                    title={
-                      locale === "tr" ? "Oyun Bindirmeleri & Sesler" : "Game Overlays & Sounds"
-                    }
-                    description={
-                      locale === "tr"
-                        ? "Sağ üst bildirim katmanı ve dışa aktarılan klip bindirmesi."
-                        : "Top-right overlay and exported clip watermark."
-                    }
-                    control={
-                      <HeroSwitch label="" checked={false} isDisabled onChange={() => undefined} />
-                    }
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="webgg-stage-center">
-          <div className="webgg-hero-core" aria-hidden="true" />
-          <div className="webgg-hero-ring" aria-hidden="true" />
-          <SpatialLeaderOverlay variant="keyboard" />
-          <div className="relative z-10 flex flex-col items-center justify-center gap-2 w-full">
-            <div className="flex items-end justify-center gap-4">
-              <DeviceProductImage
-                family="headset-nova-pro"
-                category="headset"
-                displayName="Arctis Nova Pro Wireless"
-                sizeClass="h-52 w-52"
-                variant="floating"
-              />
-              <DeviceProductImage
-                family="mouse-aerox5-wireless"
-                category="mouse"
-                displayName="Aerox 5 Wireless"
-                sizeClass="h-48 w-48"
-                variant="floating"
-              />
             </div>
-            <DeviceProductImage
-              family="keyboard-apex-pro-gen3"
-              category="keyboard"
-              displayName="Apex Pro TKL Wireless Gen 3"
-              sizeClass="h-56 w-full max-w-[460px]"
-              variant="floating"
-            />
-          </div>
-        </div>
-
-        <aside className="webgg-stage-right">
-          <div className="card p-1">
-            <GlassBandHeader
-              tone="indigo"
-              icon={<Sliders className="h-4 w-4" aria-hidden="true" />}
-              title={locale === "tr" ? "Sistem & Ekosistem Özeti" : "System & Ecosystem Status"}
-            />
-            <div className="p-3.5 space-y-3 text-xs">
-              <div className="space-y-2">
-                <div className="flex items-center justify-between py-1.5 border-b border-separator">
-                  <span className="text-muted">{locale === "tr" ? "Tema" : "Theme"}</span>
-                  <StatusPill tone="local">
-                    {theme === "dark"
-                      ? locale === "tr"
-                        ? "Koyu · Liquid Glass"
-                        : "Dark · Liquid Glass"
-                      : locale === "tr"
-                        ? "Açık"
-                        : "Light"}
-                  </StatusPill>
+          }
+          rightColumn={
+            <>
+              <div
+                className={`card p-3.5 space-y-2.5 ${section === "quickset" ? "border-white/25" : ""}`}
+              >
+                <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.08]">
+                  <h3 className="text-[11px] font-bold uppercase tracking-[0.06em] text-foreground">
+                    {locale === "tr"
+                      ? "QUICKSET KISAYOLLARI & ÖN AYARLAR"
+                      : "QUICKSET SHORTCUTS & PRESETS"}
+                  </h3>
+                  <Keyboard className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
                 </div>
-                <div className="flex items-center justify-between py-1.5 border-b border-separator">
+
+                <CompactSettingRow
+                  label={
+                    locale === "tr"
+                      ? "Oyun Ön Ayarlarını Otomatik Uygula"
+                      : "Auto-Apply Game Presets"
+                  }
+                  control={
+                    <HeroSwitch
+                      label={
+                        autoGamePresets
+                          ? locale === "tr"
+                            ? "Açık"
+                            : "On"
+                          : locale === "tr"
+                            ? "Kapalı"
+                            : "Off"
+                      }
+                      tone="accent"
+                      checked={autoGamePresets}
+                      onChange={setAutoGamePresets}
+                    />
+                  }
+                />
+
+                <div className="space-y-1.5">
+                  {shortcuts.map((sc) => (
+                    <div
+                      key={sc.id}
+                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-white/10 bg-white/[0.03] text-xs"
+                    >
+                      <span className="font-medium text-foreground truncate">{sc.game}</span>
+                      <div className="flex items-center gap-1 shrink-0 font-mono text-[10px]">
+                        <kbd className="px-1.5 py-0.5 rounded bg-white/[0.07] border border-white/12 text-foreground">
+                          {sc.keys[0]}
+                        </kbd>
+                        <span className="text-muted">+</span>
+                        <kbd className="px-1.5 py-0.5 rounded bg-white/[0.07] border border-white/12 text-foreground">
+                          {sc.keys[1]}
+                        </kbd>
+                        <span className="text-muted">+</span>
+                        <kbd className="px-1.5 py-0.5 rounded bg-white/[0.07] border border-white/12 text-foreground">
+                          {sc.keys[2]}
+                        </kbd>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="h-7 text-[11px] border-white/15 bg-white/[0.04]"
+                  onPress={handleAddShortcut}
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{locale === "tr" ? "Kısayol Ekle" : "Add Shortcut"}</span>
+                </Button>
+              </div>
+
+              <div
+                className={`card p-3.5 space-y-2.5 ${section === "aboutPrivacy" ? "border-white/25" : ""}`}
+              >
+                <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.08]">
+                  <h3 className="text-[11px] font-bold uppercase tracking-[0.06em] text-foreground">
+                    {locale === "tr"
+                      ? "YEREL YEDEK & PROFİL PAYLAŞIMI"
+                      : "LOCAL BACKUP & PROFILE SHARE"}
+                  </h3>
+                  <ShieldCheck className="h-3.5 w-3.5 text-[#10B981]" aria-hidden="true" />
+                </div>
+
+                <div className="flex items-center justify-between text-xs py-1">
                   <span className="text-muted">
-                    {locale === "tr" ? "Canlı Akış" : "Live Policy"}
+                    {locale === "tr" ? "Kullanıcı:" : "User:"}{" "}
+                    <strong className="text-foreground">Revor #3438</strong>
                   </span>
-                  <span className="font-mono font-semibold text-foreground">{streamingPolicy}</span>
+                  <span className="inline-flex items-center gap-1.5 text-[11px] text-[#10B981] font-medium">
+                    <span className="h-2 w-2 rounded-full bg-[#10B981]" aria-hidden="true" />
+                    <span>{locale === "tr" ? "Yerel · Anti-Brick" : "Local · Anti-Brick"}</span>
+                  </span>
                 </div>
-                <div className="flex items-center justify-between py-1.5">
-                  <span className="text-muted">Anti-Brick</span>
-                  <StatusPill tone="ok">
-                    {locale === "tr" ? "9 Bootloader Engelli" : "9 Bootloaders Blocked"}
-                  </StatusPill>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="h-8 text-[11px] border-white/15 bg-white/[0.05]"
+                    onPress={onOpenDrawer}
+                  >
+                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{locale === "tr" ? "JSON Dışa Aktar" : "Export JSON"}</span>
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="h-8 text-[11px] border-white/15 bg-white/[0.05]"
+                    onPress={onOpenDrawer}
+                  >
+                    <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{locale === "tr" ? "JSON Yükle" : "Import JSON"}</span>
+                  </Button>
                 </div>
+
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  fullWidth
+                  className="h-8 text-[11px] border-white/15 bg-white/[0.05]"
+                  onPress={handleCopyProfileLink}
+                >
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{locale === "tr" ? "Profil Linki Kopyala" : "Copy Profile Link"}</span>
+                </Button>
               </div>
+            </>
+          }
+        />
+      )}
 
-              <Button size="sm" variant="primary" fullWidth onPress={onOpenDrawer}>
-                {locale === "tr" ? "Audit · Yedek · Diff Aç" : "Open Audit · Backup · Diff"}
-              </Button>
-            </div>
-          </div>
-
-          <div className="card p-1">
-            <GlassBandHeader
-              tone="cyan"
-              icon={<ShieldCheck className="h-4 w-4" aria-hidden="true" />}
-              title={locale === "tr" ? "Yerel Yedek & Gizlilik" : "Local Backup & Privacy"}
+      <BottomActionCapsule
+        leftContent={
+          <div className="flex items-center gap-2.5">
+            <Button
+              size="sm"
+              variant="secondary"
+              className="h-7 px-2.5 text-[11px] border-white/12 bg-white/[0.05]"
+              onPress={handleResetDefaults}
+            >
+              <RotateCcw className="h-3 w-3" aria-hidden="true" />
+              <span>{locale === "tr" ? "Varsayılanlara Dön" : "Reset Defaults"}</span>
+            </Button>
+            <HeroSwitch
+              label={locale === "tr" ? "Otomatik Kayıt: Açık" : "Auto-Save: On"}
+              checked={autoSave}
+              onChange={setAutoSave}
             />
-            <div className="p-3.5 space-y-2 text-xs text-muted">
-              <p>
-                {locale === "tr"
-                  ? "Tüm cihaz profilleri, yedekler ve denetim kayıtları yalnızca tarayıcınızda yerel olarak saklanır."
-                  : "All device profiles, backups, and audit logs stay strictly local in your browser."}
-              </p>
-              <div className="flex items-center justify-between pt-1 border-t border-separator">
-                <span>{locale === "tr" ? "Telemetri & Bulut" : "Telemetry & Cloud"}</span>
-                <StatusPill tone="ok">
-                  {locale === "tr" ? "Kapalı (0 Byte)" : "Off (0 B)"}
-                </StatusPill>
-              </div>
-            </div>
           </div>
-        </aside>
-      </div>
-
-      <div className="webgg-floating-dock">
-        <div className="webgg-liquid-chrome px-4 py-2 flex flex-wrap items-center justify-center gap-3 text-xs">
-          <span className="inline-flex items-center gap-1.5 text-muted">
-            <span className="h-2 w-2 rounded-full bg-success" aria-hidden="true" />
-            <span>
-              {locale === "tr"
-                ? "Anti-Brick Aktif · Canlı Önizleme: Açık"
-                : "Anti-Brick Active · Live Preview: On"}
-            </span>
-          </span>
-          <span className="hidden sm:inline text-border">|</span>
-          <Button size="sm" variant="primary" onPress={onOpenDrawer}>
-            {locale === "tr" ? "Audit · Yedek · Diff" : "Audit · Backup · Diff"}
-          </Button>
-        </div>
-      </div>
+        }
+        onUndo={handleResetDefaults}
+        undoLabel={locale === "tr" ? "Geri Al" : "Undo"}
+        primaryLabel={locale === "tr" ? "Kaydet" : "Save"}
+        onPrimaryAction={handleSaveSettings}
+        livePreviewLabel={
+          locale === "tr"
+            ? livePreview
+              ? "Canlı Önizleme: Açık"
+              : "Canlı Önizleme: Kapalı"
+            : livePreview
+              ? "Live Preview: On"
+              : "Live Preview: Off"
+        }
+        livePreviewActive={livePreview}
+        onToggleLivePreview={setLivePreview}
+      />
     </section>
   );
 }

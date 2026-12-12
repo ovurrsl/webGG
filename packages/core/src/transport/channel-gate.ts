@@ -1,4 +1,9 @@
-import type { InputReportFrame, ITransport } from "@webgg/transport";
+import {
+  detectDualSenseTransportFromSummary,
+  type InputReportFrame,
+  type ITransport,
+  isDualSenseProductId,
+} from "@webgg/transport";
 import type { ReportKind, SafetyFirewall } from "../safety/safety-firewall.js";
 import type { PacketDemuxer } from "./packet-demuxer.js";
 
@@ -9,6 +14,7 @@ export interface ChannelGateOptions {
 
 export interface SendCommandRequest {
   readonly reportType: ReportKind;
+  readonly reportId?: number;
   readonly payload: Uint8Array;
   readonly settleDelayMs?: number;
 }
@@ -120,7 +126,7 @@ export class ChannelGate {
   private async sendAndAwaitInternal(request: SendAndAwaitRequest): Promise<InputReportFrame> {
     const opcode = request.payload[0] ?? 0;
     // ALWAYS run SafetyFirewall BEFORE sending RGB release or touching hardware!
-    this.assertFirewall(request.reportType, request.payload);
+    this.assertFirewall(request.reportType, request.payload, request.reportId);
     await this.maybeReleaseTemporaryRgb(opcode);
     await this.enforcePacing();
 
@@ -140,7 +146,7 @@ export class ChannelGate {
     armed.promise.catch(() => undefined);
 
     try {
-      await this.dispatchReport(request.reportType, request.payload);
+      await this.dispatchReport(request.reportType, request.payload, request.reportId);
       this.updateRgbStateAfterSend(request.reportType, opcode);
       const frame = await armed.promise;
       this.lastCommandEndMs = monotonicNowMs();
@@ -157,10 +163,10 @@ export class ChannelGate {
 
   private async sendInternal(request: SendCommandRequest): Promise<void> {
     const opcode = request.payload[0] ?? 0;
-    this.assertFirewall(request.reportType, request.payload);
+    this.assertFirewall(request.reportType, request.payload, request.reportId);
     await this.maybeReleaseTemporaryRgb(opcode);
     await this.enforcePacing();
-    await this.dispatchReport(request.reportType, request.payload);
+    await this.dispatchReport(request.reportType, request.payload, request.reportId);
     this.updateRgbStateAfterSend(request.reportType, opcode);
     this.lastCommandEndMs = monotonicNowMs();
     if (request.settleDelayMs) {
@@ -216,24 +222,42 @@ export class ChannelGate {
     }
   }
 
-  private assertFirewall(reportType: ReportKind, payload: Uint8Array): void {
+  private assertFirewall(
+    reportType: ReportKind,
+    payload: Uint8Array,
+    explicitReportId?: number,
+  ): void {
     const summary = this.transport.getSummary();
     const reportId =
-      reportType === "feature" ? (summary.feature?.reportId ?? 0) : (summary.output?.reportId ?? 0);
+      explicitReportId ??
+      (reportType === "feature"
+        ? (summary.feature?.reportId ?? 0)
+        : (summary.output?.reportId ?? 0));
+    const connectionMode = isDualSenseProductId(summary.productId)
+      ? detectDualSenseTransportFromSummary(summary) === "bluetooth"
+        ? "wireless"
+        : "wired"
+      : undefined;
 
     this.firewall.assertAllowed({
+      vendorId: summary.vendorId,
       productId: summary.productId,
       reportId,
       reportType,
       payload,
+      ...(connectionMode ? { connectionMode } : {}),
     });
   }
 
-  private async dispatchReport(reportType: ReportKind, payload: Uint8Array): Promise<void> {
+  private async dispatchReport(
+    reportType: ReportKind,
+    payload: Uint8Array,
+    reportId?: number,
+  ): Promise<void> {
     if (reportType === "feature") {
-      await this.transport.sendFeature(payload);
+      await this.transport.sendFeature(payload, reportId);
     } else {
-      await this.transport.sendOutput(payload);
+      await this.transport.sendOutput(payload, reportId);
     }
   }
 }

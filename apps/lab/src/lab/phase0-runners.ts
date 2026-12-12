@@ -1,6 +1,7 @@
 import {
   type ChannelGate,
   classifyBatteryReply,
+  computeSeededCrc32Ieee,
   type ExclusiveChannelSession,
   extractIsoUkKeyMappingInspection,
   isApexWirelessSleepNackFrame,
@@ -14,7 +15,7 @@ import {
   validateSchema19Profile,
   type WebGGLocalStore,
 } from "@webgg/core";
-import type { ITransport } from "@webgg/transport";
+import { detectDualSenseTransportFromSummary, type ITransport } from "@webgg/transport";
 
 export function toHex(bytes: Uint8Array, maxBytes = 24): string {
   const slice = bytes.subarray(0, maxBytes);
@@ -934,5 +935,216 @@ export async function runNovaProVolumeTest(
     ok: true,
     summary: `Nova Pro 0x06 20 -> wheelVolumeByte=${reply.data[2] ?? 0}`,
     hex: toHex(reply.data, 20),
+  };
+}
+
+function buildDualSenseLabOutput(
+  transport: ITransport,
+  patchFn: (common47: Uint8Array) => void,
+): { readonly reportId: number; readonly payload: Uint8Array } {
+  const mode = detectDualSenseTransportFromSummary(transport.getSummary());
+  const common = new Uint8Array(47);
+  common[0] = 0xff;
+  common[1] = 0x17;
+  common[41] = 0x02;
+  common[43] = 0x24; // P1 LED
+  patchFn(common);
+
+  if (mode === "usb") {
+    return { reportId: 0x02, payload: common };
+  }
+  const bt = new Uint8Array(77);
+  bt[0] = 0x00;
+  bt[1] = 0x10;
+  bt.set(common, 2);
+  const crc = computeSeededCrc32Ieee([0xa2, 0x31], bt.subarray(0, 73));
+  bt[73] = crc & 0xff;
+  bt[74] = (crc >>> 8) & 0xff;
+  bt[75] = (crc >>> 16) & 0xff;
+  bt[76] = (crc >>> 24) & 0xff;
+  return { reportId: 0x31, payload: bt };
+}
+
+export async function runDualSenseIdentityTest(
+  transport: ITransport,
+  gate: ChannelGate,
+): Promise<RunnerResult> {
+  const mode = detectDualSenseTransportFromSummary(transport.getSummary());
+  const cal = await gate.receiveFeature(0x05);
+  const fw = await gate.receiveFeature(0x20);
+  const mac = await gate.receiveFeature(0x09);
+  const fwOff = fw[0] === 0x20 ? 1 : 0;
+  const macOff = mac[0] === 0x09 ? 1 : 0;
+  const buildDate = new TextDecoder("ascii").decode(fw.subarray(fwOff, fwOff + 11)).trim();
+  const hwInfo =
+    ((fw[fwOff + 23] ?? 0) |
+      ((fw[fwOff + 24] ?? 0) << 8) |
+      ((fw[fwOff + 25] ?? 0) << 16) |
+      ((fw[fwOff + 26] ?? 0) << 24)) >>>
+    0;
+  const macStr = [...Array(6).keys()]
+    .map((i) => (mac[macOff + 5 - i] ?? 0).toString(16).toUpperCase().padStart(2, "0"))
+    .join(":");
+  return {
+    ok: true,
+    summary: `DS-01 (${mode.toUpperCase()}): Build "${buildDate}", HW=0x${hwInfo.toString(16).padStart(8, "0")}, MAC=${macStr}, IMU0x05=${cal.byteLength}B`,
+    hex: toHex(fw, 32),
+  };
+}
+
+export async function runDualSenseUsbStatusTest(
+  transport: ITransport,
+  gate: ChannelGate,
+): Promise<RunnerResult> {
+  const mode = detectDualSenseTransportFromSummary(transport.getSummary());
+  if (mode !== "usb") {
+    return {
+      ok: false,
+      summary: "DS-02 SKIP: USB 0x80->0x81 queries require wired USB connection.",
+    };
+  }
+  await gate.sendNoReply({
+    reportType: "feature",
+    reportId: 0x80,
+    payload: new Uint8Array([0x03, 0x03]),
+  });
+  const nvs = await gate.receiveFeature(0x81);
+  await gate.sendNoReply({
+    reportType: "feature",
+    reportId: 0x80,
+    payload: new Uint8Array([0x01, 0x13]),
+  });
+  const ser = await gate.receiveFeature(0x81);
+  await gate.sendNoReply({
+    reportType: "feature",
+    reportId: 0x80,
+    payload: new Uint8Array([0x04, 0x03]),
+  });
+  const bat = await gate.receiveFeature(0x81);
+  const batOff = bat[0] === 0x81 ? 1 : 0;
+  const mv = (bat[batOff + 3] ?? 0) | ((bat[batOff + 4] ?? 0) << 8);
+  return {
+    ok: true,
+    summary: `DS-02: NVS=0x${(nvs[nvs[0] === 0x81 ? 4 : 3] ?? 0).toString(16).padStart(2, "0")}, Serial=${ser.byteLength}B, Battery=${mv}mV`,
+    hex: toHex(nvs, 12),
+  };
+}
+
+export async function runDualSenseLightbarTest(
+  transport: ITransport,
+  gate: ChannelGate,
+): Promise<RunnerResult> {
+  const pkt = buildDualSenseLabOutput(transport, (c) => {
+    c[44] = 0x00;
+    c[45] = 0xe5;
+    c[46] = 0xff;
+  });
+  await gate.sendNoReply({ reportType: "output", reportId: pkt.reportId, payload: pkt.payload });
+  return {
+    ok: true,
+    summary: `DS-03: Lightbar Cyan (#00E5FF) + P1 LED sent via ReportID 0x${pkt.reportId.toString(16)}`,
+    hex: toHex(pkt.payload, 24),
+  };
+}
+
+export async function runDualSenseTriggerWeaponTest(
+  transport: ITransport,
+  gate: ChannelGate,
+): Promise<RunnerResult> {
+  const apply = buildDualSenseLabOutput(transport, (c) => {
+    c[10] = 0x25; // R2 Weapon
+    c[11] = (1 << 2) | (1 << 6);
+    c[12] = 0x00;
+    c[13] = 0x06;
+    c[21] = 0x05; // L2 Off
+  });
+  await gate.sendNoReply({
+    reportType: "output",
+    reportId: apply.reportId,
+    payload: apply.payload,
+  });
+  return {
+    ok: true,
+    summary: `DS-04: R2 Adaptive Trigger Weapon (0x25, zones 2..6, force 7) applied on 0x${apply.reportId.toString(16)}`,
+    hex: toHex(apply.payload, 32),
+  };
+}
+
+export async function runDualSenseRumblePulseTest(
+  transport: ITransport,
+  gate: ChannelGate,
+): Promise<RunnerResult> {
+  const start = buildDualSenseLabOutput(transport, (c) => {
+    c[2] = 150;
+    c[3] = 150;
+  });
+  await gate.sendNoReply({
+    reportType: "output",
+    reportId: start.reportId,
+    payload: start.payload,
+  });
+  await new Promise((r) => setTimeout(r, 250));
+  const stop = buildDualSenseLabOutput(transport, (c) => {
+    c[2] = 0;
+    c[3] = 0;
+  });
+  await gate.sendNoReply({ reportType: "output", reportId: stop.reportId, payload: stop.payload });
+  return {
+    ok: true,
+    summary: `DS-05: 250ms dual-motor rumble pulse (150/150 -> 0/0) completed on 0x${start.reportId.toString(16)}`,
+    hex: toHex(start.payload, 16),
+  };
+}
+
+export async function runDualSenseBlockedResetTest(
+  _transport: ITransport,
+  gate: ChannelGate,
+): Promise<RunnerResult> {
+  try {
+    await gate.sendNoReply({
+      reportType: "feature",
+      reportId: 0x80,
+      payload: new Uint8Array([0x01, 0x01]),
+    });
+    return {
+      ok: false,
+      summary: "DS-06 FAIL: Factory reset 0x80 [1,1] was NOT blocked by SafetyFirewall!",
+    };
+  } catch (err) {
+    return {
+      ok: true,
+      summary: `DS-06 PASS: SafetyFirewall blocked 0x80 [1,1] (${err instanceof Error ? err.message : String(err)})`,
+    };
+  }
+}
+
+export async function runDualSenseNvsCalibrationTest(
+  transport: ITransport,
+  gate: ChannelGate,
+): Promise<RunnerResult> {
+  const mode = detectDualSenseTransportFromSummary(transport.getSummary());
+  if (mode !== "usb") {
+    return { ok: false, summary: "DS-07 FAIL: Stick calibration 0x82 is USB-only." };
+  }
+  await gate.sendNoReply({
+    reportType: "feature",
+    reportId: 0x82,
+    payload: new Uint8Array([0x01, 0x01, 0x01]),
+  });
+  await gate.sendNoReply({
+    reportType: "feature",
+    reportId: 0x82,
+    payload: new Uint8Array([0x03, 0x01, 0x01]),
+  });
+  await gate.sendNoReply({
+    reportType: "feature",
+    reportId: 0x82,
+    payload: new Uint8Array([0x02, 0x01, 0x01]),
+  });
+  const reply = await gate.receiveFeature(0x83);
+  return {
+    ok: true,
+    summary: `DS-07: Temporary RAM stick center calibration (0x82->0x83) completed.`,
+    hex: toHex(reply, 12),
   };
 }

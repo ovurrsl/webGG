@@ -1,5 +1,5 @@
 import { translate } from "@webgg/core";
-import { AlertTriangle, Plug, Radio, RefreshCw, Waves } from "lucide-react";
+import { AlertTriangle, Gamepad2, Plug, Radio, RefreshCw, Waves } from "lucide-react";
 import { useLabStore } from "../store/lab-store.js";
 
 export function ChannelConnectorBar() {
@@ -53,6 +53,15 @@ export function ChannelConnectorBar() {
         >
           <Waves aria-hidden="true" className="w-4 h-4" />
           {translate(locale, "connect.novaSyncButton")}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => void connectChannel("gamepad")}
+          className="inline-flex items-center gap-2 rounded border border-[var(--color-lab-border)] bg-[var(--color-lab-surface-alt)] px-4 py-2 text-sm font-medium text-[var(--color-lab-ink)] hover:border-[var(--color-lab-accent)]"
+        >
+          <Gamepad2 aria-hidden="true" className="w-4 h-4" />
+          {locale === "tr" ? "Sony DualSense (0x0CE6)" : "Sony DualSense (0x0CE6)"}
         </button>
 
         <button

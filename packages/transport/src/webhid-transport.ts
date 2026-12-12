@@ -1,5 +1,6 @@
 import {
   detectBestChannelKind,
+  findReportLayout,
   inspectHidCollections,
   listAvailableChannels,
   padPayload,
@@ -8,12 +9,18 @@ import {
 import {
   type ChannelLayout,
   type DescriptorSummary,
+  DUALSENSE_EDGE_PRODUCT_ID,
+  DUALSENSE_PRODUCT_ID,
+  HID_USAGE_GAMEPAD,
   HID_USAGE_PAGE,
   HID_USAGE_VENDOR_DEFAULT,
   type HidChannelKind,
   type InputReportListener,
   type ITransport,
+  isDualSenseProductId,
+  SONY_VENDOR_ID,
   STEELSERIES_VENDOR_ID,
+  SUPPORTED_VENDOR_IDS,
   TransportError,
 } from "./types.js";
 
@@ -36,6 +43,20 @@ const CHANNEL_FILTERS: Record<HidChannelKind, HIDDeviceFilter[]> = {
     {
       vendorId: STEELSERIES_VENDOR_ID,
       usagePage: HID_USAGE_PAGE.NOVA_SYNC,
+    },
+  ],
+  gamepad: [
+    {
+      vendorId: SONY_VENDOR_ID,
+      productId: DUALSENSE_PRODUCT_ID,
+      usagePage: HID_USAGE_PAGE.GENERIC_DESKTOP,
+      usage: HID_USAGE_GAMEPAD,
+    },
+    {
+      vendorId: SONY_VENDOR_ID,
+      productId: DUALSENSE_EDGE_PRODUCT_ID,
+      usagePage: HID_USAGE_PAGE.GENERIC_DESKTOP,
+      usage: HID_USAGE_GAMEPAD,
     },
   ],
 };
@@ -92,6 +113,32 @@ export async function requestSteelSeriesDevice(
   }
 }
 
+export async function requestSonyDualSenseDevice(): Promise<HIDDevice[]> {
+  return requestSteelSeriesDevice("gamepad", undefined, {
+    includeCompanionChannels: false,
+  });
+}
+
+export async function requestSupportedControlDevices(): Promise<HIDDevice[]> {
+  if (!isWebHidSupported()) {
+    throw new TransportError(
+      "NOT_SUPPORTED",
+      "WebHID API is not supported in this browser. Use a Chromium-based browser.",
+    );
+  }
+  const filters: HIDDeviceFilter[] = [
+    ...CHANNEL_FILTERS.control,
+    ...CHANNEL_FILTERS.asyncEvent,
+    ...CHANNEL_FILTERS.novaSync,
+    ...CHANNEL_FILTERS.gamepad,
+  ];
+  try {
+    return await navigator.hid.requestDevice({ filters });
+  } catch (err) {
+    throw wrapIoError("requestDevice", err);
+  }
+}
+
 export interface WebHidHotplugHandlers {
   readonly onConnect?: ((device: HIDDevice) => void) | undefined;
   readonly onDisconnect?: ((device: HIDDevice) => void) | undefined;
@@ -101,19 +148,23 @@ export function listDeviceChannels(device: HIDDevice): HidChannelKind[] {
   return listAvailableChannels(device.collections);
 }
 
+function isSupportedVendorId(vendorId: number): boolean {
+  return (SUPPORTED_VENDOR_IDS as readonly number[]).includes(vendorId);
+}
+
 export function subscribeWebHidHotplug(handlers: WebHidHotplugHandlers): () => void {
   if (!isWebHidSupported() || typeof navigator.hid.addEventListener !== "function") {
     return () => undefined;
   }
 
   const handleConnect = (event: HIDConnectionEvent): void => {
-    if (event.device.vendorId === STEELSERIES_VENDOR_ID) {
+    if (isSupportedVendorId(event.device.vendorId)) {
       handlers.onConnect?.(event.device);
     }
   };
 
   const handleDisconnect = (event: HIDConnectionEvent): void => {
-    if (event.device.vendorId === STEELSERIES_VENDOR_ID) {
+    if (isSupportedVendorId(event.device.vendorId)) {
       handlers.onDisconnect?.(event.device);
     }
   };
@@ -137,6 +188,20 @@ export async function getGrantedSteelSeriesDevices(): Promise<HIDDevice[]> {
   }
 }
 
+export async function getGrantedSupportedDevices(): Promise<HIDDevice[]> {
+  if (!isWebHidSupported()) return [];
+  try {
+    const all = await navigator.hid.getDevices();
+    return all.filter(
+      (device) =>
+        device.vendorId === STEELSERIES_VENDOR_ID ||
+        (device.vendorId === SONY_VENDOR_ID && isDualSenseProductId(device.productId)),
+    );
+  } catch (err) {
+    throw wrapIoError("getDevices", err);
+  }
+}
+
 export class WebHidTransport implements ITransport {
   readonly id: string;
   private readonly device: HIDDevice;
@@ -146,7 +211,12 @@ export class WebHidTransport implements ITransport {
   private countedOpen = false;
 
   private readonly handleInputReport = (event: HIDInputReportEvent): void => {
-    if (this.layout.input === null || event.reportId !== this.layout.input.reportId) {
+    const acceptedInputs =
+      this.layout.inputReports ?? (this.layout.input ? [this.layout.input] : []);
+    if (
+      acceptedInputs.length === 0 ||
+      !acceptedInputs.some((report) => report.reportId === event.reportId)
+    ) {
       return;
     }
     const view = event.data;
@@ -167,7 +237,7 @@ export class WebHidTransport implements ITransport {
     if (!chosenChannel) {
       throw new TransportError(
         "CHANNEL_UNAVAILABLE",
-        `Device 0x${device.productId.toString(16)} exposes no recognized SteelSeries vendor collection.`,
+        `Device 0x${device.productId.toString(16)} exposes no recognized SteelSeries or Sony HID collection.`,
       );
     }
     const resolved = resolveChannelLayout(device.collections, chosenChannel);
@@ -246,47 +316,60 @@ export class WebHidTransport implements ITransport {
   }
 
   getSummary(): DescriptorSummary {
+    const fallbackName =
+      this.device.vendorId === SONY_VENDOR_ID
+        ? `Sony 0x${this.device.productId.toString(16)}`
+        : `SteelSeries 0x${this.device.productId.toString(16)}`;
     return {
       vendorId: this.device.vendorId,
       productId: this.device.productId,
-      productName: this.device.productName || `SteelSeries 0x${this.device.productId.toString(16)}`,
+      productName: this.device.productName || fallbackName,
       channel: this.layout.channel,
       usagePage: this.layout.usagePage,
       usage: this.layout.usage,
       input: this.layout.input,
       output: this.layout.output,
       feature: this.layout.feature,
+      ...(this.layout.inputReports ? { inputReports: this.layout.inputReports } : {}),
+      ...(this.layout.outputReports ? { outputReports: this.layout.outputReports } : {}),
+      ...(this.layout.featureReports ? { featureReports: this.layout.featureReports } : {}),
       allCollections: inspectHidCollections(this.device.collections),
     };
   }
 
-  async sendOutput(payload: Uint8Array): Promise<void> {
+  async sendOutput(payload: Uint8Array, reportId?: number): Promise<void> {
     this.assertOpen();
-    if (!this.layout.output) {
+    const target = findReportLayout(this.layout.outputReports, this.layout.output, reportId);
+    if (!target) {
       throw new TransportError(
         "READ_ONLY_CHANNEL",
-        `Channel "${this.layout.channel}" has no output report.`,
+        reportId !== undefined
+          ? `Channel "${this.layout.channel}" has no output reportId 0x${reportId.toString(16)}.`
+          : `Channel "${this.layout.channel}" has no output report.`,
       );
     }
-    const padded = padPayload(payload, this.layout.output.byteLength);
+    const padded = padPayload(payload, target.byteLength);
     try {
-      await this.device.sendReport(this.layout.output.reportId, padded as BufferSource);
+      await this.device.sendReport(target.reportId, padded as BufferSource);
     } catch (err) {
       throw wrapIoError("sendReport", err);
     }
   }
 
-  async sendFeature(payload: Uint8Array): Promise<void> {
+  async sendFeature(payload: Uint8Array, reportId?: number): Promise<void> {
     this.assertOpen();
-    if (!this.layout.feature) {
+    const target = findReportLayout(this.layout.featureReports, this.layout.feature, reportId);
+    if (!target) {
       throw new TransportError(
         "READ_ONLY_CHANNEL",
-        `Channel "${this.layout.channel}" has no feature report.`,
+        reportId !== undefined
+          ? `Channel "${this.layout.channel}" has no feature reportId 0x${reportId.toString(16)}.`
+          : `Channel "${this.layout.channel}" has no feature report.`,
       );
     }
-    const padded = padPayload(payload, this.layout.feature.byteLength);
+    const padded = padPayload(payload, target.byteLength);
     try {
-      await this.device.sendFeatureReport(this.layout.feature.reportId, padded as BufferSource);
+      await this.device.sendFeatureReport(target.reportId, padded as BufferSource);
     } catch (err) {
       throw wrapIoError("sendFeatureReport", err);
     }
@@ -294,21 +377,25 @@ export class WebHidTransport implements ITransport {
 
   async receiveFeature(reportId?: number): Promise<Uint8Array> {
     this.assertOpen();
-    if (!this.layout.feature) {
+    if (
+      !this.layout.feature &&
+      (!this.layout.featureReports || this.layout.featureReports.length === 0)
+    ) {
       throw new TransportError(
         "READ_ONLY_CHANNEL",
         `Channel "${this.layout.channel}" has no feature report.`,
       );
     }
-    const expectedId = this.layout.feature.reportId;
-    if (reportId !== undefined && reportId !== expectedId) {
+    const target = findReportLayout(this.layout.featureReports, this.layout.feature, reportId);
+    if (!target) {
+      const expectedId = this.layout.feature?.reportId ?? 0;
       throw new TransportError(
         "IO_FAILED",
-        `Requested feature reportId 0x${reportId.toString(16)} does not match channel "${this.layout.channel}" feature reportId 0x${expectedId.toString(16)}.`,
+        `Requested feature reportId 0x${(reportId ?? 0).toString(16)} does not match channel "${this.layout.channel}" feature reportId 0x${expectedId.toString(16)}.`,
       );
     }
     try {
-      const view = await this.device.receiveFeatureReport(expectedId);
+      const view = await this.device.receiveFeatureReport(target.reportId);
       const out = new Uint8Array(view.byteLength);
       out.set(new Uint8Array(view.buffer, view.byteOffset, view.byteLength));
       return out;

@@ -52,6 +52,7 @@ export interface IsoUkKeyboardMapProps {
   readonly selectedKeyIds: readonly string[];
   readonly keyStates: readonly DecodedSchema19KeyState[];
   readonly onSelectKeys: (nextIds: readonly string[]) => void;
+  readonly compact?: boolean | undefined;
 }
 
 export function IsoUkKeyboardMap({
@@ -59,6 +60,7 @@ export function IsoUkKeyboardMap({
   selectedKeyIds,
   keyStates,
   onSelectKeys,
+  compact = false,
 }: IsoUkKeyboardMapProps) {
   const toggleKey = (key: IsoKeyDescriptor, multi: boolean) => {
     if (!key.isAnalog) return;
@@ -75,9 +77,9 @@ export function IsoUkKeyboardMap({
   };
 
   return (
-    <div className="space-y-3">
+    <div className={compact ? "space-y-1.5" : "space-y-2.5"}>
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="font-semibold">
+        <div className="font-semibold text-foreground/90">
           {locale === "tr"
             ? `ISO UK 88-Tuş Haritası (Seçili: ${selectedKeyIds.length})`
             : `ISO UK 88-Key Map (Selected: ${selectedKeyIds.length})`}
@@ -86,6 +88,7 @@ export function IsoUkKeyboardMap({
           <Button
             size="sm"
             variant="secondary"
+            className={compact ? "h-6 min-h-6 px-2 text-[11px]" : ""}
             onPress={() => onSelectKeys([...ISO_UK_KEY_PRESETS.WASD])}
           >
             WASD
@@ -93,6 +96,7 @@ export function IsoUkKeyboardMap({
           <Button
             size="sm"
             variant="secondary"
+            className={compact ? "h-6 min-h-6 px-2 text-[11px]" : ""}
             onPress={() => onSelectKeys([...ISO_UK_KEY_PRESETS.QWER_ASDF])}
           >
             QWER + ASDF
@@ -100,6 +104,7 @@ export function IsoUkKeyboardMap({
           <Button
             size="sm"
             variant="secondary"
+            className={compact ? "h-6 min-h-6 px-2 text-[11px]" : ""}
             onPress={() => onSelectKeys([...ISO_UK_KEY_PRESETS.ALL_ANALOG])}
           >
             {locale === "tr" ? "Tüm Analog (68)" : "All Analog (68)"}
@@ -108,7 +113,8 @@ export function IsoUkKeyboardMap({
       </div>
 
       <section
-        className="webgg-kbd-board"
+        className={`webgg-kbd-board rounded-xl border border-white/10 bg-[#080B11]/75 ${compact ? "p-1.5" : "p-2"}`}
+        style={compact ? { gap: "3px" } : undefined}
         aria-label={
           locale === "tr" ? "ISO UK Etkileşimli Klavye Haritası" : "ISO UK Interactive Keyboard Map"
         }
@@ -116,11 +122,20 @@ export function IsoUkKeyboardMap({
         {ROWS_ORDERED.map((rowTokens) => {
           const rowKey = rowTokens.find((t) => t.type === "key")?.id ?? "empty-row";
           return (
-            <div key={`row-${rowKey}`} className="webgg-kbd-row">
+            <div
+              key={`row-${rowKey}`}
+              className="webgg-kbd-row"
+              style={compact ? { minWidth: 0, gap: "3px" } : undefined}
+            >
               {rowTokens.map((tok) => {
                 if (tok.type === "gap") {
                   return (
-                    <div key={tok.id} className={tok.gapClass ?? "gap-u-05"} aria-hidden="true" />
+                    <div
+                      key={tok.id}
+                      className={tok.gapClass ?? "gap-u-05"}
+                      style={compact ? { minWidth: "4px" } : undefined}
+                      aria-hidden="true"
+                    />
                   );
                 }
                 const k = tok.key;
@@ -128,6 +143,7 @@ export function IsoUkKeyboardMap({
                 const selected = selectedKeyIds.includes(k.id);
                 const kState = k.isAnalog ? keyStates[k.physicalIndex] : undefined;
                 const mmText = kState ? `${(kState.actuationTenthsMm / 10).toFixed(1)}` : "";
+                const dualOn = Boolean(kState?.dualActuationEnabled);
                 return (
                   <button
                     key={k.id}
@@ -136,7 +152,20 @@ export function IsoUkKeyboardMap({
                     aria-pressed={selected}
                     data-selected={selected ? "true" : "false"}
                     data-rt={kState?.rtEnabled ? "true" : "false"}
-                    className={`webgg-keycap px-1 py-1 flex flex-col items-center justify-between ${widthClassForKey(k.widthUnits)}`}
+                    data-dual={dualOn ? "true" : "false"}
+                    style={
+                      compact
+                        ? {
+                            minWidth: 0,
+                            height: "25px",
+                            fontSize: "9.5px",
+                            lineHeight: "10px",
+                          }
+                        : undefined
+                    }
+                    className={`webgg-keycap px-1 ${compact ? "py-0.5" : "py-1"} flex flex-col items-center justify-between ${widthClassForKey(k.widthUnits)} ${
+                      dualOn ? "border-cyan-400/70" : ""
+                    }`}
                     onClick={(e) => toggleKey(k, e.shiftKey || e.ctrlKey || e.metaKey)}
                   >
                     <span className="truncate max-w-full font-bold">
@@ -144,7 +173,11 @@ export function IsoUkKeyboardMap({
                       {k.secondaryLabel ? k.secondaryLabel : ""}
                     </span>
                     {k.isAnalog && (
-                      <span className="text-muted text-xs leading-none tabular-nums">{mmText}</span>
+                      <span
+                        className={`text-muted leading-none tabular-nums ${compact ? "text-[9px]" : "text-[10px]"}`}
+                      >
+                        {mmText}
+                      </span>
                     )}
                   </button>
                 );

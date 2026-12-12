@@ -80,7 +80,9 @@ export function DualSensePreviewPanel({
         {onConnectDualSense && (
           <Button size="sm" variant="primary" onPress={onConnectDualSense}>
             <Gamepad2 className="h-3.5 w-3.5" aria-hidden="true" />
-            {locale === "tr" ? "DualSense Bağla (0x0CE6)" : "Connect DualSense (0x0CE6)"}
+            {locale === "tr"
+              ? "DualSense / Edge Bağla (0x0CE6 / 0x0DF2)"
+              : "Connect DualSense / Edge (0x0CE6 / 0x0DF2)"}
           </Button>
         )}
         {onBackToDevices && (

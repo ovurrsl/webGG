@@ -12,7 +12,9 @@ export {
   type ScenePresetsBarProps,
   SiblingCablePromptBanner,
   type SiblingCablePromptBannerProps,
+  type StudioSlotProps,
   UnsupportedBrowserView,
+  WebHidPairingView,
 } from "./chrome/ChromeViews.js";
 export {
   type SettingsSectionId,
@@ -43,10 +45,31 @@ export {
   type Arena9StudioTabId,
 } from "./hardware/Arena9ControlPanel.js";
 export {
+  DualSenseControlPanel,
+  type DualSenseControlPanelProps,
+  type DualSenseStudioTabId,
+} from "./hardware/DualSenseControlPanel.js";
+export {
+  ButtonMatrixChatterCard,
+  Imu3DCubeCard,
+  PollingBenchmarkCard,
+  TouchpadMultiTouchCard,
+} from "./hardware/DualSenseDiagnosticsWidgets.js";
+export {
+  DualSenseGyroAimArena,
+  type DualSenseGyroAimArenaProps,
+} from "./hardware/DualSenseGyroAimArena.js";
+export {
+  type DualSenseOverlayBackground,
+  DualSenseOverlayView,
+  type DualSenseOverlayViewProps,
+} from "./hardware/DualSenseOverlayView.js";
+export {
   DualSensePreviewPanel,
   type DualSensePreviewPanelProps,
   type DualSensePreviewTabId,
 } from "./hardware/DualSensePreviewPanel.js";
+export { DualSenseTriggerCurveCard } from "./hardware/DualSenseTriggerCurveCard.js";
 export { IsoUkKeyboardMap, type IsoUkKeyboardMapProps } from "./hardware/IsoUkKeyboardMap.js";
 export {
   MouseButtonsTab,
@@ -63,6 +86,10 @@ export {
   type NovaStudioTabId,
 } from "./hardware/NovaProControlPanel.js";
 export {
+  OledAdvancedStudioControls,
+  type OledAdvancedStudioControlsProps,
+} from "./hardware/OledAdvancedStudioControls.js";
+export {
   OledImageDitherUploader,
   type OledImageDitherUploaderProps,
 } from "./hardware/OledImageDitherUploader.js";
@@ -75,7 +102,10 @@ export {
   type Wave3StudioPreviewPanelProps,
 } from "./hardware/Wave3StudioPreviewPanel.js";
 export {
-  Card,
+  AngleProtractorWidget,
+  type AngleProtractorWidgetProps,
+  BottomActionCapsule,
+  type BottomActionCapsuleProps,
   CompatGlassPill,
   type CompatGlassPillProps,
   DeviceCategoryIcon,
@@ -92,10 +122,20 @@ export {
   type HeroSwitchProps,
   NativeConfirmDialog,
   type NativeConfirmDialogProps,
+  ParametricEqChart,
+  type ParametricEqChartProps,
   RamDirtyBanner,
   type RamDirtyBannerProps,
+  RotaryBrightnessDial,
+  type RotaryBrightnessDialProps,
   resolveDeviceCategory,
-  Separator,
+  SecondaryContextCapsule,
+  type SecondaryContextCapsuleProps,
+  SpatialHardwareStage,
+  type SpatialHardwareStageProps,
+  SpatialLeaderOverlay,
+  type SpatialLeaderOverlayProps,
+  type SpatialLeaderVariant,
   StatusPill,
   type StatusTone,
   StreamingPolicyBar,
@@ -103,8 +143,9 @@ export {
   StudioTabBar,
   type StudioTabBarProps,
   type StudioTabItem,
-  Surface,
   ThemeAndLocaleToolbar,
+  TopDoubleRowCapsule,
+  type TopDoubleRowCapsuleProps,
   TransportSwitchPill,
   type TransportSwitchPillProps,
   type WebGGAccent,
@@ -112,3 +153,66 @@ export {
   type WebGGStageProps,
   type WebGGThemeMode,
 } from "./primitives/Primitives.js";
+export {
+  Accordion,
+  Alert,
+  type AlertProps,
+  type AlertStatus,
+  Button,
+  Card,
+  type CardProps,
+  Chip,
+  type ChipColor,
+  type ChipProps,
+  type ChipSize,
+  type ChipVariant,
+  cn,
+  Drawer,
+  Header,
+  Input,
+  Label,
+  ListBox,
+  Modal,
+  Select,
+  Separator,
+  Slider,
+  Surface,
+  type SurfaceProps,
+  Switch,
+  Tabs,
+  TextArea,
+  type UIButtonProps,
+  type UIButtonSize,
+  type UIButtonVariant,
+  type UIInputProps,
+  type UISelectProps,
+  type UITabsProps,
+  type UITextAreaProps,
+} from "./primitives/ui-kit.js";
+export {
+  AIM_66_GAMES,
+  AimAndSensorStudioView,
+  type AimAndSensorStudioViewProps,
+  type AimConnectedMouse,
+  type AimGamePreset,
+} from "./studios/AimAndSensorStudioView.js";
+export {
+  type MomentsHighlightMarker,
+  type MomentsSavedClip,
+  MomentsStudioView,
+  type MomentsStudioViewProps,
+} from "./studios/MomentsStudioView.js";
+export {
+  buildDefaultDeskPlacements,
+  PrismSyncStudioView,
+  type PrismSyncStudioViewProps,
+} from "./studios/PrismSyncStudioView.js";
+export {
+  type SonarConnectedAudioDevice,
+  SonarStudioView,
+  type SonarStudioViewProps,
+} from "./studios/SonarStudioView.js";
+export {
+  UniversalDeviceExplorerCard,
+  type UniversalDeviceExplorerCardProps,
+} from "./studios/UniversalDeviceExplorerCard.js";

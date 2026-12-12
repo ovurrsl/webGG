@@ -1,4 +1,24 @@
 export {
+  DAC_10_BAND_FREQS_HZ,
+  encodeNovaDacEqBytes,
+  evaluateBiquadCascadeDb,
+  fitBiquadPresetTo10BandDac,
+} from "./audio/biquad-to-dac.js";
+export {
+  type GgEqBiquadBand,
+  type GgEqBiquadFilterType,
+  type GgEqPresetChannel,
+  type GgFactoryEqPreset,
+  loadGgFactoryEqCatalog,
+} from "./audio/gg-eq-catalog.js";
+export {
+  type GgDeviceTemplateEntry,
+  type GgUniversalPidEntry,
+  loadGgDeviceTemplates,
+  loadGgUniversalCatalog,
+  resolveUniversalSteelSeriesPid,
+} from "./catalog/gg-universal-devices.js";
+export {
   DEFAULT_FEATURE_FLAGS,
   type FeatureFlagKey,
   type FeatureFlags,
@@ -12,6 +32,17 @@ export {
   type MessageKey,
   translate,
 } from "./i18n/messages.js";
+export {
+  BUILTIN_QUICKSET_LOADOUT_IDS,
+  BUILTIN_QUICKSET_LOADOUTS,
+  type BuiltInQuickSetLoadoutId,
+  exportQuickSetLoadoutsJson,
+  isBuiltInQuickSetLoadoutId,
+  parseQuickSetLoadoutsJson,
+  type QuickSetLoadoutRecord,
+  validateQuickSetLoadoutRecord,
+  type WebGGQuickSetExportV1,
+} from "./loadouts/quickset.js";
 export {
   AEROX3_BUTTON_MAP_MIN_BYTES,
   AEROX3_BUTTON_SLOT_BYTES,
@@ -50,6 +81,7 @@ export {
 } from "./profile/apex-actuation-lut.js";
 export {
   computeCrc32Ieee,
+  computeSeededCrc32Ieee,
   extractAllPrimaryKeyMappings,
   extractIsoUkKeyMappingInspection,
   findPrimaryKeyByHidUsage,
@@ -134,6 +166,7 @@ export {
 export type {
   DeviceShadowStateRecord,
   DpiStageRecord,
+  DualSensePersistedSettings,
   NovaProPersistedSettings,
   RgbColorRecord,
 } from "./storage/migrations.js";

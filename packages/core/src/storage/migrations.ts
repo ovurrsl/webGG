@@ -1,9 +1,10 @@
 import type { DBSchema, IDBPDatabase } from "idb";
+import type { QuickSetLoadoutRecord } from "../loadouts/quickset.js";
 import type { Aerox3ButtonSlotBinding } from "../profile/aerox3-codecs.js";
 import type { DeviceFamilyId } from "../registry/device-catalog.js";
 
 export const DEFAULT_LOCAL_DB_NAME = "webgg-local-db";
-export const CURRENT_SCHEMA_VERSION = 2;
+export const CURRENT_SCHEMA_VERSION = 3;
 
 export type AuditCategory =
   | "device_connect"
@@ -15,6 +16,7 @@ export type AuditCategory =
   | "profile_restore"
   | "shadow_state"
   | "storage_persist"
+  | "quickset_loadout"
   | "error";
 
 export type AuditSeverity = "info" | "warn" | "error";
@@ -44,6 +46,33 @@ export interface NovaProPersistedSettings {
   readonly oledDimTimer?: number | undefined;
 }
 
+export interface DualSensePersistedSettings {
+  readonly lightbar: RgbColorRecord;
+  readonly lightbarBrightness: 0 | 1 | 2;
+  readonly playerLeds: number;
+  readonly muteLed: "off" | "solid" | "pulse";
+  readonly headphoneVolume: number;
+  readonly speakerVolume: number;
+  readonly micVolume: number;
+  readonly speakerPreampGain: number;
+  readonly rumbleAttenuation: number;
+  readonly triggerAttenuation: number;
+  readonly audioRoute: "headphone" | "headphone_mono" | "split_hp_spk" | "speaker_only";
+  readonly hapticLowPassFilter: boolean;
+  readonly leftTrigger: Record<string, unknown>;
+  readonly rightTrigger: Record<string, unknown>;
+  readonly dynamicLightbarMode?:
+    | "static"
+    | "battery"
+    | "audio_reactive"
+    | "trigger_reactive"
+    | "rainbow_prism"
+    | undefined;
+  readonly prismSyncEnabled?: boolean | undefined;
+  readonly sceneShortcutsEnabled?: boolean | undefined;
+  readonly btSlotAliases?: Readonly<Record<string, string>> | undefined;
+}
+
 export interface DeviceShadowStateRecord {
   readonly logicalId: string;
   readonly deviceFamily: DeviceFamilyId;
@@ -62,6 +91,7 @@ export interface DeviceShadowStateRecord {
   readonly startupLighting?: number | undefined;
   readonly rainbowEnabled?: boolean | undefined;
   readonly novaSettings?: NovaProPersistedSettings | undefined;
+  readonly dualSenseSettings?: DualSensePersistedSettings | undefined;
   readonly updatedAtUtc: string;
 }
 
@@ -112,6 +142,11 @@ export interface WebGGDbSchema extends DBSchema {
     value: DeviceShadowStateRecord;
     indexes: { "by-family": string };
   };
+  quicksetLoadouts: {
+    key: string;
+    value: QuickSetLoadoutRecord;
+    indexes: { "by-updated": string };
+  };
   meta: {
     key: string;
     value: MetaRecord;
@@ -149,6 +184,14 @@ export function runLocalDbMigrations(
     if (!db.objectStoreNames.contains("deviceShadows")) {
       const shadows = db.createObjectStore("deviceShadows", { keyPath: "logicalId" });
       shadows.createIndex("by-family", "deviceFamily");
+    }
+  }
+
+  // Non-destructive v3 expansion: adds quicksetLoadouts while keeping v1/v2 stores intact
+  if (oldVersion < 3 && newVersion >= 3) {
+    if (!db.objectStoreNames.contains("quicksetLoadouts")) {
+      const loadouts = db.createObjectStore("quicksetLoadouts", { keyPath: "id" });
+      loadouts.createIndex("by-updated", "updatedAtUtc");
     }
   }
 }

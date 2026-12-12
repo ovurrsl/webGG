@@ -11,6 +11,13 @@ import type {
   WebGGLocalStore,
 } from "@webgg/core";
 import type { ITransport } from "@webgg/transport";
+import type {
+  DualSenseDeviceIdentity,
+  DualSenseInputTelemetry,
+  DualSenseNvsStatus,
+  DualSenseOutputState,
+  DualSenseTransportMode,
+} from "./dualsense/dualsense-protocol.js";
 
 export class DeviceSleepError extends Error {
   readonly family: DeviceFamilyId;
@@ -286,4 +293,22 @@ export interface SpeakerDriverCapabilities {
   setLightingIdleTimeout(level: number): Promise<void>;
   writeFourZoneRgb(zones: readonly [RgbColor, RgbColor, RgbColor, RgbColor]): Promise<void>;
   saveOnboard(): Promise<void>;
+}
+
+export interface ControllerDriverCapabilities {
+  readonly family: "controller-dualsense";
+  getTransportMode(): DualSenseTransportMode;
+  getOutputState(): DualSenseOutputState;
+  readDeviceIdentity(): Promise<DualSenseDeviceIdentity>;
+  applyOutputState(patch: Partial<DualSenseOutputState>): Promise<DualSenseOutputState>;
+  subscribeTelemetry(
+    listener: (telemetry: DualSenseInputTelemetry, timestampMs: number) => void,
+  ): () => void;
+  releaseLeds(): Promise<void>;
+  powerOffBluetooth(): Promise<void>;
+  runStickCalibration(options: {
+    readonly kind: "center" | "range";
+    readonly commitPermanent: boolean;
+    readonly onSampleDelayMs?: number;
+  }): Promise<{ readonly statusCode: number; readonly nvsStatus: DualSenseNvsStatus }>;
 }

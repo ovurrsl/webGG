@@ -1,23 +1,30 @@
-import { Alert, Button } from "@heroui/react";
 import { ISO_UK_TKL_88_KEYS } from "@webgg/drivers";
-import { isWebHidSupported } from "@webgg/transport";
+import { DUALSENSE_EDGE_PRODUCT_ID, isWebHidSupported } from "@webgg/transport";
 import {
+  Alert,
   ApexAnalogAndOledPanel,
   Arena9ControlPanel,
   AuditDiffUndoDrawer,
   BentoOverviewGrid,
+  Button,
+  Card,
   type CockpitNavSection,
   DeviceFocusLayout,
+  DualSenseControlPanel,
+  DualSenseOverlayView,
+  GlassBandHeader,
   MouseControlPanel,
   NovaProControlPanel,
   OnboardingHero,
   QckPrismControlPanel,
+  StatusPill,
   UnsupportedBrowserView,
   WebGGStage,
-} from "@webgg/ui";
+} from "@webgg/ui/shell";
 import { useEffect, useRef, useState } from "react";
 import {
   createVirtualPreviewTransports,
+  getDualSenseOverlayConfig,
   isUiPreviewModeRequested,
 } from "./preview/virtual-preview.js";
 import { useWebStore } from "./store/web-store.js";
@@ -32,10 +39,19 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
   const previewSeededRef = useRef(false);
   const webHidSupported = webHidSupportedOverride ?? isWebHidSupported();
   const previewMode = isUiPreviewModeRequested();
+  const overlayConfig = getDualSenseOverlayConfig();
 
   const handleSelectNav = (section: CockpitNavSection) => {
+    if (section === "controllerPreview") {
+      const ds = store.devices.find((d) => d.logicalId === "controller-dualsense");
+      if (ds) {
+        setActiveNav("devices");
+        void store.openFocus(ds.logicalId);
+        return;
+      }
+    }
     setActiveNav(section);
-    if (section === "overview") {
+    if (section === "overview" || section === "pairing") {
       store.closeFocus();
     } else if (section === "devices" && !store.focusedLogicalId && store.devices[0]) {
       void store.openFocus(store.devices[0].logicalId);
@@ -68,11 +84,22 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
     }
   }, [previewMode, webHidSupported, store.initStorageAndReconnect, store.attachCustomTransport]);
 
-  if (!webHidSupported && !previewMode) {
+  if (!webHidSupported && !previewMode && !overlayConfig) {
     return (
       <WebGGStage theme={store.theme} accent={store.accent}>
         <UnsupportedBrowserView locale={store.locale} onLocaleChange={store.setLocale} />
       </WebGGStage>
+    );
+  }
+
+  if (overlayConfig) {
+    return (
+      <DualSenseOverlayView
+        telemetry={store.activeDualSenseTelemetry}
+        outputState={store.activeDualSenseOutput}
+        background={overlayConfig.background}
+        isEdge={store.dualSenseProductId === DUALSENSE_EDGE_PRODUCT_ID}
+      />
     );
   }
 
@@ -113,6 +140,10 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
             streamingPaused={store.streamingPaused}
             batteryPercent={store.activeBattery?.percent ?? null}
             isCharging={store.activeBattery?.isCharging ?? false}
+            canUndo={store.canUndo}
+            onUndo={() => void store.undoTimeline()}
+            onCommitFlash={() => void store.commitApexFlash()}
+            onOpenPrismStudio={() => handleSelectNav("prism")}
             onSelectKeys={store.setSelectedKeys}
             onChangeSlot={(slot) => void store.changeApexSlot(slot)}
             onChangeActuation={(mm) => void store.updateApexActuation(mm)}
@@ -178,6 +209,7 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
             streamingPolicy={store.streamingPolicy}
             streamingActive={store.streamingActive}
             streamingPaused={store.streamingPaused}
+            canUndo={store.canUndo}
             onConfirmFirstWrite={store.confirmMouseFirstWrite}
             onWriteDpiStages={store.writeMouseDpiStages}
             onWritePollingRate={store.writeMousePollingRate}
@@ -192,6 +224,8 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
             onWriteStartupLighting={isA3 ? undefined : store.writeMouseStartupLighting}
             onChangeStreamingPolicy={store.setStreamingPolicy}
             onToggleStreaming={(active) => void store.toggleStreaming(active)}
+            onUndo={() => void store.undoTimeline()}
+            onOpenPrismStudio={() => handleSelectNav("prism")}
           />
         );
       }
@@ -224,6 +258,8 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
             onSendBaseStationOled={(oled) => void store.sendNovaBaseStationOled(oled)}
             onRestoreBaseStationOled={() => void store.restoreNovaBaseStationOled()}
             onSaveOnboard={() => void store.saveNovaProOnboard()}
+            onOpenSonar={() => handleSelectNav("sonar")}
+            onUndo={() => void store.undoTimeline()}
           />
         );
       case "mousemat-qck-prism":
@@ -241,6 +277,8 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
             onSetBrightness={(lvl) => void store.setQckPrismBrightness(lvl)}
             onChangeStreamingPolicy={store.setStreamingPolicy}
             onToggleStreaming={(active) => void store.toggleStreaming(active)}
+            onOpenPrism={() => handleSelectNav("prism")}
+            onUndo={() => void store.undoTimeline()}
           />
         );
       case "audio-arena-9":
@@ -258,10 +296,103 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
             onSetOledBrightness={(lvl) => void store.setArena9OledBrightness(lvl)}
             onSetOledDimTimeout={(lvl) => void store.setArena9OledDimTimeout(lvl)}
             onSaveOnboard={() => void store.saveArena9Onboard()}
+            onOpenPrism={() => handleSelectNav("prism")}
+            onUndo={() => void store.undoTimeline()}
+          />
+        );
+      case "controller-dualsense":
+        return (
+          <DualSenseControlPanel
+            locale={store.locale}
+            transportMode={focusedDevice.activeMode === "wireless" ? "bluetooth" : "usb"}
+            telemetry={store.activeDualSenseTelemetry}
+            identity={store.activeDualSenseIdentity}
+            outputState={store.activeDualSenseOutput}
+            audioStatus={store.activeDualSenseAudioStatus}
+            nvsUnlocked={store.dualSenseNvsUnlocked}
+            isEdge={store.dualSenseProductId === DUALSENSE_EDGE_PRODUCT_ID}
+            productId={store.dualSenseProductId}
+            polling={store.dualSensePolling}
+            dynamicLightbarMode={store.dualSenseDynamicLightbarMode}
+            prismSyncEnabled={store.dualSensePrismSync}
+            sceneShortcutsEnabled={store.dualSenseSceneShortcuts}
+            btSlotAliases={store.dualSenseBtSlotAliases}
+            audioToHapticsConfig={store.dualSenseAudioToHapticsConfig}
+            audioBands={store.dualSenseAudioBands}
+            micLevel={store.dualSenseMicLevel}
+            micActive={store.dualSenseMicActive}
+            buttonStats={store.dualSenseButtonStats}
+            touchSnapshot={store.dualSenseTouchSnapshot}
+            onUpdateOutput={(patch) => void store.updateDualSenseOutput(patch)}
+            onPulseRumble={(l, r) => void store.pulseDualSenseRumble(l, r)}
+            onReleaseLeds={() => void store.releaseDualSenseLeds()}
+            onPowerOffBluetooth={() => void store.powerOffDualSenseBt()}
+            onResetPolling={store.resetDualSensePollingStats}
+            onResetButtonStats={store.resetDualSenseButtonStats}
+            onResetTouchpad={store.resetDualSenseTouchpad}
+            onChangeDynamicLightbarMode={(m) => void store.setDualSenseDynamicLightbarMode(m)}
+            onTogglePrismSync={(en) => void store.setDualSensePrismSync(en)}
+            onToggleSceneShortcuts={(en) => void store.setDualSenseSceneShortcuts(en)}
+            onChangeBtSlotAlias={(slotIdx, alias) =>
+              void store.setDualSenseBtSlotAlias(slotIdx, alias)
+            }
+            onSelectAudioSink={() => void store.selectDualSenseAudioSink()}
+            onPulseVoiceCoil={(side, freq) => void store.pulseDualSenseVoiceCoil(side, freq)}
+            onPlayHapticTexture={(tex, freq) => void store.playDualSenseHapticTexture(tex, freq)}
+            onStartAudioToHaptics={() => void store.startDualSenseAudioToHaptics()}
+            onUpdateAudioToHapticsConfig={store.updateDualSenseAudioToHapticsConfig}
+            onStopAudioToHaptics={store.stopDualSenseAudioToHaptics}
+            onPlaySpeakerChime={() => void store.playDualSenseSpeakerChime()}
+            onStartMicTest={(lb) => void store.startDualSenseMicTest(lb)}
+            onStopMicTest={store.stopDualSenseMicTest}
+            onRecordAndPlayMic={() => void store.recordAndPlayDualSenseMic()}
+            onRefreshIdentity={() => void store.refreshDualSenseIdentity()}
+            onToggleNvsUnlock={store.setDualSenseNvsUnlocked}
+            onRunCalibration={(kind, commitPermanent) =>
+              store.runDualSenseCalibration(kind, commitPermanent)
+            }
           />
         );
       default:
-        return null;
+        return (
+          <Card className="p-2">
+            <GlassBandHeader
+              as="h2"
+              tone="indigo"
+              title={focusedDevice.displayName}
+              subtitle={
+                store.locale === "tr"
+                  ? "Evrensel Salt-Okunur Cihaz Tanıma (0x1038)"
+                  : "Universal Read-Only Device Recognition (0x1038)"
+              }
+              actions={
+                <StatusPill tone="neutral">{focusedDevice.usbPidHex ?? "0x1038"}</StatusPill>
+              }
+            />
+            <Card.Content className="space-y-3 pt-3 text-xs">
+              <Alert status="default">
+                <Alert.Indicator />
+                <Alert.Content>
+                  <Alert.Description className="text-xs">
+                    {store.locale === "tr"
+                      ? "Bu SteelSeries cihazı 401-PID katalogdan salt-okunur meta veri ile tanındı. SafetyFirewall aktif bir WebGG sürücüsü olmayan PID'lere yazmayı kilitler."
+                      : "This SteelSeries device was recognized as read-only metadata from the 401-PID catalog. SafetyFirewall locks writes to PIDs without an active WebGG driver."}
+                  </Alert.Description>
+                </Alert.Content>
+              </Alert>
+              <Button
+                size="sm"
+                variant="secondary"
+                onPress={() => {
+                  setActiveNav("overview");
+                  store.closeFocus();
+                }}
+              >
+                {store.locale === "tr" ? "Tüm Cihazlara Dön" : "Back to All Devices"}
+              </Button>
+            </Card.Content>
+          </Card>
+        );
     }
   };
 
@@ -323,9 +454,12 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
           device={focusedDevice}
           allDevices={store.devices}
           activeNav={activeNav}
+          streamingPolicy={store.streamingPolicy}
+          onStreamingPolicyChange={store.setStreamingPolicy}
           dirtyRam={store.dirtyRam}
           activeSlot={store.activeSlot}
           canUndo={store.canUndo}
+          hideDefaultDock={focusedDevice.family !== "controller-dualsense"}
           pendingSiblingPrompt={store.pendingSiblingPrompt}
           onAuthorizeSibling={() => void store.authorizeSiblingPid()}
           onDismissSibling={store.dismissSiblingPrompt}
@@ -345,6 +479,24 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
           onFlushQueue={() => void store.flushSleepQueue(focusedDevice.logicalId)}
           onSelectNav={handleSelectNav}
           onSelectDevice={handleSelectDevice}
+          onConnectPrimary={() => void store.connectControlDevices()}
+          onScanGranted={() => void store.scanGrantedDevices()}
+          onConnectDualSense={() => void store.connectDualSense()}
+          dualSenseTelemetry={store.activeDualSenseTelemetry}
+          dualSenseCalibration={store.activeDualSenseIdentity?.calibration ?? null}
+          sonarConnectedDevices={store.sonarConnectedDevices}
+          onApplySonarDacEq={(logicalId, bands10Db, presetName) =>
+            void store.applySonarEqToDac(logicalId, bands10Db, presetName)
+          }
+          prismTemplateId={store.prismTemplateId}
+          prismPlacements={store.prismPlacements}
+          prismStreamingActive={store.prismStreamingActive}
+          onSelectPrismTemplate={store.setPrismTemplateId}
+          onUpdatePrismPlacements={store.setPrismPlacements}
+          onPushPrismSpatialFrame={(colors) => void store.pushPrismSpatialFrame(colors)}
+          onTogglePrismStreaming={store.setPrismStreamingActive}
+          aimConnectedMice={store.aimConnectedMice}
+          onApplyDpiToMouse={(logicalId, dpi) => void store.applyAimDpiToMouse(logicalId, dpi)}
         >
           <AuditDiffUndoDrawer
             locale={store.locale}
@@ -371,12 +523,17 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
             devices={store.devices}
             allDevices={store.devices}
             activeNav={activeNav}
-            activeScenePreset={store.activeScenePreset}
+            activeScenePreset={store.activeLoadoutId ?? store.activeScenePreset}
             streamingPolicy={store.streamingPolicy}
+            customLoadouts={store.customLoadouts}
             pendingSiblingPrompt={store.pendingSiblingPrompt}
             onAuthorizeSibling={() => void store.authorizeSiblingPid()}
             onDismissSibling={store.dismissSiblingPrompt}
             onApplyScenePreset={(presetId) => void store.applyScenePreset(presetId)}
+            onApplyLoadout={(loadout) => void store.applyQuickSetLoadout(loadout)}
+            onCreateLoadout={(loadout) => void store.saveCustomQuickSetLoadout(loadout)}
+            onDeleteLoadout={(id) => void store.deleteCustomQuickSetLoadout(id)}
+            onImportLoadouts={(loadouts) => void store.importQuickSetLoadoutsJson(loadouts)}
             onStreamingPolicyChange={store.setStreamingPolicy}
             onLocaleChange={store.setLocale}
             onThemeChange={store.setTheme}
@@ -390,6 +547,22 @@ export function App({ webHidSupportedOverride }: AppProps = {}) {
             onFlushQueue={(id) => void store.flushSleepQueue(id)}
             onSelectNav={handleSelectNav}
             onSelectDevice={handleSelectDevice}
+            onConnectDualSense={() => void store.connectDualSense()}
+            dualSenseTelemetry={store.activeDualSenseTelemetry}
+            dualSenseCalibration={store.activeDualSenseIdentity?.calibration ?? null}
+            sonarConnectedDevices={store.sonarConnectedDevices}
+            onApplySonarDacEq={(logicalId, bands10Db, presetName) =>
+              void store.applySonarEqToDac(logicalId, bands10Db, presetName)
+            }
+            prismTemplateId={store.prismTemplateId}
+            prismPlacements={store.prismPlacements}
+            prismStreamingActive={store.prismStreamingActive}
+            onSelectPrismTemplate={store.setPrismTemplateId}
+            onUpdatePrismPlacements={store.setPrismPlacements}
+            onPushPrismSpatialFrame={(colors) => void store.pushPrismSpatialFrame(colors)}
+            onTogglePrismStreaming={store.setPrismStreamingActive}
+            aimConnectedMice={store.aimConnectedMice}
+            onApplyDpiToMouse={(logicalId, dpi) => void store.applyAimDpiToMouse(logicalId, dpi)}
           />
           <AuditDiffUndoDrawer
             locale={store.locale}

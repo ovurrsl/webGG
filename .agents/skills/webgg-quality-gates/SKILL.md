@@ -40,7 +40,7 @@ Run and verify every gate returns exit code `0` with zero errors or warnings:
   - `script-src 'self'` (strict — zero inline scripts, zero `eval()`, zero `new Function()`)
   - `style-src 'self' 'unsafe-inline'` (permits React Aria runtime style positioning and slider transforms while blocking remote stylesheets)
   - `img-src 'self' data: blob:`, `object-src 'none'`, `frame-ancestors 'none'`, `base-uri 'self'`, `form-action 'self'`
-  - `Permissions-Policy: hid=(self), usb=(), camera=(), microphone=(), geolocation=()`
+  - `Permissions-Policy: hid=(self), usb=(), camera=(), microphone=(self), geolocation=(), speaker-selection=(self), display-capture=(self)`
 - **Zero Dynamic Code:** Never introduce `eval()`, `new Function()`, or `dangerouslySetInnerHTML` (enforced by Biome `noDangerouslySetInnerHtml: "error"`).
 
 ## 3. Physical Anti-Brick Hardware & E2E Checklist

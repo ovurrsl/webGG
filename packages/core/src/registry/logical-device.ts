@@ -54,7 +54,7 @@ export class LogicalDeviceManager {
 
   attachTransport(transport: ITransport): LogicalDeviceSnapshot {
     const summary = transport.getSummary();
-    const match = resolveDeviceByPid(summary.productId);
+    const match = resolveDeviceByPid(summary.productId, summary);
     const logicalId = match ? match.entry.family : `unknown:0x${summary.productId.toString(16)}`;
     const mode: ConnectionMode = match ? match.mode : "wired";
 

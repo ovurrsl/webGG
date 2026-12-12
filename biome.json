@@ -16,7 +16,8 @@
       "!coverage",
       "!**/*.html",
       "!docs",
-      "!.agents/skills"
+      "!.agents/skills",
+      "!apps/web/public/onnx"
     ]
   },
   "formatter": {
