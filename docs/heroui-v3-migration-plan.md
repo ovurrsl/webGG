@@ -139,3 +139,30 @@ Toplam tahmin: **13–21 iş günü** (tek geliştirici, yarı zamanlıysa 3–4
   (`npx -y @heroui/react-mcp@latest`). Etkinleşmesi için ajan yeniden
   başlatılmalıdır; bu oturumda MCP araçları listelenmez.
 - `.agents/mcp_config.json` (yasaklı sunucular listesi) değiştirilmedi.
+
+## Pilot sonuçları (Faz 0 + Faz 1, `feat/heroui-pilot-facade`)
+
+Uygulama: Button, Chip, Switch `ui-kit.tsx` fasadı arkasından HeroUI v3'e
+devredildi; fasad API'si ve yerel Liquid Glass CSS geçersiz kılmaları korundu.
+`Primitives.tsx` `HeroSwitch` HeroUI anatomisine (`Switch.Content >
+Switch.Control > Switch.Thumb`, içerik her zaman render edilir) çevrildi.
+
+Önemli bulgular:
+
+- RAC 1.23'te `Switch` deprecated; yeni model `SwitchField` + `SwitchButton`.
+  Aria isim bilgisi (`aria-label`) köke (field) verilmeli — `SwitchButton`
+  bunu yok sayar, input'a ulaşmaz. İsim props'larını Content'e taşımak
+  erişilebilirlik regresyonudur (testlerle yakalandı).
+- HeroUI `Chip`'te `outline` varyantı yok; fasad `outline → secondary`
+  eşlemesi yapar. `danger-soft` buton varyantı HeroUI'da var, yerel
+  `UIButtonVariant` birliğinde yok (pilot bu birliği genişletmez).
+- Kapılar: `tsc` (ui + web) 0, Biome 0, ui testleri 30/30, web testleri
+  19/19, Storybook build başarılı (`HeroUiPilot.stories.tsx`), web build
+  başarılı.
+- Bundle (1024 tabanlı toplam, baz `455a255`): JS 2223,6 KB (baz 2175,9;
+  +%2,2), CSS 595,7 KB (baz 138,5; `@heroui/styles` tam paketi). CSS
+  maliyeti Faz 2'nin kapı maddesidir; bileşen bazlı stil içe aktarma
+  seçenekleri araştırılmadan Faz 2 genişlemesi yapılmaz.
+- MCP `heroui-react` araçları oturum içinde doğrulanamadı (ajan yeniden
+  başlatma gerekir); pilot, kurulu paket dokümanlarıyla
+  (`node_modules/@heroui/react/docs/components/`) gerçekleştirildi.
