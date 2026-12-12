@@ -138,7 +138,21 @@ export function loadGoogleIdentityServicesScript(): Promise<void> {
       `script[src="${GOOGLE_DRIVE_GIS_SCRIPT_URL}"]`,
     );
     if (existing) {
-      existing.addEventListener("load", () => resolve(), { once: true });
+      const alreadyLoaded =
+        existing.dataset.loaded === "true" ||
+        Boolean((window as unknown as GoogleIdentityGlobal).google?.accounts?.oauth2);
+      if (alreadyLoaded || existing.getAttribute("data-loaded") === "true") {
+        resolve();
+        return;
+      }
+      existing.addEventListener(
+        "load",
+        () => {
+          existing.dataset.loaded = "true";
+          resolve();
+        },
+        { once: true },
+      );
       existing.addEventListener(
         "error",
         () => {
@@ -147,6 +161,22 @@ export function loadGoogleIdentityServicesScript(): Promise<void> {
         },
         { once: true },
       );
+      queueMicrotask(() => {
+        if ((window as unknown as GoogleIdentityGlobal).google?.accounts?.oauth2) {
+          existing.dataset.loaded = "true";
+          resolve();
+        }
+      });
+      window.setTimeout(() => {
+        if ((window as unknown as GoogleIdentityGlobal).google?.accounts?.oauth2) {
+          existing.dataset.loaded = "true";
+          resolve();
+          return;
+        }
+        if (existing.dataset.loaded === "true") return;
+        gisScriptPromise = null;
+        reject(new Error("Google Identity Services script did not finish loading."));
+      }, 8000);
       return;
     }
 
