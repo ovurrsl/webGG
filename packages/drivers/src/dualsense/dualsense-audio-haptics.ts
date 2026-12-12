@@ -113,6 +113,7 @@ export class DualSenseAudioHapticsEngine {
   private a2hMonitorGainL: GainNode | null = null;
   private a2hMonitorGainR: GainNode | null = null;
   private a2hMerger: ChannelMergerNode | null = null;
+  private a2hAnalyser: AnalyserNode | null = null;
   private a2hTimer: ReturnType<typeof setInterval> | null = null;
 
   getStatus(): DualSenseAudioHapticsStatus {
@@ -599,6 +600,7 @@ export class DualSenseAudioHapticsEngine {
     this.a2hMonitorGainL = monitorGainL;
     this.a2hMonitorGainR = monitorGainR;
     this.a2hMerger = merger;
+    this.a2hAnalyser = analyser;
 
     let endedNotified = false;
     for (const track of stream.getTracks()) {
@@ -687,6 +689,7 @@ export class DualSenseAudioHapticsEngine {
     this.a2hMonitorGainL?.disconnect();
     this.a2hMonitorGainR?.disconnect();
     this.a2hMerger?.disconnect();
+    this.a2hAnalyser?.disconnect();
     this.a2hSource = null;
     this.a2hSplitter = null;
     this.a2hLowpassL = null;
@@ -700,6 +703,7 @@ export class DualSenseAudioHapticsEngine {
     this.a2hMonitorGainL = null;
     this.a2hMonitorGainR = null;
     this.a2hMerger = null;
+    this.a2hAnalyser = null;
     if (this.a2hStream) {
       for (const track of this.a2hStream.getTracks()) {
         track.stop();
