@@ -377,7 +377,20 @@ export function parseDualSenseEdgeSlot(
   const p1 = normalizeWire64(rawParts[1], readBaseReportId + 1);
   const p2 = normalizeWire64(rawParts[2], readBaseReportId + 2);
   const selector = READ_BASE_TO_SELECTOR[readBaseReportId] ?? 0x63;
+  if (
+    !verifyDualSenseEdgeReportCrc(p0) ||
+    !verifyDualSenseEdgeReportCrc(p1) ||
+    !verifyDualSenseEdgeReportCrc(p2)
+  ) {
+    throw new Error("DualSense Edge profile report CRC-32 mismatch.");
+  }
   const empty = p0[1] === 16;
+  if (!empty) {
+    const storedCrc = new DataView(p2.buffer, p2.byteOffset, p2.byteLength).getUint32(56, true);
+    if (storedCrc !== computeDualSenseEdgeProfileCrc([p0, p1, p2])) {
+      throw new Error("DualSense Edge profile CRC-32 mismatch.");
+    }
+  }
   if (empty) {
     return {
       ...createNewDualSenseEdgeProfile("", selector, true),

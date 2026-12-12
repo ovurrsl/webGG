@@ -121,6 +121,10 @@ describe("DualSense Edge (0x0DF2) 4-slot onboard profile codec & driver", () => 
     readBackParts[0][0] = 0x73;
     readBackParts[1][0] = 0x74;
     readBackParts[2][0] = 0x75;
+    for (const part of readBackParts) {
+      part.fill(0, 60, 64);
+      new DataView(part.buffer).setUint32(60, computeDualSenseEdgeReportCrc(part), true);
+    }
 
     const decoded = parseDualSenseEdgeSlot(readBackParts, 0x73);
     expect(decoded.empty).toBe(false);

@@ -5,6 +5,7 @@ import {
   DUALSENSE_EDGE_SLOTS,
   type DualSenseEdgeProfile,
   type DualSenseEdgeWritableSelector,
+  computeDualSenseEdgeProfileCrc,
   encodeDualSenseEdgeClear0x68,
   encodeDualSenseEdgeProfileParts,
   parseDualSenseEdgeSlot,
@@ -447,6 +448,12 @@ export class DualSenseDriver implements ControllerDriverCapabilities {
       const rb1 = await session.receiveFeature(slotMeta.readBaseReportId + 1);
       const rb2 = await session.receiveFeature(slotMeta.readBaseReportId + 2);
       const verifiedProfile = parseDualSenseEdgeSlot([rb0, rb1, rb2], slotMeta.readBaseReportId);
+      if (
+        verifiedProfile.rawParts &&
+        computeDualSenseEdgeProfileCrc(verifiedProfile.rawParts) !== encoded.profileCrc
+      ) {
+        throw new Error("DualSense Edge profile readback CRC did not match the written profile.");
+      }
       const profileCrcHex = `0x${encoded.profileCrc.toString(16).toUpperCase().padStart(8, "0")}`;
 
       await this.ctx.localStore

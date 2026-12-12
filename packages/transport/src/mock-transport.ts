@@ -566,6 +566,42 @@ export const DUALSENSE_CAPTURED_INPUT_0X01_PAYLOAD = new Uint8Array([
   0x16, 0x17, 0x6b, 0xfd, 0x11, 0x08, 0x00, 0x14, 0x13, 0xf6, 0x26, 0x75, 0xd9, 0xb1, 0xa4,
 ]);
 
+function stampMockEdgeProfileCrc(parts: [Uint8Array, Uint8Array, Uint8Array], empty: boolean): void {
+  const table = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let bit = 0; bit < 8; bit++) {
+      c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    table[i] = c >>> 0;
+  }
+  const crc32 = (bytes: Uint8Array, seed?: number): number => {
+    let crc = 0xffffffff;
+    if (seed !== undefined) {
+      const idx = (crc ^ seed) & 0xff;
+      crc = ((table[idx] ?? 0) ^ (crc >>> 8)) >>> 0;
+    }
+    for (let i = 0; i < bytes.byteLength; i++) {
+      const idx = (crc ^ (bytes[i] ?? 0)) & 0xff;
+      crc = ((table[idx] ?? 0) ^ (crc >>> 8)) >>> 0;
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+  };
+  if (!empty) {
+    const payload170 = new Uint8Array(170);
+    payload170.set(parts[0].subarray(2, 60), 0);
+    payload170.set(parts[1].subarray(2, 60), 58);
+    payload170.set(parts[2].subarray(2, 56), 116);
+    new DataView(parts[2].buffer).setUint32(56, crc32(payload170), true);
+  }
+  for (const part of parts) {
+    part.fill(0, 60, 64);
+    const zeroed = new Uint8Array(64);
+    zeroed.set(part.subarray(0, 60), 0);
+    new DataView(part.buffer).setUint32(60, crc32(zeroed, 0xa3), true);
+  }
+}
+
 function makeMockEdgeProfileParts(
   readBase: number,
   label: string,
@@ -588,7 +624,9 @@ function makeMockEdgeProfileParts(
     p0[1] = 16;
     p1[1] = 1;
     p2[1] = 2;
-    return [p0, p1, p2];
+    const emptyParts: [Uint8Array, Uint8Array, Uint8Array] = [p0, p1, p2];
+    stampMockEdgeProfileCrc(emptyParts, true);
+    return emptyParts;
   }
   p0[1] = 0;
   p0[2] = 1;
@@ -624,7 +662,9 @@ function makeMockEdgeProfileParts(
   }
   p2[30] = opts?.leftCurveId ?? 0;
   p2[32] = opts?.rightCurveId ?? 0;
-  return [p0, p1, p2];
+  const parts: [Uint8Array, Uint8Array, Uint8Array] = [p0, p1, p2];
+  stampMockEdgeProfileCrc(parts, false);
+  return parts;
 }
 
 function installDualSenseResponders(transport: MockTransport): MockTransport {
@@ -740,6 +780,9 @@ function installDualSenseResponders(transport: MockTransport): MockTransport {
         wire[0] = readBase + partIdx;
         wire.set(entry.payload.subarray(0, 63), 1);
         existing[partIdx] = wire;
+        if (partIdx === 2) {
+          stampMockEdgeProfileCrc(existing, existing[0]?.[1] === 16);
+        }
         edgeSlots.set(readBase, existing);
       }
     } else if (isEdge && entry.kind === "feature" && entry.reportId === 0x68) {
