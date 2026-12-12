@@ -282,18 +282,21 @@ export class WebGGLocalStore {
   }
 
   async importVerifiedProfileBackup(record: ProfileBackupRecord): Promise<void> {
-    const computedSha = await computeSha256Hex(record.blob);
+    const blobBytes = normalizeStoredBlob(record.blob, record.id);
+    const computedSha = await computeSha256Hex(blobBytes);
     if (computedSha !== record.sha256Hex) {
       throw new Error(`Refusing to import corrupted backup "${record.id}": SHA-256 mismatch.`);
     }
     if (record.deviceFamily === "keyboard-apex-pro-gen3") {
-      const check = validateSchema19Profile(record.blob);
+      const check = validateSchema19Profile(blobBytes);
       if (!check.valid) {
         throw new Error(`Refusing to import invalid Schema 19 backup: ${check.reason}`);
       }
     }
+    const blobCopy = new Uint8Array(blobBytes.byteLength);
+    blobCopy.set(blobBytes);
     const db = await this.getDb();
-    await db.put("profileBackups", { ...record, blob: record.blob.slice() });
+    await db.put("profileBackups", { ...record, blob: blobCopy });
   }
 
   async verifyAndRestoreBackup(backupId: string): Promise<ProfileBackupRecord> {
