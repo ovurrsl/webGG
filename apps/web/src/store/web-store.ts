@@ -2057,7 +2057,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
   };
 
   const handleHotplugConnect = async (hidDevice: HIDDevice): Promise<void> => {
-    const match = resolveDeviceByPid(hidDevice.productId);
+    const match = resolveDeviceByPid(hidDevice.productId, hidDevice.productName);
     const logicalId = match?.entry.family ?? null;
     const promptBefore = get().pendingSiblingPrompt;
     const focusedBefore = get().focusedLogicalId;
@@ -2080,7 +2080,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
 
   const handleHotplugDisconnect = async (hidDevice: HIDDevice): Promise<void> => {
     const channelMap = hidChannelRuntimes.get(hidDevice);
-    const match = resolveDeviceByPid(hidDevice.productId);
+    const match = resolveDeviceByPid(hidDevice.productId, hidDevice.productName);
     const affectedLogicalIds = new Set<string>();
 
     if (channelMap) {
