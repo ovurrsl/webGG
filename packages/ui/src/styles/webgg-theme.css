@@ -1,6 +1,17 @@
 @import "@fontsource-variable/archivo/wdth.css";
 @import "tailwindcss";
-@import "@heroui/styles";
+
+/* HeroUI v3 pilot: granular component CSS (full "@heroui/styles" import ships
+   every component + tw-animate; only the pilot components are needed).
+   Keep the layer order declared by HeroUI's own index.css. */
+@layer theme, base, components, utilities;
+@import "@heroui/styles/base/base.css" layer(base);
+@import "@heroui/styles/themes/default";
+@import "@heroui/styles/components/button.css" layer(components);
+@import "@heroui/styles/components/chip.css" layer(components);
+@import "@heroui/styles/components/switch.css" layer(components);
+@import "@heroui/styles/utilities";
+@import "@heroui/styles/variants";
 
 @custom-variant dark (&:is(.dark *));
 
