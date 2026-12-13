@@ -166,3 +166,42 @@ Switch.Control > Switch.Thumb`, içerik her zaman render edilir) çevrildi.
 - MCP `heroui-react` araçları oturum içinde doğrulanamadı (ajan yeniden
   başlatma gerekir); pilot, kurulu paket dokümanlarıyla
   (`node_modules/@heroui/react/docs/components/`) gerçekleştirildi.
+
+## CSS granüler import (ölçüldü)
+
+`@heroui/styles` tam paketi yerine paket `exports` alanındaki alt yollar
+kullanıldı: `base/base.css`, `themes/default`, seçili bileşen CSS'leri,
+`utilities`, `variants`. Pilotta CSS toplamı 595,7 KB → **187,0 KB**'a indi
+(baz 138,5 KB). Keşifler: `./variants` ve `./utilities` alt yolları uzantısız
+tanımlı; `shadow-field` gibi tokenlar için `variables.css` tek başına
+yetersiz, `themes/default` girişi (shared theme ile) gerekli; `@layer`
+sırası bildirimi dosyada korunmalı.
+
+## Skills ve MCP envanteri
+
+- Workspace `.agents/skills`'e 17 frontend/tasarım skill'i kuruldu:
+  `frontend-design`, Vercel üçlüsü (`vercel-react-best-practices`,
+  `vercel-react-view-transitions`, `vercel-composition-patterns`),
+  `three-best-practices`, `threejs-*` (11), `webgg-3d-studio`.
+- Global: `heroui-react`, `heroui-theming` (güvenilmez kabul, paketle çapraz
+  doğrulanır), `accessibility`; Superpowers iş akışı skill'leri
+  (`brainstorming`, `verification-before-completion` vb.) ve DevTools seti
+  (`a11y-debugging`, `chrome-devtools`, `debug-optimize-lcp`) diskte mevcut.
+- MCP: `cursor-ide-browser` oturumda kullanılabilir (görsel/a11y doğrulama);
+  `heroui-react` kayıtlı + paket sağlıklı (1.2.0, Node ≥22.22) ancak agent
+  restart bekliyor; `context7` oturumda yüklü değil. AGENTS Bölüm 5'teki
+  yasaklı MCP/skill'ler (`hostinger-*`, `stitch`, `21st`, `shadcn`,
+  `firebase-*` vb.) kullanılmadı.
+
+## Faz 2 sonuçları (Input, TextArea, Label, Card, Surface, Alert)
+
+Delegasyonlar fasad API'si korunarak yapıldı. Eşlemeler: Input/TextArea
+`variant: default → primary`; Alert ikonları fasadın lucide varsayılanları
+korunarak Hero `Indicator`'a çocuk olarak geçiliyor (Hero Alert rolü kendisi
+koymuyor, fasad rol mantığı aynen çalışıyor); `Card.Title` artık `<h3>`,
+`Alert.Title` `<p>`, `Alert.Description` `<span>` (fasad prop tipleri buna
+uyarlandı). Kapılar: tsc (ui+web) 0, Biome 0, ui 30/30, web 19/19, Storybook
+build başarılı (Input/Card/Alert showcase'leri eklendi), web build başarılı.
+Bundle (1024 tabanlı, baz 455a255): JS 2233,9 KB (+%2,7), CSS 209,7 KB
+(baz 138,5; tam import senaryosuna göre −386 KB). Sıradaki faz adayları:
+Select/ListBox, Tabs/Accordion, Modal/Drawer/Popover; Slider en son.
