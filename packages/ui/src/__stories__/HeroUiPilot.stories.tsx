@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { Button, Chip, Label, Switch } from "../index.js";
+import { Alert, Button, Card, Chip, Input, Label, Surface, Switch, TextArea } from "../index.js";
 
 const meta: Meta = {
   title: "webGG/HeroUI Pilot (facade: Button, Chip, Switch)",
@@ -88,4 +88,76 @@ export const SwitchShowcase: StoryObj = {
       </div>
     );
   },
+};
+
+export const InputShowcase: StoryObj = {
+  render: () => (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 320 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+        <Label htmlFor="pilot-input-name">Device name</Label>
+        <Input id="pilot-input-name" placeholder="Aerox 3 Wireless" />
+      </div>
+      <Input aria-label="Search devices" placeholder="Search (secondary)" variant="secondary" />
+      <Input aria-label="Disabled input" placeholder="Disabled" disabled />
+      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+        <Label htmlFor="pilot-notes">Profile notes</Label>
+        <TextArea id="pilot-notes" placeholder="Notes for this onboard profile" rows={3} />
+      </div>
+    </div>
+  ),
+};
+
+export const CardSurfaceShowcase: StoryObj = {
+  render: () => (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 420 }}>
+      <Card>
+        <Card.Header>
+          <Card.Title>Arctis Nova Pro Wireless</Card.Title>
+          <Card.Description>Headset · 2.4 GHz receiver linked</Card.Description>
+        </Card.Header>
+        <Card.Content>Splitter and Sonar routing live here.</Card.Content>
+        <Card.Footer>Default card variant</Card.Footer>
+      </Card>
+      <Surface variant="secondary">
+        <p>Secondary surface (bg-surface-secondary)</p>
+      </Surface>
+      <Surface variant="tertiary">
+        <p>Tertiary surface (bg-surface-tertiary)</p>
+      </Surface>
+    </div>
+  ),
+};
+
+export const AlertShowcase: StoryObj = {
+  render: () => (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 520 }}>
+      <Alert status="accent">
+        <Alert.Indicator />
+        <Alert.Content>
+          <Alert.Title>Update available</Alert.Title>
+          <Alert.Description>Refresh to get the latest firmware notes.</Alert.Description>
+        </Alert.Content>
+      </Alert>
+      <Alert status="success">
+        <Alert.Indicator />
+        <Alert.Content>
+          <Alert.Title>Profile saved</Alert.Title>
+        </Alert.Content>
+      </Alert>
+      <Alert status="warning">
+        <Alert.Indicator />
+        <Alert.Content>
+          <Alert.Title>Low battery</Alert.Title>
+          <Alert.Description>Plug in the mouse to keep playing.</Alert.Description>
+        </Alert.Content>
+      </Alert>
+      <Alert status="danger">
+        <Alert.Indicator />
+        <Alert.Content>
+          <Alert.Title>Unable to connect to device</Alert.Title>
+          <Alert.Description>Check the receiver and try again.</Alert.Description>
+        </Alert.Content>
+      </Alert>
+    </div>
+  ),
 };
