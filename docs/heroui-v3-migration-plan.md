@@ -139,3 +139,69 @@ Toplam tahmin: **13–21 iş günü** (tek geliştirici, yarı zamanlıysa 3–4
   (`npx -y @heroui/react-mcp@latest`). Etkinleşmesi için ajan yeniden
   başlatılmalıdır; bu oturumda MCP araçları listelenmez.
 - `.agents/mcp_config.json` (yasaklı sunucular listesi) değiştirilmedi.
+
+## Pilot sonuçları (Faz 0 + Faz 1, `feat/heroui-pilot-facade`)
+
+Uygulama: Button, Chip, Switch `ui-kit.tsx` fasadı arkasından HeroUI v3'e
+devredildi; fasad API'si ve yerel Liquid Glass CSS geçersiz kılmaları korundu.
+`Primitives.tsx` `HeroSwitch` HeroUI anatomisine (`Switch.Content >
+Switch.Control > Switch.Thumb`, içerik her zaman render edilir) çevrildi.
+
+Önemli bulgular:
+
+- RAC 1.23'te `Switch` deprecated; yeni model `SwitchField` + `SwitchButton`.
+  Aria isim bilgisi (`aria-label`) köke (field) verilmeli — `SwitchButton`
+  bunu yok sayar, input'a ulaşmaz. İsim props'larını Content'e taşımak
+  erişilebilirlik regresyonudur (testlerle yakalandı).
+- HeroUI `Chip`'te `outline` varyantı yok; fasad `outline → secondary`
+  eşlemesi yapar. `danger-soft` buton varyantı HeroUI'da var, yerel
+  `UIButtonVariant` birliğinde yok (pilot bu birliği genişletmez).
+- Kapılar: `tsc` (ui + web) 0, Biome 0, ui testleri 30/30, web testleri
+  19/19, Storybook build başarılı (`HeroUiPilot.stories.tsx`), web build
+  başarılı.
+- Bundle (1024 tabanlı toplam, baz `455a255`): JS 2223,6 KB (baz 2175,9;
+  +%2,2), CSS 595,7 KB (baz 138,5; `@heroui/styles` tam paketi). CSS
+  maliyeti Faz 2'nin kapı maddesidir; bileşen bazlı stil içe aktarma
+  seçenekleri araştırılmadan Faz 2 genişlemesi yapılmaz.
+- MCP `heroui-react` araçları oturum içinde doğrulanamadı (ajan yeniden
+  başlatma gerekir); pilot, kurulu paket dokümanlarıyla
+  (`node_modules/@heroui/react/docs/components/`) gerçekleştirildi.
+
+## CSS granüler import (ölçüldü)
+
+`@heroui/styles` tam paketi yerine paket `exports` alanındaki alt yollar
+kullanıldı: `base/base.css`, `themes/default`, seçili bileşen CSS'leri,
+`utilities`, `variants`. Pilotta CSS toplamı 595,7 KB → **187,0 KB**'a indi
+(baz 138,5 KB). Keşifler: `./variants` ve `./utilities` alt yolları uzantısız
+tanımlı; `shadow-field` gibi tokenlar için `variables.css` tek başına
+yetersiz, `themes/default` girişi (shared theme ile) gerekli; `@layer`
+sırası bildirimi dosyada korunmalı.
+
+## Skills ve MCP envanteri
+
+- Workspace `.agents/skills`'e 17 frontend/tasarım skill'i kuruldu:
+  `frontend-design`, Vercel üçlüsü (`vercel-react-best-practices`,
+  `vercel-react-view-transitions`, `vercel-composition-patterns`),
+  `three-best-practices`, `threejs-*` (11), `webgg-3d-studio`.
+- Global: `heroui-react`, `heroui-theming` (güvenilmez kabul, paketle çapraz
+  doğrulanır), `accessibility`; Superpowers iş akışı skill'leri
+  (`brainstorming`, `verification-before-completion` vb.) ve DevTools seti
+  (`a11y-debugging`, `chrome-devtools`, `debug-optimize-lcp`) diskte mevcut.
+- MCP: `cursor-ide-browser` oturumda kullanılabilir (görsel/a11y doğrulama);
+  `heroui-react` kayıtlı + paket sağlıklı (1.2.0, Node ≥22.22) ancak agent
+  restart bekliyor; `context7` oturumda yüklü değil. AGENTS Bölüm 5'teki
+  yasaklı MCP/skill'ler (`hostinger-*`, `stitch`, `21st`, `shadcn`,
+  `firebase-*` vb.) kullanılmadı.
+
+## Faz 2 sonuçları (Input, TextArea, Label, Card, Surface, Alert)
+
+Delegasyonlar fasad API'si korunarak yapıldı. Eşlemeler: Input/TextArea
+`variant: default → primary`; Alert ikonları fasadın lucide varsayılanları
+korunarak Hero `Indicator`'a çocuk olarak geçiliyor (Hero Alert rolü kendisi
+koymuyor, fasad rol mantığı aynen çalışıyor); `Card.Title` artık `<h3>`,
+`Alert.Title` `<p>`, `Alert.Description` `<span>` (fasad prop tipleri buna
+uyarlandı). Kapılar: tsc (ui+web) 0, Biome 0, ui 30/30, web 19/19, Storybook
+build başarılı (Input/Card/Alert showcase'leri eklendi), web build başarılı.
+Bundle (1024 tabanlı, baz 455a255): JS 2233,9 KB (+%2,7), CSS 209,7 KB
+(baz 138,5; tam import senaryosuna göre −386 KB). Sıradaki faz adayları:
+Select/ListBox, Tabs/Accordion, Modal/Drawer/Popover; Slider en son.

@@ -2,10 +2,10 @@ import type { DeviceShadowStateRecord, DualSensePersistedSettings } from "@webgg
 import { DUALSENSE_EDGE_PRODUCT_ID, detectDualSenseTransportFromSummary } from "@webgg/transport";
 import type { ControllerDriverCapabilities, DriverContext } from "../capabilities.js";
 import {
+  computeDualSenseEdgeProfileCrc,
   DUALSENSE_EDGE_SLOTS,
   type DualSenseEdgeProfile,
   type DualSenseEdgeWritableSelector,
-  computeDualSenseEdgeProfileCrc,
   encodeDualSenseEdgeClear0x68,
   encodeDualSenseEdgeProfileParts,
   parseDualSenseEdgeSlot,

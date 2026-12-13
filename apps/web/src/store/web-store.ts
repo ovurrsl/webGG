@@ -340,11 +340,11 @@ const googleDriveSyncProvider = new GoogleDriveSyncProvider({
 let hotplugUnsubscribe: (() => void) | null = null;
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
 let heartbeatInFlight = false;
-let lastPointerMoveMs = 0;
+let _lastPointerMoveMs = 0;
 let pointerActivityHandler: (() => void) | null = null;
 const lastMouseBatteryPollMs = new Map<string, number>();
-const MOUSE_IDLE_BEFORE_POLL_MS = 3_000;
-const MOUSE_FALLBACK_POLL_INTERVAL_MS = 60_000;
+const _MOUSE_IDLE_BEFORE_POLL_MS = 3_000;
+const _MOUSE_FALLBACK_POLL_INTERVAL_MS = 60_000;
 let lastFocusedLogicalId: string | null = null;
 const disconnectRetryTimers = new Set<ReturnType<typeof setTimeout>>();
 let apexPerKeyScheduler: PerKeyEffectsScheduler | null = null;
@@ -2453,7 +2453,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
       }
       if (typeof window !== "undefined" && !pointerActivityHandler) {
         pointerActivityHandler = () => {
-          lastPointerMoveMs = Date.now();
+          _lastPointerMoveMs = Date.now();
         };
         window.addEventListener("pointermove", pointerActivityHandler, { passive: true });
       }
@@ -3193,7 +3193,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
       }
       if (typeof window !== "undefined" && !pointerActivityHandler) {
         pointerActivityHandler = () => {
-          lastPointerMoveMs = Date.now();
+          _lastPointerMoveMs = Date.now();
         };
         window.addEventListener("pointermove", pointerActivityHandler, { passive: true });
       }
@@ -3231,7 +3231,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
           heartbeatInFlight = true;
           void (async () => {
             try {
-              const nowMs = Date.now();
+              const _nowMs = Date.now();
               for (const snap of logicalManager.listLogicalDevices()) {
                 if (snap.activeMode === "wireless" || snap.activeMode === "baseStation") {
                   // Never send periodic 0xFFC0 battery polls to wireless mice while the page is open:
@@ -5534,7 +5534,7 @@ export const useWebStore = create<WebAppState>((set, get) => {
         window.removeEventListener("pointermove", pointerActivityHandler);
         pointerActivityHandler = null;
       }
-      lastPointerMoveMs = 0;
+      _lastPointerMoveMs = 0;
       lastMouseBatteryPollMs.clear();
       if (heartbeatTimer !== null) {
         clearInterval(heartbeatTimer);

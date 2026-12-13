@@ -1,3 +1,14 @@
+import {
+  Alert as HeroAlert,
+  Button as HeroButton,
+  Card as HeroCard,
+  Chip as HeroChip,
+  Input as HeroInput,
+  Label as HeroLabel,
+  Surface as HeroSurface,
+  Switch as HeroSwitch,
+  TextArea as HeroTextArea,
+} from "@heroui/react";
 import { type ClassValue, clsx } from "clsx";
 import {
   AlertCircle,
@@ -8,7 +19,13 @@ import {
   Info,
   X,
 } from "lucide-react";
-import { createContext, type HTMLAttributes, type ReactNode, useContext } from "react";
+import {
+  type ComponentProps,
+  createContext,
+  type HTMLAttributes,
+  type ReactNode,
+  useContext,
+} from "react";
 import {
   Button as AriaButton,
   type ButtonProps as AriaButtonProps,
@@ -25,9 +42,7 @@ import {
   Header as AriaHeader,
   Heading as AriaHeading,
   type HeadingProps as AriaHeadingProps,
-  Input as AriaInput,
   type InputProps as AriaInputProps,
-  Label as AriaLabel,
   type LabelProps as AriaLabelProps,
   ListBox as AriaListBox,
   ListBoxItem as AriaListBoxItem,
@@ -54,8 +69,6 @@ import {
   type SliderThumbProps as AriaSliderThumbProps,
   SliderTrack as AriaSliderTrack,
   type SliderTrackProps as AriaSliderTrackProps,
-  Switch as AriaSwitch,
-  type SwitchProps as AriaSwitchProps,
   Tab as AriaTab,
   TabList as AriaTabList,
   type TabListProps as AriaTabListProps,
@@ -64,7 +77,6 @@ import {
   type TabProps as AriaTabProps,
   Tabs as AriaTabs,
   type TabsProps as AriaTabsProps,
-  TextArea as AriaTextArea,
   type TextAreaProps as AriaTextAreaProps,
   type Key,
   SliderStateContext,
@@ -98,8 +110,12 @@ export function Button({
   ...rest
 }: UIButtonProps) {
   return (
-    <AriaButton
+    <HeroButton
       {...rest}
+      variant={variant}
+      size={size}
+      isIconOnly={isIconOnly}
+      fullWidth={fullWidth}
       className={(renderProps) =>
         cn(
           "button",
@@ -120,28 +136,53 @@ export function Button({
 
 export interface CardProps extends HTMLAttributes<HTMLDivElement> {}
 
-function CardRoot({ className, ...rest }: CardProps) {
-  return <div {...rest} className={cn("card", className)} />;
+function CardRoot({ className, children, ...rest }: CardProps) {
+  return (
+    <HeroCard {...rest} className={cn("card", className)}>
+      {children}
+    </HeroCard>
+  );
 }
 
-function CardHeader({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
-  return <div {...rest} className={cn("card__header", className)} />;
+function CardHeader({ className, children, ...rest }: HTMLAttributes<HTMLDivElement>) {
+  return (
+    <HeroCard.Header {...rest} className={cn("card__header", className)}>
+      {children}
+    </HeroCard.Header>
+  );
 }
 
-function CardTitle({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
-  return <div {...rest} className={cn("card__title", className)} />;
+// HeroUI Card.Title renders an <h3>; the facade heading type follows suit.
+function CardTitle({ className, children, ...rest }: HTMLAttributes<HTMLHeadingElement>) {
+  return (
+    <HeroCard.Title {...rest} className={cn("card__title", className)}>
+      {children}
+    </HeroCard.Title>
+  );
 }
 
-function CardDescription({ className, ...rest }: HTMLAttributes<HTMLParagraphElement>) {
-  return <p {...rest} className={cn("card__description", className)} />;
+function CardDescription({ className, children, ...rest }: HTMLAttributes<HTMLParagraphElement>) {
+  return (
+    <HeroCard.Description {...rest} className={cn("card__description", className)}>
+      {children}
+    </HeroCard.Description>
+  );
 }
 
-function CardContent({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
-  return <div {...rest} className={cn("card__content", className)} />;
+function CardContent({ className, children, ...rest }: HTMLAttributes<HTMLDivElement>) {
+  return (
+    <HeroCard.Content {...rest} className={cn("card__content", className)}>
+      {children}
+    </HeroCard.Content>
+  );
 }
 
-function CardFooter({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
-  return <div {...rest} className={cn("card__footer", className)} />;
+function CardFooter({ className, children, ...rest }: HTMLAttributes<HTMLDivElement>) {
+  return (
+    <HeroCard.Footer {...rest} className={cn("card__footer", className)}>
+      {children}
+    </HeroCard.Footer>
+  );
 }
 
 export const Card = Object.assign(CardRoot, {
@@ -156,8 +197,16 @@ export interface SurfaceProps extends HTMLAttributes<HTMLDivElement> {
   readonly variant?: "default" | "secondary" | "tertiary" | undefined;
 }
 
-export function Surface({ variant = "default", className, ...rest }: SurfaceProps) {
-  return <div {...rest} className={cn("surface", `surface--${variant}`, className)} />;
+export function Surface({ variant = "default", className, children, ...rest }: SurfaceProps) {
+  return (
+    <HeroSurface
+      {...rest}
+      variant={variant}
+      className={cn("surface", `surface--${variant}`, className)}
+    >
+      {children}
+    </HeroSurface>
+  );
 }
 
 /* -------------------------------------------------------------------------- */
@@ -179,18 +228,30 @@ function ChipRoot({
   variant = "soft",
   size = "md",
   className,
+  children,
   ...rest
 }: ChipProps) {
+  // HeroUI Chip has no "outline" variant; "secondary" is its bordered equivalent.
+  const heroVariant = variant === "outline" ? "secondary" : variant;
   return (
-    <span
+    <HeroChip
       {...rest}
+      color={color}
+      variant={heroVariant}
+      size={size}
       className={cn("chip", `chip--${variant}`, `chip--${color}`, `chip--${size}`, className)}
-    />
+    >
+      {children}
+    </HeroChip>
   );
 }
 
-function ChipLabel({ className, ...rest }: HTMLAttributes<HTMLSpanElement>) {
-  return <span {...rest} className={cn("chip__label", className)} />;
+function ChipLabel({ className, children, ...rest }: HTMLAttributes<HTMLSpanElement>) {
+  return (
+    <HeroChip.Label {...rest} className={cn("chip__label", className)}>
+      {children}
+    </HeroChip.Label>
+  );
 }
 
 export const Chip = Object.assign(ChipRoot, {
@@ -209,14 +270,17 @@ export interface AlertProps extends HTMLAttributes<HTMLDivElement> {
   readonly status?: AlertStatus | undefined;
 }
 
-function AlertRoot({ status = "default", className, role, ...rest }: AlertProps) {
+function AlertRoot({ status = "default", className, role, children, ...rest }: AlertProps) {
   return (
     <AlertStatusContext.Provider value={status}>
-      <div
+      <HeroAlert
         {...rest}
         role={role ?? (status === "danger" ? "alert" : "status")}
+        status={status}
         className={cn("alert", `alert--${status}`, className)}
-      />
+      >
+        {children}
+      </HeroAlert>
     </AlertStatusContext.Provider>
   );
 }
@@ -235,22 +299,36 @@ function AlertIndicator({ className, children, ...rest }: HTMLAttributes<HTMLSpa
       <Info className="h-4 w-4" aria-hidden="true" />
     ));
   return (
-    <span {...rest} className={cn("alert__indicator", className)}>
+    <HeroAlert.Indicator {...rest} className={cn("alert__indicator", className)}>
       {icon}
-    </span>
+    </HeroAlert.Indicator>
   );
 }
 
-function AlertContent({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
-  return <div {...rest} className={cn("alert__content", className)} />;
+function AlertContent({ className, children, ...rest }: HTMLAttributes<HTMLDivElement>) {
+  return (
+    <HeroAlert.Content {...rest} className={cn("alert__content", className)}>
+      {children}
+    </HeroAlert.Content>
+  );
 }
 
-function AlertTitle({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
-  return <div {...rest} className={cn("alert__title", className)} />;
+// HeroUI Alert.Title renders a <p>; the facade type follows suit.
+function AlertTitle({ className, children, ...rest }: HTMLAttributes<HTMLParagraphElement>) {
+  return (
+    <HeroAlert.Title {...rest} className={cn("alert__title", className)}>
+      {children}
+    </HeroAlert.Title>
+  );
 }
 
-function AlertDescription({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
-  return <div {...rest} className={cn("alert__description", className)} />;
+// HeroUI Alert.Description renders a <span>; the facade type follows suit.
+function AlertDescription({ className, children, ...rest }: HTMLAttributes<HTMLSpanElement>) {
+  return (
+    <HeroAlert.Description {...rest} className={cn("alert__description", className)}>
+      {children}
+    </HeroAlert.Description>
+  );
 }
 
 export const Alert = Object.assign(AlertRoot, {
@@ -265,7 +343,7 @@ export const Alert = Object.assign(AlertRoot, {
 /* -------------------------------------------------------------------------- */
 
 export function Label({ className, ...rest }: AriaLabelProps) {
-  return <AriaLabel {...rest} className={cn("label", className)} />;
+  return <HeroLabel {...rest} className={cn("label", className)} />;
 }
 
 export function Separator({ className, ...rest }: AriaSeparatorProps) {
@@ -288,8 +366,10 @@ export function Input({
   ...rest
 }: UIInputProps) {
   return (
-    <AriaInput
+    <HeroInput
       {...rest}
+      variant={variant === "secondary" ? "secondary" : "primary"}
+      fullWidth={fullWidth}
       className={(renderProps) =>
         cn(
           "input",
@@ -314,8 +394,10 @@ export function TextArea({
   ...rest
 }: UITextAreaProps) {
   return (
-    <AriaTextArea
+    <HeroTextArea
       {...rest}
+      variant={variant === "secondary" ? "secondary" : "primary"}
+      fullWidth={fullWidth}
       className={(renderProps) =>
         cn(
           "textarea",
@@ -332,9 +414,12 @@ export function TextArea({
 /* Switch                                                                     */
 /* -------------------------------------------------------------------------- */
 
-function SwitchRoot({ className, ...rest }: AriaSwitchProps) {
+function SwitchRoot({ className, ...rest }: ComponentProps<typeof HeroSwitch>) {
+  // HeroUI splits RAC Switch into a field root plus a SwitchButton inside
+  // Switch.Content. Aria naming props stay on the root: SwitchField forwards
+  // them to the underlying switch input, while SwitchButton ignores them.
   return (
-    <AriaSwitch
+    <HeroSwitch
       {...rest}
       className={(renderProps) =>
         cn("switch", typeof className === "function" ? className(renderProps) : className)
@@ -343,20 +428,30 @@ function SwitchRoot({ className, ...rest }: AriaSwitchProps) {
   );
 }
 
-function SwitchControl({ className, children, ...rest }: HTMLAttributes<HTMLSpanElement>) {
+function SwitchControl({
+  className,
+  children,
+  ...rest
+}: Omit<ComponentProps<typeof HeroSwitch.Control>, "className"> & { className?: string }) {
   return (
-    <span {...rest} aria-hidden="true" className={cn("switch__control", className)}>
+    <HeroSwitch.Control {...rest} className={cn("switch__control", className)}>
       {children}
-    </span>
+    </HeroSwitch.Control>
   );
 }
 
-function SwitchThumb({ className, ...rest }: HTMLAttributes<HTMLSpanElement>) {
-  return <span {...rest} aria-hidden="true" className={cn("switch__thumb", className)} />;
+function SwitchThumb({
+  className,
+  ...rest
+}: Omit<ComponentProps<typeof HeroSwitch.Thumb>, "className"> & { className?: string }) {
+  return <HeroSwitch.Thumb {...rest} className={cn("switch__thumb", className)} />;
 }
 
-function SwitchContent({ className, ...rest }: HTMLAttributes<HTMLSpanElement>) {
-  return <span {...rest} className={cn("switch__content", className)} />;
+function SwitchContent({
+  className,
+  ...rest
+}: Omit<ComponentProps<typeof HeroSwitch.Content>, "className"> & { className?: string }) {
+  return <HeroSwitch.Content {...rest} className={cn("switch__content", className)} />;
 }
 
 export const Switch = Object.assign(SwitchRoot, {

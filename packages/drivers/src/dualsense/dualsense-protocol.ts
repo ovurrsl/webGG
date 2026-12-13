@@ -532,7 +532,12 @@ export function encodeAdaptiveTriggerBlock(config: DualSenseAdaptiveTriggerConfi
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i] ?? "";
       const parsed = Number.parseInt(token, 16);
-      if (/^[0-9a-fA-F]{1,2}$/.test(token) && Number.isFinite(parsed) && parsed >= 0 && parsed <= 255) {
+      if (
+        /^[0-9a-fA-F]{1,2}$/.test(token) &&
+        Number.isFinite(parsed) &&
+        parsed >= 0 &&
+        parsed <= 255
+      ) {
         out[i] = parsed & 0xff;
         anyValid = true;
       }
